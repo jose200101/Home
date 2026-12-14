@@ -33,6 +33,7 @@ test("la credencial usa salt individual, coste 10 y nunca acepta texto plano", (
 });
 
 test("las contraseñas de más de 72 bytes UTF-8 se rechazan sin truncarlas", () => {
+  assert.equal(scope.homePasswordShape_("🎉".repeat(6)), false);
   assert.equal(scope.homePasswordShape_("é".repeat(36)), true);
   assert.equal(scope.homePasswordShape_("é".repeat(36) + "a"), false);
   assert.throws(() => scope.homeHashPassword_("🎉".repeat(19), false), /72 bytes/);

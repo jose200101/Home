@@ -29,8 +29,8 @@ function homeCredential_(value) {
 }
 
 function homePasswordShape_(password) {
-  return typeof password === "string" && password.length >= 12 && password.length <= 72 &&
-    Boolean(password.trim()) && !homeBcrypt_.truncates(password);
+  return typeof password === "string" && password.length <= 72 &&
+    Array.from(password).length >= 12 && Boolean(password.trim()) && !homeBcrypt_.truncates(password);
 }
 
 function homeEncodeCredential_(credential) {

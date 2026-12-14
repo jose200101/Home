@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { createAuthHarness, DEMO_PASSWORD } = require("../tools/auth-harness.cjs");
+const { createHarness } = require("../tools/harness.cjs");
 
 test("el login real del harness lee nombre_persona, revalida estado y rol y rechaza credenciales antiguas", () => {
   const { context: c, userRows } = createAuthHarness();
@@ -94,4 +95,21 @@ test("desactivar y reactivar nunca restaura una sesión revocada", () => {
   assert.equal(c.validateToken(member.token).ok, false);
   assert.equal(c.login("ana", DEMO_PASSWORD).ok, true);
   assert.throws(() => c.eliminarUsuario("admin", admin), /propia/);
+});
+
+test("el arranque combinado conserva la privacidad y el historial con sesiones reales del harness", () => {
+  const fixture = createHarness();
+  const [ana, luis] = fixture.seed();
+  fixture.execute("DEBT", { name: "Cuenta privada", debtorId: ana.id, creditorId: luis.id,
+    amount: "125.45", date: "2026-11-01", due: "2026-11-25" });
+  const eventSheet = fixture.sheets.get("HOME_EVENTOS");
+  const original = structuredClone(eventSheet.rows);
+  const { context: c } = createAuthHarness(fixture);
+  const anaSession = c.login("ana", DEMO_PASSWORD);
+  const mariaSession = c.login("maria", DEMO_PASSWORD);
+  assert.equal(anaSession.state.obligations[0].cents, 12545);
+  assert.equal(c.homeStart(anaSession.token).state.obligations[0].name, "Cuenta privada");
+  assert.equal(mariaSession.state.obligations.length, 0);
+  assert.throws(() => c.listarAdministracionUsuarios({ homeToken: mariaSession.token }), /administrador/);
+  assert.deepEqual(eventSheet.rows, original);
 });
