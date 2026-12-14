@@ -1,4 +1,7 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
 const { test } = require("node:test");
 const { createAuthHarness, DEMO_PASSWORD } = require("../tools/auth-harness.cjs");
 const { createHarness } = require("../tools/harness.cjs");
@@ -112,4 +115,56 @@ test("el arranque combinado conserva la privacidad y el historial con sesiones r
   assert.equal(mariaSession.state.obligations.length, 0);
   assert.throws(() => c.listarAdministracionUsuarios({ homeToken: mariaSession.token }), /administrador/);
   assert.deepEqual(eventSheet.rows, original);
+});
+
+test("super_admin administra cuentas y operaciones del hogar sin delegar poderes a usuario", () => {
+  const fixture = createHarness();
+  const [ana, luis] = fixture.seed();
+  fixture.users.find(user => user.id === "admin").rol = "super_admin";
+  fixture.users.find(user => user.id === "ana").rol = "usuario";
+  const { context: c } = createAuthHarness(fixture);
+  const admin = c.login("admin", DEMO_PASSWORD);
+  const member = c.login("ana", DEMO_PASSWORD);
+  const adminEnvelope = { homeToken: admin.token };
+  const memberEnvelope = { homeToken: member.token };
+  assert.equal(admin.user.rol, "super_admin");
+  assert.equal(admin.state.admin, true);
+  assert.equal(member.state.admin, false);
+  assert.ok(c.listarUsuarios({}, adminEnvelope).some(user => user.id === "ana"));
+  assert.throws(() => c.listarUsuarios({}, memberEnvelope), /administrador/);
+
+  const account = { nombre_usuario: "familiar", nombre_persona: "Persona ficticia", rol: "usuario", estado: "Activo" };
+  assert.throws(() => c.guardarUsuario(account, memberEnvelope), /administrador/);
+  assert.equal(c.guardarUsuario(account, adminEnvelope).ok, true);
+
+  const debt = {
+    id: "super-admin-debt-01",
+    type: "DEBT",
+    payload: { name: "Deuda ficticia", debtorId: ana.id, creditorId: luis.id,
+      amount: "125.45", date: "2026-11-01", due: "2026-11-25" },
+  };
+  assert.throws(() => c.homeExecute(member.token, debt), /administrador/);
+  assert.equal(c.homeExecute(admin.token, debt).state.obligations[0].cents, 12545);
+
+  assert.throws(() => c.restablecerUsuario("ana", memberEnvelope), /administrador/);
+  const reset = c.restablecerUsuario("ana", adminEnvelope);
+  assert.equal(reset.ok, true);
+  assert.equal(c.validateToken(member.token).ok, false);
+  assert.equal(c.login("ana", reset.temporaryPassword).user.mustChangePassword, true);
+});
+
+test("el control de navegación de React y el servidor coinciden para roles existentes y super_admin", () => {
+  const c = createHarness().context;
+  const html = fs.readFileSync(path.join(__dirname, "../dist/Frontend/_App.html"), "utf8");
+  const adminCheck = html.match(/function ProtectedApp\([^\n]*\)\s*\{\s*const admin = ([^;]+);/);
+  assert.ok(adminCheck, "Debe comprobarse el rol dentro de ProtectedApp");
+  const isReactAdmin = vm.runInNewContext(`user => (${adminCheck[1]})`);
+  for (const role of ["admin", "administrador", "propietario", "super_admin", " SUPER_ADMIN "]) {
+    assert.equal(c.homeIsAdminRole_(role), true, role);
+    assert.equal(isReactAdmin({ rol: role }), true, role);
+  }
+  for (const role of ["usuario", "integrante", "super-admin", "", undefined]) {
+    assert.equal(c.homeIsAdminRole_(role), false, role);
+    assert.equal(isReactAdmin({ rol: role }), false, role);
+  }
 });
