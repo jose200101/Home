@@ -238,7 +238,6 @@
   function ProtectedApp({ user, token, initial, onLogout, onPasswordChanged }) {
     const admin = ["admin", "administrador", "propietario", "super_admin"].includes(String(user?.rol || "").trim().toLowerCase());
     const [page, setPage] = useState("summary");
-    const [ready, setReady] = useState(false);
     const [firstState, setFirstState] = useState(initial);
     const [more, setMore] = useState(false);
     const [passwordDialog, setPasswordDialog] = useState(false);
@@ -247,8 +246,7 @@
     const main = useRef(null);
     const moveFocus = useRef(false);
     const legacy = admin && legacyPages.find((item) => item.id === page);
-    const visiblePages = homePages.filter((item) =>
-      (ready || item.id === "summary") && (!item.admin || admin));
+    const visiblePages = homePages.filter((item) => !item.admin || admin);
     const currentLegacyTab = legacyTab[page] || 0;
     const LegacyView = legacy ? legacy.views[currentLegacyTab][1] : null;
     useEffect(() => { setFirstState(null); }, []);
@@ -306,7 +304,7 @@
                 <LegacyView user={user} />
               </div>
             ) : (
-              <HomeCuentasView token={token} tab={page} setTab={navigate} onReady={setReady} initial={firstState} />
+              <HomeCuentasView token={token} tab={page} setTab={navigate} initial={firstState} />
             )}
           </div>
         </main>

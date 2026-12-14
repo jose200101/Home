@@ -141,7 +141,7 @@
     );
   }
 
-  function HomeCuentasView({ token, tab, setTab, onReady, initial }) {
+  function HomeCuentasView({ token, tab, setTab, initial }) {
     const [data, setData] = React.useState(initial?.state || null);
     const [error, setError] = React.useState(initial?.stateError || ""),
       [notice, setNotice] = React.useState(""),
@@ -189,9 +189,6 @@
       // Reingresar desde un módulo anterior requiere datos nuevos.
       if (!initial) load();
     }, [token]);
-    React.useEffect(() => {
-      if (data) onReady(data.initialized);
-    }, [data, onReady]);
     function open(type, values = {}) {
       setModal(type);
       setForm({
@@ -250,6 +247,7 @@
         setData(res.state);
         setNotice(homeLabels[modal] + ".");
         setModal(null);
+        if (modal === "INIT") setTab("people");
       } catch (e) {
         setFormError(
           (e.message || String(e)) +
@@ -407,19 +405,25 @@
           <section className="home-empty home-panel">
             <i className="bi bi-house-heart" />
             <h2>Empecemos por tu hogar</h2>
-            <p>
-              Configura el hogar, agrega sus integrantes y crea el primer gasto
-              compartido.
-            </p>
             {data.admin ? (
-              <button
-                className="home-btn"
-                onClick={() => open("INIT", { name: "Mi hogar" })}
-              >
-                Configurar hogar
-              </button>
+              <>
+                <p>Configura el hogar y vincula las cuentas existentes en Integrantes.</p>
+                <p>
+                  Los movimientos anteriores permanecen en sus módulos originales.
+                  Concilia sus saldos antes de volver a registrar cualquier movimiento.
+                </p>
+                <button
+                  className="home-btn"
+                  onClick={() => open("INIT", { name: "Mi hogar" })}
+                >
+                  Configurar hogar
+                </button>
+              </>
             ) : (
-              <p>Un administrador debe completar la configuración.</p>
+              <p>
+                Un administrador debe configurar el hogar y vincular tu cuenta.
+                Pulsa Actualizar cuando haya terminado.
+              </p>
             )}
           </section>
         ) : (
