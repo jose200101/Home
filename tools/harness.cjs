@@ -44,14 +44,23 @@ function createHarness() {
       getName: () => name,
       getLastRow: () => rows.length,
       getLastColumn: () => rows[0]?.length || 0,
-      getDataRange: () => ({ getValues: () => structuredClone(rows) }),
+      getDataRange: () => ({
+        getValues: () => structuredClone(rows),
+        getDisplayValues: () => rows.map(row => row.map(String)),
+      }),
       getRange: (r, c, n = 1, m = 1) => ({
         getDisplayValues: () =>
           rows
             .slice(r - 1, r - 1 + n)
             .map((row) => row.slice(c - 1, c - 1 + m).map(String)),
+        getValues: () => structuredClone(rows.slice(r - 1, r - 1 + n)
+          .map(row => row.slice(c - 1, c - 1 + m))),
+        setValues: values => values.forEach((row, i) => {
+          rows[r - 1 + i].splice(c - 1, m, ...row);
+        }),
       }),
       appendRow: (row) => rows.push(structuredClone(row)),
+      deleteRow: row => rows.splice(row - 1, 1),
       setFrozenRows: () => {},
     };
   }
@@ -77,6 +86,8 @@ function createHarness() {
     Array,
     validateToken: (token) => {
       const user = users.find((u) => "token-" + u.id === token);
+      if (user && String(user.estado).toLowerCase() !== "activo")
+        throw new Error("La cuenta no está activa.");
       return user ? { ok: true, user: { ...user } } : { ok: false };
     },
     _readUsers_: () => users,

@@ -40,7 +40,7 @@ async function main() {
   const html = await response.text();
   assert.match(html, /VISTA PREVIA LOCAL/);
   assert.match(html, /HomeCuentasView/);
-  assert.doesNotMatch(html, /<\?!= include\(/);
+  assert.doesNotMatch(html, /<\?!= include_\(/);
 
   const admin = await rpc("homeGetState", ["token-admin"]);
   const member = await rpc("homeGetState", ["token-luis"]);

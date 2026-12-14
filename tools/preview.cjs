@@ -65,7 +65,7 @@ h.execute(
 );
 function html() {
   let source = fs.readFileSync(path.join(root, "Frontend/Index.html"), "utf8");
-  source = source.replace(/<\?!= include\('([^']+)'\); \?>/g, (_, file) =>
+  source = source.replace(/<\?!= include_\('([^']+)'\); \?>/g, (_, file) =>
     fs.readFileSync(path.join(root, "Frontend", file + ".html"), "utf8"),
   );
   const bridge = `<style>.home-demo-banner{position:fixed;top:0;left:0;right:0;z-index:3000;background:#173c36;color:#fff;padding:8px 16px;font:12px system-ui;display:flex;justify-content:space-between;align-items:center;gap:8px}.home-demo-banner select{border-radius:6px;padding:4px}body{padding-top:44px}.wbs-sidebar{top:44px!important}dialog{z-index:4000}</style>

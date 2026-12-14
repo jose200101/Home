@@ -25,7 +25,7 @@ test("clasp solo publica el directorio generado", () => {
 
 test("las plantillas incluidas por Index existen en dist", () => {
   const html = read("dist/Frontend/Index.html").toString("utf8");
-  const includes = [...html.matchAll(/include\('([^']+)'\)/g)].map((m) => m[1]);
+  const includes = [...html.matchAll(/include_\('([^']+)'\)/g)].map((m) => m[1]);
   assert.ok(includes.length > 0, "Index debe tener plantillas incluidas");
   for (const name of includes) {
     assert.ok(fs.existsSync(path.join(root, "dist/Frontend", name + ".html")), name);

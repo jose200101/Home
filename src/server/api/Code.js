@@ -12,10 +12,7 @@
 /** ==== CONFIG ==== */
 const CONFIG = {
   SHEET_NAME: "USUARIOS",
-  HEADER_ROW: 1,
-
-  // Tiempo (segundos) para mantener token en cache (control de sesión simple)
-  TOKEN_TTL_SECONDS: 60 * 60 * 6 // 6 horas
+  HEADER_ROW: 1
 };
 
 /** Web entry */
@@ -86,101 +83,10 @@ function _createHtmlFromAny_(candidates) {
 
 
 /** Helper para incluir archivos HTML parciales */
-function include(filename) {
+function include_(filename) {
   const name = String(filename || "").trim();
   const candidates = _buildHtmlCandidates_(name);
   return _createHtmlFromAny_(candidates).getContent();
-}
-
-/**
- * Login: valida usuario/contraseña contra la hoja USUARIOS.
- * @param {string} username
- * @param {string} password
- * @returns {{ok:boolean,message?:string,token?:string,user?:object}}
- */
-function login(username, password) {
-  username = String(username || "").trim();
-  password = String(password || "").trim();
-
-  if (!username || !password) {
-    return { ok: false, message: "Completa usuario y contraseña." };
-  }
-
-  const users = _readUsers_();
-  const uNorm = username.toLowerCase();
-  const found = users.find(u => String(u.nombre_usuario || "").trim().toLowerCase() === uNorm);
-
-  if (!found) return { ok: false, message: "Usuario o contraseña inválidos." };
-
-  const estado = String(found.estado || "").trim().toLowerCase();
-  if (estado !== "activo") {
-    return { ok: false, message: "Usuario inactivo. Contacta al administrador." };
-  }
-
-  // Comparación simple (tal como viene en tu hoja). Recomendado: guardar hashes.
-  const stored = String(found.contrasenia ?? "").trim();
-  if (stored !== password) return { ok: false, message: "Usuario o contraseña inválidos." };
-
-  // Crear token y guardarlo en CacheService (sesión simple)
-  const token = Utilities.getUuid();
-  const cache = CacheService.getScriptCache();
-  cache.put(_tokenKey_(token), JSON.stringify({
-    id: found.id || "",
-    nombreCompleto: found.nombreCompleto || "",
-    nombre_usuario: found.nombre_usuario || "",
-    rol: found.rol || ""
-  }), CONFIG.TOKEN_TTL_SECONDS);
-
-  return {
-    ok: true,
-    token,
-    user: {
-      id: found.id || "",
-      nombreCompleto: found.nombreCompleto || "",
-      nombre_usuario: found.nombre_usuario || "",
-      rol: found.rol || ""
-    }
-  };
-}
-
-/**
- * Valida token (para mantener sesión en el frontend).
- * @param {string} token
- * @returns {{ok:boolean,user?:object}}
- */
-function validateToken(token) {
-  token = String(token || "").trim();
-  if (!token) return { ok: false };
-
-  const cache = CacheService.getScriptCache();
-  const raw = cache.get(_tokenKey_(token));
-  if (!raw) return { ok: false };
-
-  try {
-    const user = JSON.parse(raw);
-    return { ok: true, user };
-  } catch (e) {
-    return { ok: false };
-  }
-}
-
-/**
- * Cierra sesión: elimina el token del cache.
- * @param {string} token
- * @returns {{ok:boolean}}
- */
-function logout(token) {
-  token = String(token || "").trim();
-  if (!token) return { ok: true };
-
-  CacheService.getScriptCache().remove(_tokenKey_(token));
-  return { ok: true };
-}
-
-/* ================== Internals ================== */
-
-function _tokenKey_(token) {
-  return `LOGIN_TOKEN_${token}`;
 }
 
 function _getSpreadsheet_() {
