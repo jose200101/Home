@@ -11,5 +11,5 @@ function homeLegacyAuthorize_(args) {
   return session;
 }
 function homeIsAdminRole_(role) {
-  return ["admin", "administrador", "propietario"].includes(String(role || "").trim().toLowerCase());
+  return ["admin", "administrador", "propietario", "super_admin"].includes(String(role || "").trim().toLowerCase());
 }

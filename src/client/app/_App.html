@@ -236,7 +236,7 @@
   }
 
   function ProtectedApp({ user, token, initial, onLogout, onPasswordChanged }) {
-    const admin = ["admin", "administrador", "propietario"].includes(String(user?.rol || "").trim().toLowerCase());
+    const admin = ["admin", "administrador", "propietario", "super_admin"].includes(String(user?.rol || "").trim().toLowerCase());
     const [page, setPage] = useState("summary");
     const [ready, setReady] = useState(false);
     const [firstState, setFirstState] = useState(initial);
