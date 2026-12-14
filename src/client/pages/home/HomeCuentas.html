@@ -157,6 +157,8 @@
       [accounts, setAccounts] = React.useState([]),
       [formError, setFormError] = React.useState("");
     const submitLock = React.useRef(false);
+    const purchaseRequest = React.useRef(null);
+    const purchaseAction = modal === "EXPENSE_PURCHASE" || modal === "EXPENSE_RESPOND";
     const people = React.useMemo(() => new Map((data?.people || []).map(p => [p.id, p.name])), [data?.people]);
     const name = React.useCallback((id) => people.get(id) ||
       (id ? "Integrante archivado" : "Proveedor"), [people]);
@@ -190,6 +192,7 @@
       if (!initial) load();
     }, [token]);
     function open(type, values = {}) {
+      purchaseRequest.current = null;
       setModal(type);
       setForm({
         date: today,
@@ -230,16 +233,29 @@
     async function submit(e) {
       e.preventDefault();
       if (submitLock.current) return;
+      let request = purchaseRequest.current;
+      if (purchaseAction && !request) {
+        try {
+          const payload = modal === "EXPENSE_PURCHASE"
+            ? homePurchasePayload(form, data.me, requestId, today)
+            : { resourceId: form.resourceId, version: form.version, decision: form.decision };
+          request = { id: requestId, type: modal, payload };
+        } catch (err) {
+          setFormError(err.message);
+          return;
+        }
+      }
       if (!review) {
         setReview(true);
         setFormError("");
         return;
       }
       submitLock.current = true;
+      if (purchaseAction) purchaseRequest.current = request;
       setBusy(true);
       setFormError("");
       try {
-        const res = await homeRpc("homeExecute", token, {
+        const res = await homeRpc("homeExecute", token, request || {
           id: requestId,
           type: modal,
           payload: form,
@@ -342,7 +358,7 @@
                 <input
                   aria-label={`${form.mode === "percent" ? "Porcentaje" : "Monto"} de ${p.name}`}
                   type="number"
-                  min="0"
+                  min={modal === "EXPENSE_PURCHASE" ? "0.01" : "0"}
                   step="0.01"
                   required
                   value={item.value}
@@ -366,7 +382,9 @@
             ? "Los centavos sobrantes se distribuyen siguiendo el orden de selección."
             : form.mode === "percent"
               ? "Los porcentajes deben sumar 100 %."
-              : "Los aportes deben sumar el total de la factura."}
+              : modal === "EXPENSE_PURCHASE"
+                ? "Los aportes deben sumar el total de la compra."
+                : "Los aportes deben sumar el total de la factura."}
         </small>
       </div>
     );
@@ -501,6 +519,7 @@
             )}
             {tab === "charges" && (
               <>
+                <HomePurchases data={data} personId={personId} period={period} name={name} onOpen={open} />
                 {data.admin && (
                   <section>
                     <div className="home-section-head">
@@ -1060,6 +1079,8 @@
             title={
               {
                 INIT: "Configurar hogar",
+                EXPENSE_PURCHASE: "Registrar compra ocasional",
+                EXPENSE_RESPOND: form.decision === "accept" ? "Aceptar reparto" : "Rechazar reparto",
                 PERSON: form.id ? "Editar integrante" : "Agregar integrante",
                 TEMPLATE: form.id ? "Editar gasto" : "Crear gasto",
                 CHARGE: "Registrar factura",
@@ -1108,9 +1129,27 @@
                     )}
                   </>
                 )}
-                {["TEMPLATE", "CHARGE"].includes(modal) && (
+                {modal === "EXPENSE_RESPOND" && (
+                  <p>{form.name}. {form.decision === "accept"
+                    ? "Las obligaciones se registrarán cuando todos los participantes acepten."
+                    : "La propuesta quedará rechazada y no generará obligaciones."}</p>
+                )}
+                {["TEMPLATE", "CHARGE", "EXPENSE_PURCHASE"].includes(modal) && (
                   <>
-                    {modal === "TEMPLATE" ? (
+                    {modal === "EXPENSE_PURCHASE" ? (
+                      <>
+                        <p>Registra una compra que ya pagaste tú. Pagó {name(data.me)}.</p>
+                        {input("Descripción", "name")}
+                        {input("Proveedor (opcional)", "provider", "text", null, false)}
+                        <div className="home-form-grid">
+                          {input("Monto en lempiras", "amount", "number")}
+                          <HomeField label="Fecha de compra">
+                            <input type="date" required max={today} value={form.date}
+                              onChange={(e) => change("date", e.target.value)} />
+                          </HomeField>
+                        </div>
+                      </>
+                    ) : modal === "TEMPLATE" ? (
                       <>
                         {input(
                           "Nombre del gasto",
@@ -1279,7 +1318,7 @@
                 <button
                   type="button"
                   className="home-btn home-btn-light"
-                  disabled={busy}
+                  disabled={busy || (purchaseAction && !!purchaseRequest.current && review)}
                   onClick={() => (review ? setReview(false) : close())}
                 >
                   {review ? "Volver a editar" : "Cancelar"}
