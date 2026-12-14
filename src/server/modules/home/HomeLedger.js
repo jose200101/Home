@@ -27,9 +27,7 @@ function homeActor_(user) {
 
 function homeRead_() {
   const sh = conexion_().getSheetByName(HOME_SHEET_);
-  if (!sh) return [];
-  if (sh.getLastRow() < 1)
-    throw new Error("HOME_EVENTOS no tiene encabezados válidos.");
+  if (!sh || sh.getLastRow() < 1) return [];
   const rows = sh.getDataRange().getValues();
   if (HOME_HEADERS_.some((h, i) => rows[0][i] !== h))
     throw new Error(
@@ -435,6 +433,8 @@ function homeCommand_(request, state, events, session) {
     throw new Error("Primero configura el hogar.");
   if (type === "INIT") {
     if (state.initialized) throw new Error("El hogar ya está configurado.");
+    if (events.length)
+      throw new Error("HOME_EVENTOS contiene movimientos sin configuración. Revisa el historial antes de continuar.");
     return { name: homeText_(p.name, "Nombre del hogar") };
   }
   if (type === "PERSON") {
@@ -722,8 +722,8 @@ function homeExecute(token, request) {
       ? homeVisible_(homeProject_(events.concat([event])), session) : null;
     const ss = conexion_();
     let sh = ss.getSheetByName(HOME_SHEET_);
-    if (!sh) {
-      sh = ss.insertSheet(HOME_SHEET_);
+    if (!sh) sh = ss.insertSheet(HOME_SHEET_);
+    if (sh.getLastRow() < 1) {
       sh.appendRow(HOME_HEADERS_);
       sh.setFrozenRows(1);
     }
