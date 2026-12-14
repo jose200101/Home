@@ -506,6 +506,12 @@
                 name={name} onState={setData}
               />
             )}
+            {tab === "charges" && (
+              <>
+                <HomeServices data={data} personId={personId} name={name} onOpen={open} />
+                <HomePurchases data={data} personId={personId} period={period} name={name} onOpen={open} />
+              </>
+            )}
             {["charges", "debts", "history"].includes(tab) && (
               <HomeReimbursements
                 key={tab} tab={tab} obligations={obs} allObligations={allObs} payments={filteredPayments}
@@ -519,8 +525,6 @@
             )}
             {tab === "charges" && (
               <>
-                <HomeServices data={data} personId={personId} name={name} onOpen={open} />
-                <HomePurchases data={data} personId={personId} period={period} name={name} onOpen={open} />
                 {data.admin && (
                   <section>
                     <div className="home-section-head">

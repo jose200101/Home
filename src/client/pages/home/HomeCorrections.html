@@ -243,8 +243,10 @@
             </article>
           ))}
         </div>}
-        <HomeCorrectionRecords title="Propuestas pendientes" records={records.filter((c) => c.status === "pending")} {...recordProps} />
-        <HomeCorrectionRecords title="Historial de correcciones" records={records.filter((c) => c.status !== "pending")} {...recordProps} />
+        {records.some(c => c.status === "pending") &&
+          <HomeCorrectionRecords title="Propuestas pendientes" records={records.filter(c => c.status === "pending")} {...recordProps} />}
+        {records.some(c => c.status !== "pending") &&
+          <HomeCorrectionRecords title="Historial de correcciones" records={records.filter(c => c.status !== "pending")} {...recordProps} />}
         {action && <HomeCorrectionDialog action={action} token={token} name={name} fallback={heading}
           onClose={() => setAction(null)}
           onResult={(state, message) => { onState(state); setNotice(message); setAction(null); }} />}
