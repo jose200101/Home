@@ -112,12 +112,9 @@
       setLoading(true);
       setError("");
       try {
-        const [uRes, pRes] = await Promise.all([
-          gasCall("listarUsuarios", { ...filters }),
-          gasCall("listarPersonasActivas")
-        ]);
-        setItems(Array.isArray(uRes) ? uRes : []);
-        setPersonas(Array.isArray(pRes) ? pRes : []);
+        const { usuarios, personas: disponibles } = await gasCall("listarAdministracionUsuarios");
+        setItems(usuarios);
+        setPersonas(disponibles);
       } catch (e) {
         setItems([]);
         setError(String(e?.message || e));

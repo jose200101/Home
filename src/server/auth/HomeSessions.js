@@ -57,6 +57,17 @@ function validateToken(token) {
   return session ? { ok: true, user: homeSessionUser_(session.user, session.credential) } : { ok: false };
 }
 
+function homeStart(token) {
+  const result = validateToken(token);
+  if (!result.ok || result.user.mustChangePassword) return result;
+  return { ...result, ...homeStartState_(result.user) };
+}
+
+function homeStartState_(user) {
+  try { return { state: homeStateForActor_(homeActor_(user)) }; }
+  catch (_) { return { stateError: "No se pudieron cargar las cuentas. Usa Actualizar para reintentar." }; }
+}
+
 function logout(token) {
   const key = homeSessionKey_(token);
   if (key) CacheService.getScriptCache().remove(key);
@@ -118,6 +129,9 @@ function login(username, password) {
     (!credential.temporaryUntil || credential.temporaryUntil > Date.now());
   if (!homeVerifyPassword_(password, usable ? credential : null)) return rejected;
   const issued = homeIssueSession_(user, credential);
-  if (issued.ok) homeLoginBudget_(name, reservation);
+  if (issued.ok) {
+    homeLoginBudget_(name, reservation);
+    if (!issued.user.mustChangePassword) Object.assign(issued, homeStartState_(issued.user));
+  }
   return issued;
 }

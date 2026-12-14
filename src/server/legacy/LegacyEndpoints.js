@@ -134,6 +134,11 @@ function restablecerUsuario() {
   return homeResetAccount_(arguments[0], arguments[arguments.length - 1]);
 }
 
+function listarAdministracionUsuarios() {
+  homeLegacyAuthorize_(arguments);
+  return { usuarios: listarUsuariosLegacy_({}), personas: listarPersonasActivasLegacy_() };
+}
+
 function listarGastosFijos() {
   homeLegacyAuthorize_(arguments);
   return listarGastosFijosLegacy_.apply(

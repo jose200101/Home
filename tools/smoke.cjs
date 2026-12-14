@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
+const { DEMO_PASSWORD } = require("./auth-harness.cjs");
 
 const base = "http://127.0.0.1:4173";
 const child = spawn(process.execPath, [path.join(__dirname, "preview.cjs")], {
@@ -42,8 +43,12 @@ async function main() {
   assert.match(html, /HomeCuentasView/);
   assert.doesNotMatch(html, /<\?!= include_\(/);
 
-  const admin = await rpc("homeGetState", ["token-admin"]);
-  const member = await rpc("homeGetState", ["token-luis"]);
+  const adminLogin = await rpc("login", ["admin", DEMO_PASSWORD]);
+  const memberLogin = await rpc("login", ["luis", DEMO_PASSWORD]);
+  assert.equal(adminLogin.ok, true);
+  assert.equal(memberLogin.ok, true);
+  const admin = adminLogin.state;
+  const member = (await rpc("homeStart", [memberLogin.token])).state;
   assert.equal(admin.admin, true);
   assert.ok(admin.people.length >= 3);
   assert.ok(admin.templates.length >= 2);
@@ -52,6 +57,8 @@ async function main() {
   assert.equal(member.templates.length, 0);
   assert.equal(member.audit.length, 0);
   assert.ok(member.me);
+  await rpc("logout", [memberLogin.token]);
+  assert.equal((await rpc("homeStart", [memberLogin.token])).ok, false);
   console.log("HOME_SMOKE_PASS: HTML, RPC y privacidad en datos simulados");
 }
 main()

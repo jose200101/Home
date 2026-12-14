@@ -54,7 +54,7 @@
       try {
         const res = await gasCall("login", username.trim(), password);
         if (res && res.ok) {
-          onLoggedIn(res.user, res.token);
+          onLoggedIn(res, res.token);
         } else {
           setError((res && res.message) || "Credenciales inválidas.");
         }
@@ -235,10 +235,11 @@
     );
   }
 
-  function ProtectedApp({ user, token, onLogout, onPasswordChanged }) {
+  function ProtectedApp({ user, token, initial, onLogout, onPasswordChanged }) {
     const admin = ["admin", "administrador", "propietario"].includes(String(user?.rol || "").trim().toLowerCase());
     const [page, setPage] = useState("summary");
     const [ready, setReady] = useState(false);
+    const [firstState, setFirstState] = useState(initial);
     const [more, setMore] = useState(false);
     const [passwordDialog, setPasswordDialog] = useState(false);
     const [logoutError, setLogoutError] = useState("");
@@ -250,6 +251,7 @@
       (ready || item.id === "summary") && (!item.admin || admin));
     const currentLegacyTab = legacyTab[page] || 0;
     const LegacyView = legacy ? legacy.views[currentLegacyTab][1] : null;
+    useEffect(() => { setFirstState(null); }, []);
 
     function navigate(id) {
       setMore(false);
@@ -304,7 +306,7 @@
                 <LegacyView user={user} />
               </div>
             ) : (
-              <HomeCuentasView token={token} tab={page} setTab={navigate} onReady={setReady} />
+              <HomeCuentasView token={token} tab={page} setTab={navigate} onReady={setReady} initial={firstState} />
             )}
           </div>
         </main>
@@ -348,12 +350,14 @@
     const [booting, setBooting] = useState(true);
     const [user, setUser] = useState(null);
     const [token, setToken] = useState("");
+    const [initial, setInitial] = useState(null);
     const [notice, setNotice] = useState("");
 
     function closeLocal(message = "") {
       sessionStorage.removeItem("HOME_SESSION");
       setUser(null);
       setToken("");
+      setInitial(null);
       setNotice(message);
     }
 
@@ -363,8 +367,9 @@
         localStorage.removeItem("APP_USER");
         const t = sessionStorage.getItem("HOME_SESSION");
         if (!t) return;
-        const res = await gasCall("validateToken", t);
+        const res = await gasCall("homeStart", t);
         if (res && res.ok) {
+          setInitial(res);
           setUser(res.user);
           setToken(t);
         } else {
@@ -400,10 +405,11 @@
     }
 
     if (!user) {
-      return <LoginView notice={notice} onLoggedIn={(u, t) => {
+      return <LoginView notice={notice} onLoggedIn={(response, t) => {
         sessionStorage.setItem("HOME_SESSION", t);
         setNotice("");
-        setUser(u);
+        setInitial(response);
+        setUser(response.user);
         setToken(t);
       }} />;
     }
@@ -415,7 +421,8 @@
       <HomePasswordForm token={token} required onChanged={changed}
         onClose={() => handleLogout().catch(() => setNotice("No se pudo cerrar la sesión. Intenta nuevamente."))} />
     </div></div>;
-    return <ProtectedApp user={user} token={token} onLogout={handleLogout} onPasswordChanged={changed} />;
+    return <ProtectedApp user={user} token={token} initial={initial} onLogout={handleLogout}
+      onPasswordChanged={changed} />;
   }
 
   const root = ReactDOM.createRoot(document.getElementById("root"));
