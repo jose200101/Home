@@ -330,14 +330,15 @@ test("backend completo compila y todos los endpoints históricos están protegid
     "login",
     "logout",
     "validateToken",
+    "homeChangePassword",
+    "homeStart",
     "doGet",
-    "include",
     "homeGetState",
     "homeExecute",
     "homeMigrationPreview",
   ]);
   for (const m of combined.matchAll(
-    /function\s+(\w+)\s*\([^)]*\)\s*\{([^]*?)(?=\n\})/g,
+    /^function\s+(\w+)\s*\([^)]*\)\s*\{([^]*?)(?=\n\})/gm,
   )) {
     if (!m[1].endsWith("_") && !allowed.has(m[1]))
       assert.match(m[2], /^\s*homeLegacyAuthorize_\(arguments\)/, m[1]);
@@ -429,55 +430,4 @@ test("wrappers históricos verifican sesión antes de llamar implementación pri
   );
   assert.equal(received.length, 1);
   assert.equal(received[0].nombre_persona, "Ana");
-});
-
-test("login reconoce el encabezado real nombre_persona y rechaza estado vacío", () => {
-  const h = createHarness(),
-    c = h.context;
-  vm.runInContext(
-    fs.readFileSync(path.join(__dirname, "../dist/Backend/Code.js"), "utf8"),
-    c,
-  );
-  let status = "Activo";
-  const cache = new Map();
-  c.CacheService = {
-    getScriptCache: () => ({
-      put: (k, v) => cache.set(k, v),
-      get: (k) => cache.get(k),
-      remove: (k) => cache.delete(k),
-    }),
-  };
-  c._getSpreadsheet_ = () => ({
-    getSheetByName: () => ({
-      getDataRange: () => ({
-        getDisplayValues: () => [
-          [
-            "id",
-            "nombre_persona",
-            "nombre_usuario",
-            "contrasenia",
-            "rol",
-            "estado",
-          ],
-          [
-            "a",
-            "Nombre correcto",
-            "demo",
-            "solo-ficticia",
-            "Integrante",
-            status,
-          ],
-        ],
-      }),
-    }),
-  });
-  c.env_ = () => ({ SH_REGISTRO_USUARIOS: "USUARIOS" });
-  assert.equal(
-    c.login("demo", "solo-ficticia").user.nombreCompleto,
-    "Nombre correcto",
-  );
-  status = "";
-  assert.equal(c.login("demo", "solo-ficticia").ok, false);
-  status = "Inactivo";
-  assert.equal(c.login("demo", "solo-ficticia").ok, false);
 });

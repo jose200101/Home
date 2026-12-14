@@ -14,6 +14,10 @@ module.exports = [
     "src/server/auth/HomeAccess.js",
     "Backend/HomeAccess.js"
   ],
+  ["src/server/auth/vendor/bcryptjs.js", "Backend/auth/bcryptjs.js"],
+  ["src/server/auth/HomeCredentials.js", "Backend/auth/HomeCredentials.js"],
+  ["src/server/auth/HomeSessions.js", "Backend/auth/HomeSessions.js"],
+  ["src/server/auth/HomeAccounts.js", "Backend/auth/HomeAccounts.js"],
   [
     "src/server/modules/home/HomeLedger.js",
     "Backend/HomeLedger.js"

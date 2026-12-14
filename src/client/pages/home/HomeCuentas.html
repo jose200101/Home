@@ -39,7 +39,7 @@
     new Promise((resolve, reject) =>
       google.script.run
         .withSuccessHandler(resolve)
-        .withFailureHandler(reject)
+        .withFailureHandler((error) => { homeCheckSessionError(error); reject(error); })
         [name](...args),
     );
   const homeRequestId = () =>
@@ -141,11 +141,11 @@
     );
   }
 
-  function HomeCuentasView({ token, tab, setTab, onReady }) {
-    const [data, setData] = React.useState(null);
-    const [error, setError] = React.useState(""),
+  function HomeCuentasView({ token, tab, setTab, onReady, initial }) {
+    const [data, setData] = React.useState(initial?.state || null);
+    const [error, setError] = React.useState(initial?.stateError || ""),
       [notice, setNotice] = React.useState(""),
-      [loading, setLoading] = React.useState(true);
+      [loading, setLoading] = React.useState(!initial);
     const [modal, setModal] = React.useState(null),
       [form, setForm] = React.useState({}),
       [review, setReview] = React.useState(false),
@@ -157,10 +157,10 @@
       [accounts, setAccounts] = React.useState([]),
       [formError, setFormError] = React.useState("");
     const submitLock = React.useRef(false);
-    const name = (id) =>
-      data?.people.find((p) => p.id === id)?.name ||
-      (id ? "Integrante archivado" : "Proveedor");
-    const activePeople = (data?.people || []).filter((p) => p.active);
+    const people = React.useMemo(() => new Map((data?.people || []).map(p => [p.id, p.name])), [data?.people]);
+    const name = React.useCallback((id) => people.get(id) ||
+      (id ? "Integrante archivado" : "Proveedor"), [people]);
+    const activePeople = React.useMemo(() => (data?.people || []).filter(p => p.active), [data?.people]);
     const participantPeople = (data?.people || []).filter(
       (p) => p.active || form.participants?.some((v) => v.personId === p.id),
     );
@@ -186,7 +186,8 @@
       }
     }
     React.useEffect(() => {
-      load();
+      // Reingresar desde un módulo anterior requiere datos nuevos.
+      if (!initial) load();
     }, [token]);
     React.useEffect(() => {
       if (data) onReady(data.initialized);

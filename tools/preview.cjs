@@ -3,6 +3,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHarness } = require("./harness.cjs");
+const { createAuthHarness } = require("./auth-harness.cjs");
 const root = path.resolve(__dirname, "../dist");
 const h = createHarness();
 const [ana, luis, maria] = h.seed();
@@ -63,19 +64,19 @@ h.execute(
   },
   "maria",
 );
+createAuthHarness(h);
+const peopleSheet = h.db.insertSheet("PERSONAS");
+peopleSheet.appendRow(["id_persona", "nombre_persona", "fecha_nacimiento", "genero", "telefono", "estado"]);
+for (const u of h.users) peopleSheet.appendRow([u.id, u.nombreCompleto, "", "", "", u.estado]);
+
 function html() {
   let source = fs.readFileSync(path.join(root, "Frontend/Index.html"), "utf8");
-  source = source.replace(/<\?!= include\('([^']+)'\); \?>/g, (_, file) =>
+  source = source.replace(/<\?!= include_\('([^']+)'\); \?>/g, (_, file) =>
     fs.readFileSync(path.join(root, "Frontend", file + ".html"), "utf8"),
   );
   const bridge = `<style>.home-demo-banner{position:fixed;top:0;left:0;right:0;z-index:3000;background:#173c36;color:#fff;padding:8px 16px;font:12px system-ui;display:flex;justify-content:space-between;align-items:center;gap:8px}.home-demo-banner select{border-radius:6px;padding:4px}body{padding-top:44px}.wbs-sidebar{top:44px!important}dialog{z-index:4000}</style>
-  <div class="home-demo-banner"><span>VISTA PREVIA LOCAL · datos ficticios · sin conexión a Google</span><label>Ver como <select id="demo-user"><option value="admin">Administrador</option><option value="ana">Ana</option><option value="luis">Luis</option><option value="maria">María</option></select></label></div>
+  <div class="home-demo-banner">VISTA PREVIA LOCAL · datos ficticios · sin conexión a Google</div>
   <script>
-  const demoUsers=${JSON.stringify(h.users)};
-  let selectedDemo=localStorage.getItem('HOME_DEMO_USER')||'admin';
-  function chooseDemo(id){localStorage.setItem('HOME_DEMO_USER',id);localStorage.setItem('APP_TOKEN','token-'+id);localStorage.setItem('APP_USER',JSON.stringify(demoUsers.find(u=>u.id===id)));}
-  chooseDemo(selectedDemo);document.getElementById('demo-user').value=selectedDemo;
-  document.getElementById('demo-user').onchange=e=>{chooseDemo(e.target.value);location.reload();};
   window.google={script:{get run(){let success=()=>{},failure=()=>{};const chain=new Proxy({}, {get(_,name){if(name==='withSuccessHandler')return fn=>{success=fn;return chain;};if(name==='withFailureHandler')return fn=>{failure=fn;return chain;};return (...args)=>fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,args})}).then(r=>r.json()).then(r=>{if(r.error)failure({message:r.error});else success(r.result);}).catch(e=>failure({message:e.message}));}});return chain;}}};
   </script>`;
   return source.replace(
@@ -105,17 +106,12 @@ const server = http.createServer(async (req, res) => {
           "homeExecute",
           "homeMigrationPreview",
           "validateToken",
+          "homeStart", "login", "logout", "homeChangePassword",
+          "listarUsuarios", "listarAdministracionUsuarios", "guardarUsuario",
+          "restablecerUsuario", "eliminarUsuario",
         ].includes(name)
       )
         result = h.context[name](...args);
-      else if (name === "listarUsuarios") {
-        h.context.homeLegacyAuthorize_(args);
-        result = h.users.map((u) => ({
-          id: u.id,
-          nombre_usuario: u.nombre_usuario,
-          nombre_persona: u.nombreCompleto,
-        }));
-      } else if (name === "logout") result = { ok: true };
       else
         throw Error(
           "Este módulo histórico no está habilitado en la demostración local.",

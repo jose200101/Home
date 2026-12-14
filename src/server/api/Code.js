@@ -12,10 +12,7 @@
 /** ==== CONFIG ==== */
 const CONFIG = {
   SHEET_NAME: "USUARIOS",
-  HEADER_ROW: 1,
-
-  // Tiempo (segundos) para mantener token en cache (control de sesión simple)
-  TOKEN_TTL_SECONDS: 60 * 60 * 6 // 6 horas
+  HEADER_ROW: 1
 };
 
 /** Web entry */
@@ -86,101 +83,10 @@ function _createHtmlFromAny_(candidates) {
 
 
 /** Helper para incluir archivos HTML parciales */
-function include(filename) {
+function include_(filename) {
   const name = String(filename || "").trim();
   const candidates = _buildHtmlCandidates_(name);
   return _createHtmlFromAny_(candidates).getContent();
-}
-
-/**
- * Login: valida usuario/contraseña contra la hoja USUARIOS.
- * @param {string} username
- * @param {string} password
- * @returns {{ok:boolean,message?:string,token?:string,user?:object}}
- */
-function login(username, password) {
-  username = String(username || "").trim();
-  password = String(password || "").trim();
-
-  if (!username || !password) {
-    return { ok: false, message: "Completa usuario y contraseña." };
-  }
-
-  const users = _readUsers_();
-  const uNorm = username.toLowerCase();
-  const found = users.find(u => String(u.nombre_usuario || "").trim().toLowerCase() === uNorm);
-
-  if (!found) return { ok: false, message: "Usuario o contraseña inválidos." };
-
-  const estado = String(found.estado || "").trim().toLowerCase();
-  if (estado !== "activo") {
-    return { ok: false, message: "Usuario inactivo. Contacta al administrador." };
-  }
-
-  // Comparación simple (tal como viene en tu hoja). Recomendado: guardar hashes.
-  const stored = String(found.contrasenia ?? "").trim();
-  if (stored !== password) return { ok: false, message: "Usuario o contraseña inválidos." };
-
-  // Crear token y guardarlo en CacheService (sesión simple)
-  const token = Utilities.getUuid();
-  const cache = CacheService.getScriptCache();
-  cache.put(_tokenKey_(token), JSON.stringify({
-    id: found.id || "",
-    nombreCompleto: found.nombreCompleto || "",
-    nombre_usuario: found.nombre_usuario || "",
-    rol: found.rol || ""
-  }), CONFIG.TOKEN_TTL_SECONDS);
-
-  return {
-    ok: true,
-    token,
-    user: {
-      id: found.id || "",
-      nombreCompleto: found.nombreCompleto || "",
-      nombre_usuario: found.nombre_usuario || "",
-      rol: found.rol || ""
-    }
-  };
-}
-
-/**
- * Valida token (para mantener sesión en el frontend).
- * @param {string} token
- * @returns {{ok:boolean,user?:object}}
- */
-function validateToken(token) {
-  token = String(token || "").trim();
-  if (!token) return { ok: false };
-
-  const cache = CacheService.getScriptCache();
-  const raw = cache.get(_tokenKey_(token));
-  if (!raw) return { ok: false };
-
-  try {
-    const user = JSON.parse(raw);
-    return { ok: true, user };
-  } catch (e) {
-    return { ok: false };
-  }
-}
-
-/**
- * Cierra sesión: elimina el token del cache.
- * @param {string} token
- * @returns {{ok:boolean}}
- */
-function logout(token) {
-  token = String(token || "").trim();
-  if (!token) return { ok: true };
-
-  CacheService.getScriptCache().remove(_tokenKey_(token));
-  return { ok: true };
-}
-
-/* ================== Internals ================== */
-
-function _tokenKey_(token) {
-  return `LOGIN_TOKEN_${token}`;
 }
 
 function _getSpreadsheet_() {
@@ -190,46 +96,32 @@ function _getSpreadsheet_() {
 
 
 
-function _readUsers_() {
+function homeUsersTable_() {
   const ss = _getSpreadsheet_();
-
-  // Preferimos el nombre desde env_() si existe
-  let sheetName = CONFIG.SHEET_NAME;
-  try {
-    if (typeof env_ === "function") {
-      const env = env_();
-      if (env && env.SH_REGISTRO_USUARIOS) sheetName = String(env.SH_REGISTRO_USUARIOS);
-    }
-  } catch (e) {}
-
-  const sh = ss.getSheetByName(sheetName) || _getSheetByNameInsensitive_(ss, sheetName);
-  if (!sh) throw new Error(`No existe la hoja "${sheetName}".`);
-
-  const values = sh.getDataRange().getDisplayValues();
-  if (values.length <= CONFIG.HEADER_ROW) return [];
-
-  const headers = values[CONFIG.HEADER_ROW - 1].map(h => String(h || "").trim());
-  const rows = values.slice(CONFIG.HEADER_ROW);
-
-  const idx = {};
-  headers.forEach((h, i) => { if (h) idx[h] = i; });
-
-  // Función para obtener valor por encabezado (si no existe, retorna "")
-  const get = (row, name) => {
-    const i = idx[name];
-    return (i === undefined) ? "" : row[i];
+  const name = env_().SH_REGISTRO_USUARIOS || CONFIG.SHEET_NAME;
+  const sh = ss.getSheetByName(name) || _getSheetByNameInsensitive_(ss, name);
+  if (!sh) throw new Error("No existe la hoja de usuarios.");
+  const [header, ...rows] = sh.getDataRange().getDisplayValues();
+  const idx = _buildHeaderIndex_(header);
+  const cols = {
+    id: _pickIdx_(idx, ["id"]),
+    nombreCompleto: _pickIdx_(idx, ["nombreCompleto", "nombre_persona", "nombre_completo", "persona"]),
+    nombre_usuario: _pickIdx_(idx, ["nombre_usuario", "usuario"]),
+    contrasenia: _pickIdx_(idx, ["contrasenia", "contraseña", "password"]),
+    rol: _pickIdx_(idx, ["rol", "role"]),
+    estado: _pickIdx_(idx, ["estado"]),
   };
+  if (Object.values(cols).some(col => col < 0)) throw new Error("Faltan encabezados en la hoja de usuarios.");
+  const users = rows.map((row, offset) => {
+    const user = { row: offset + 2 };
+    for (const [key, col] of Object.entries(cols)) user[key] = String(row[col] ?? "").trim();
+    return user;
+  }).filter(user => user.id || user.nombre_usuario);
+  return { sh, cols, users, width: header.length };
+}
 
-  return rows
-    .filter(r => r.some(c => String(c || "").trim() !== ""))
-    .map(r => ({
-      id: get(r, "id"),
-      nombreCompleto: get(r, "nombreCompleto") || get(r, "nombre_persona"),
-      nombre_usuario: get(r, "nombre_usuario"),
-      contrasenia: get(r, "contrasenia"),
-      rol: get(r, "rol"),
-      estado: get(r, "estado"),
-    }));
+function _readUsers_() {
+  return homeUsersTable_().users;
 }
 
 /**

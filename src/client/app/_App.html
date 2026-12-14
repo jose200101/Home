@@ -5,19 +5,24 @@
    * Wrapper seguro para google.script.run
    */
   function gasCall(fnName, ...args) {
-    if (!["login", "validateToken", "logout"].includes(fnName)) {
-      args.push({ homeToken: localStorage.getItem("APP_TOKEN") || "" });
+    if (!["login", "validateToken", "logout", "homeChangePassword", "homeStart"].includes(fnName)) {
+      args.push({ homeToken: sessionStorage.getItem("HOME_SESSION") || "" });
     }
     return new Promise((resolve, reject) => {
       try {
         google.script.run
           .withSuccessHandler(resolve)
-          .withFailureHandler(err => reject(err))
+          .withFailureHandler(err => { homeCheckSessionError(err); reject(err); })
           [fnName](...args);
       } catch (e) {
         reject(e);
       }
     });
+  }
+
+  function homeCheckSessionError(error) {
+    if (/Sesión vencida/i.test(String(error?.message || "")))
+      window.dispatchEvent(new Event("home-session-expired"));
   }
 
   function SpinnerInline({ label = "Cargando..." }) {
@@ -29,7 +34,7 @@
     );
   }
 
-  function LoginView({ onLoggedIn }) {
+  function LoginView({ onLoggedIn, notice }) {
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
     const [showPass, setShowPass] = useState(false);
@@ -47,18 +52,16 @@
 
       setLoading(true);
       try {
-        const res = await gasCall("login", username.trim(), password.trim());
+        const res = await gasCall("login", username.trim(), password);
         if (res && res.ok) {
-          // Persistimos token para mantener sesión
-          localStorage.setItem("APP_TOKEN", res.token);
-          localStorage.setItem("APP_USER", JSON.stringify(res.user));
-          onLoggedIn(res.user, res.token);
+          onLoggedIn(res, res.token);
         } else {
           setError((res && res.message) || "Credenciales inválidas.");
         }
       } catch (err) {
         setError(String(err?.message || err));
       } finally {
+        setPassword("");
         setLoading(false);
       }
     }
@@ -74,6 +77,7 @@
             </div>
 
             <h1 className="brand-title">Entrar a Home</h1>
+            {notice && <p role="status">{notice}</p>}
 
             <form onSubmit={handleSubmit} noValidate>
               <div className="mb-3">
@@ -153,6 +157,52 @@
     );
   }
 
+  function HomePasswordForm({ token, required, onClose, onChanged }) {
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const sending = useRef(false);
+
+    async function submit(event) {
+      event.preventDefault();
+      if (sending.current) return;
+      const fields = new FormData(event.currentTarget);
+      if (fields.get("nuevo") !== fields.get("confirmar")) {
+        setError("Las contraseñas nuevas no coinciden.");
+        return;
+      }
+      sending.current = true;
+      setBusy(true);
+      setError("");
+      try {
+        await gasCall("homeChangePassword", token, fields.get("actual"), fields.get("nuevo"));
+        onChanged();
+      } catch (e) {
+        setError(e?.message || "No se pudo cambiar la contraseña.");
+      } finally {
+        sending.current = false;
+        setBusy(false);
+      }
+    }
+
+    return <form onSubmit={submit} className="home-form">
+      {required && <p>Cambia tu contraseña temporal para acceder a HOME.</p>}
+      <HomeField label="Contraseña actual">
+        <input name="actual" type="password" autoComplete="current-password" required />
+      </HomeField>
+      <HomeField label="Nueva contraseña" hint="Al menos 12 caracteres y hasta 72 bytes UTF-8.">
+        <input name="nuevo" type="password" autoComplete="new-password" required minLength={12} maxLength={72} />
+      </HomeField>
+      <HomeField label="Confirmar nueva contraseña">
+        <input name="confirmar" type="password" autoComplete="new-password" required minLength={12} maxLength={72} />
+      </HomeField>
+      {error && <p role="alert">{error}</p>}
+      <button className="home-btn" disabled={busy}>{busy ? "Guardando…" : "Cambiar contraseña"}</button>
+      <button type="button" className="home-btn home-btn-light" disabled={busy} onClick={onClose}>
+        {required ? "Cerrar sesión" : "Cancelar"}
+      </button>
+    </form>;
+  }
+
   const homePages = [
     { id: "summary", label: "Inicio", icon: "bi-house" },
     { id: "charges", label: "Gastos", icon: "bi-receipt" },
@@ -185,11 +235,14 @@
     );
   }
 
-  function ProtectedApp({ user, token, onLogout }) {
+  function ProtectedApp({ user, token, initial, onLogout, onPasswordChanged }) {
     const admin = ["admin", "administrador", "propietario"].includes(String(user?.rol || "").trim().toLowerCase());
     const [page, setPage] = useState("summary");
     const [ready, setReady] = useState(false);
+    const [firstState, setFirstState] = useState(initial);
     const [more, setMore] = useState(false);
+    const [passwordDialog, setPasswordDialog] = useState(false);
+    const [logoutError, setLogoutError] = useState("");
     const [legacyTab, setLegacyTab] = useState({});
     const main = useRef(null);
     const moveFocus = useRef(false);
@@ -198,6 +251,7 @@
       (ready || item.id === "summary") && (!item.admin || admin));
     const currentLegacyTab = legacyTab[page] || 0;
     const LegacyView = legacy ? legacy.views[currentLegacyTab][1] : null;
+    useEffect(() => { setFirstState(null); }, []);
 
     function navigate(id) {
       setMore(false);
@@ -252,7 +306,7 @@
                 <LegacyView user={user} />
               </div>
             ) : (
-              <HomeCuentasView token={token} tab={page} setTab={navigate} onReady={setReady} />
+              <HomeCuentasView token={token} tab={page} setTab={navigate} onReady={setReady} initial={firstState} />
             )}
           </div>
         </main>
@@ -272,13 +326,22 @@
                   ))}
                 </nav>
               )}
-              <button type="button" className="home-nav-item" onClick={onLogout}>
+              <button type="button" className="home-nav-item" onClick={() => { setMore(false); setPasswordDialog(true); }}>
+                Cambiar contraseña
+              </button>
+              {logoutError && <p role="alert">{logoutError}</p>}
+              <button type="button" className="home-nav-item" onClick={() => {
+                onLogout().catch(() => setLogoutError("No se pudo cerrar la sesión. Intenta nuevamente."));
+              }}>
                 <i className="bi bi-box-arrow-right" aria-hidden="true" />
                 <span>Cerrar sesión</span>
               </button>
             </div>
           </HomeDialog>
         )}
+        {passwordDialog && <HomeDialog title="Cambiar contraseña" onClose={() => setPasswordDialog(false)}>
+          <HomePasswordForm token={token} onChanged={onPasswordChanged} onClose={() => setPasswordDialog(false)} />
+        </HomeDialog>}
       </div>
     );
   }
@@ -287,42 +350,48 @@
     const [booting, setBooting] = useState(true);
     const [user, setUser] = useState(null);
     const [token, setToken] = useState("");
+    const [initial, setInitial] = useState(null);
+    const [notice, setNotice] = useState("");
+
+    function closeLocal(message = "") {
+      sessionStorage.removeItem("HOME_SESSION");
+      setUser(null);
+      setToken("");
+      setInitial(null);
+      setNotice(message);
+    }
 
     async function boot() {
       try {
-        const t = (localStorage.getItem("APP_TOKEN") || "").trim();
-        const uRaw = localStorage.getItem("APP_USER");
-        if (!t || !uRaw) return;
-
-        JSON.parse(uRaw);
-        const res = await gasCall("validateToken", t);
+        localStorage.removeItem("APP_TOKEN");
+        localStorage.removeItem("APP_USER");
+        const t = sessionStorage.getItem("HOME_SESSION");
+        if (!t) return;
+        const res = await gasCall("homeStart", t);
         if (res && res.ok) {
+          setInitial(res);
           setUser(res.user);
           setToken(t);
         } else {
-          localStorage.removeItem("APP_TOKEN");
-          localStorage.removeItem("APP_USER");
+          closeLocal("La sesión venció. Vuelve a ingresar.");
         }
       } catch (e) {
-        localStorage.removeItem("APP_TOKEN");
-        localStorage.removeItem("APP_USER");
+        closeLocal("No se pudo comprobar la sesión. Vuelve a ingresar.");
       } finally {
         setBooting(false);
       }
     }
 
-    useEffect(() => { boot(); }, []);
+    useEffect(() => {
+      const expire = () => closeLocal("La sesión venció. Vuelve a ingresar.");
+      window.addEventListener("home-session-expired", expire);
+      boot();
+      return () => window.removeEventListener("home-session-expired", expire);
+    }, []);
 
     async function handleLogout() {
-      const t = (localStorage.getItem("APP_TOKEN") || "").trim();
-      localStorage.removeItem("APP_TOKEN");
-      localStorage.removeItem("APP_USER");
-      setUser(null);
-      setToken("");
-
-      if (t) {
-        try { await gasCall("logout", t); } catch (e) {}
-      }
+      if (token) await gasCall("logout", token);
+      closeLocal();
     }
 
     if (booting) {
@@ -336,10 +405,24 @@
     }
 
     if (!user) {
-      return <LoginView onLoggedIn={(u, t) => { setUser(u); setToken(t); }} />;
+      return <LoginView notice={notice} onLoggedIn={(response, t) => {
+        sessionStorage.setItem("HOME_SESSION", t);
+        setNotice("");
+        setInitial(response);
+        setUser(response.user);
+        setToken(t);
+      }} />;
     }
 
-    return <ProtectedApp user={user} token={token} onLogout={handleLogout} />;
+    const changed = () => closeLocal("Contraseña actualizada. Ingresa con tu nueva contraseña.");
+    if (user.mustChangePassword) return <div className="auth-wrap"><div className="auth-card p-4">
+      <h1>Cambiar contraseña</h1>
+      {notice && <p role="alert">{notice}</p>}
+      <HomePasswordForm token={token} required onChanged={changed}
+        onClose={() => handleLogout().catch(() => setNotice("No se pudo cerrar la sesión. Intenta nuevamente."))} />
+    </div></div>;
+    return <ProtectedApp user={user} token={token} initial={initial} onLogout={handleLogout}
+      onPasswordChanged={changed} />;
   }
 
   const root = ReactDOM.createRoot(document.getElementById("root"));

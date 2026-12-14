@@ -12,19 +12,16 @@ function homeSession_(token) {
   const result = validateToken(token);
   if (!result.ok || !result.user || !result.user.id)
     throw new Error("Sesión vencida. Vuelve a ingresar.");
-  // Releer usuario: desactivar o cambiar su rol surte efecto inmediatamente.
-  const user = _readUsers_().find(
-    (u) => String(u.id) === String(result.user.id),
-  );
-  if (!user || String(user.estado).trim().toLowerCase() !== "activo")
-    throw new Error("La cuenta no está activa.");
-  const role = String(user.rol || "")
-    .trim()
-    .toLowerCase();
+  return homeActor_(result.user);
+}
+
+function homeActor_(user) {
+  if (user.mustChangePassword)
+    throw new Error("Cambia tu contraseña temporal para continuar.");
   return {
     id: String(user.id),
     nombre: user.nombreCompleto || user.nombre_usuario,
-    admin: ["admin", "administrador", "propietario"].indexOf(role) >= 0,
+    admin: homeIsAdminRole_(user.rol),
   };
 }
 
@@ -409,6 +406,10 @@ function homeVisible_(state, session) {
 
 function homeGetState(token) {
   const session = homeSession_(token);
+  return homeStateForActor_(session);
+}
+
+function homeStateForActor_(session) {
   return homeVisible_(homeProject_(homeRead_()), session);
 }
 
