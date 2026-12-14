@@ -109,6 +109,12 @@ const server = http.createServer(async (req, res) => {
           "homeStart", "login", "logout", "homeChangePassword",
           "listarUsuarios", "listarAdministracionUsuarios", "guardarUsuario",
           "restablecerUsuario", "eliminarUsuario",
+          "listarPersonas", "listarPersonasActivas", "listarUsuariosActivos", "guardarPersona", "eliminarPersona",
+          "listarGastosFijos", "guardarGastoFijo", "eliminarGastoFijo", "marcarGastoFijoPagado", "marcarAportePagado",
+          "listarGastosVariables", "guardarGastoVariable", "eliminarGastoVariable", "registrarPagoGastoVariable",
+          "listarPersonasNetosActivas", "getGastosNetosResumen", "getGastosNetosPlanLiquidacion", "getGastosNetosDetallePersona",
+          "listarPrestamos", "guardarPrestamo", "eliminarPrestamo", "obtenerDetallePrestamo", "registrarDesembolso",
+          "getPagoSugerido", "registrarPagoPrestamo",
         ].includes(name)
       )
         result = h.context[name](...args);

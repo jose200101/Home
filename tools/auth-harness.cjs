@@ -6,7 +6,8 @@ const vm = require("node:vm");
 const { createHarness } = require("./harness.cjs");
 
 const AUTH_FILES = ["auth/bcryptjs.js", "auth/HomeCredentials.js", "auth/HomeSessions.js", "auth/HomeAccounts.js",
-  "Code.js", "PersonasUsuarios.js", "LegacyEndpoints.js"];
+  "Code.js", "PersonasUsuarios.js", "GastosFijos.js", "GastosVariables.js", "GastosNetos.js",
+  "Prestamos.js", "LegacyEndpoints.js"];
 const DEMO_PASSWORD = "HOME-ficticia-para-pruebas";
 
 function createAuthHarness(harness = createHarness()) {
@@ -23,6 +24,7 @@ function createAuthHarness(harness = createHarness()) {
     Charset: { UTF_8: "UTF_8" },
     computeDigest: (_, text) => Array.from(crypto.createHash("sha256").update(text).digest()),
   });
+  c.Session = { getScriptTimeZone: () => "America/Tegucigalpa" };
   c.CacheService = { getScriptCache: () => ({
     get: key => cache.get(key) ?? null,
     put: (key, value) => cache.set(key, value),

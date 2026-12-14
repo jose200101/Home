@@ -1230,6 +1230,11 @@ function registrarDesembolsoPrestamo_(payload) {
     const main = _prRead_(sh);
     const rowIndex = _prFindRowIndexById_(main.rows, main.idx, idPrestamo);
     if (rowIndex < 0) throw new Error("Préstamo no encontrado");
+    if (payload.expectedStatus !== undefined) {
+      const current = String(_prGet_(main.rows[rowIndex], main.idx, "estado") || "").trim().toLowerCase() || "borrador";
+      if (!["borrador", "solicitado"].includes(current) || current !== String(payload.expectedStatus).trim().toLowerCase())
+        throw new Error("El estado del préstamo cambió. Actualiza la ficha antes de registrar el desembolso.");
+    }
 
     const nowIso = _prNowIso_();
     const fechaIso = _prIso_(payload.fechaDesembolso || new Date());

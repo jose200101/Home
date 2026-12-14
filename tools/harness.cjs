@@ -38,6 +38,14 @@ function createHarness() {
   ];
   function sheet(name) {
     const rows = [];
+    function write(row, column, values) {
+      values.forEach((cells, offset) => {
+        const target = rows[row - 1 + offset] ||= [];
+        cells.forEach((value, index) => { target[column - 1 + index] = value; });
+      });
+    }
+    const range = (r, c, n, m) => Array.from({ length: n }, (_, i) =>
+      Array.from({ length: m }, (_, j) => rows[r - 1 + i]?.[c - 1 + j] ?? ""));
     return {
       name,
       rows,
@@ -49,16 +57,11 @@ function createHarness() {
         getDisplayValues: () => rows.map(row => row.map(String)),
       }),
       getRange: (r, c, n = 1, m = 1) => ({
-        getDisplayValues: () =>
-          rows
-            .slice(r - 1, r - 1 + n)
-            .map((row) => row.slice(c - 1, c - 1 + m).map(String)),
-        getValues: () => structuredClone(rows.slice(r - 1, r - 1 + n)
-          .map(row => row.slice(c - 1, c - 1 + m))),
+        getDisplayValues: () => range(r, c, n, m).map(row => row.map(String)),
+        getValues: () => structuredClone(range(r, c, n, m)),
         getFormulas: () => Array.from({ length: n }, () => Array(m).fill("")),
-        setValues: values => values.forEach((row, i) => {
-          rows[r - 1 + i].splice(c - 1, m, ...row);
-        }),
+        setValues: values => write(r, c, values),
+        setValue: value => write(r, c, [[value]]),
       }),
       appendRow: (row) => rows.push(structuredClone(row)),
       deleteRow: row => rows.splice(row - 1, 1),

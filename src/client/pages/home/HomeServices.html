@@ -1,0 +1,123 @@
+<script>
+  const homeAgreementActions = [
+    "EXPENSE_PURCHASE", "EXPENSE_RESPOND", "EXPENSE_SERVICE", "EXPENSE_INVOICE",
+    "EXPENSE_PAY", "AGREEMENT_PROPOSE", "AGREEMENT_RESPOND", "AGREEMENT_CANCEL",
+  ];
+
+  function homeAgreementPayload(type, form, me, requestId, today) {
+    if (type === "EXPENSE_PURCHASE") return homePurchasePayload(form, me, requestId, today);
+    const { version, decision, mode, date, period, due } = form;
+    const resourceId = form.resourceId || requestId;
+    if (type === "EXPENSE_INVOICE" || type === "EXPENSE_PAY") {
+      const amount = homeExpenseDecimal(form.amount, 10000000000, "El importe").value;
+      if (date > today || (type === "EXPENSE_PAY" && date < form.minDate) ||
+          (type === "EXPENSE_INVOICE" && due < date))
+        throw new Error("Revisa las fechas de la factura o del pago.");
+      return type === "EXPENSE_INVOICE" ? { resourceId, version, period, amount, date, due }
+        : { chargeId: form.chargeId, payerId: me, amount, date };
+    }
+    if (type === "EXPENSE_SERVICE" || type === "AGREEMENT_PROPOSE") {
+      const total = mode === "amount" ? homeExpenseDecimal(form.amount, 10000000000, "El total fijo") : null;
+      const participants = homeExpenseParticipants(form, total);
+      const expectedVersion = form.expectedVersion || 0;
+      if (type === "AGREEMENT_PROPOSE") return { expectedVersion, proposal: {
+        resourceId, kind: "recurring", mode, participants, ...(total && { amountCents: total.units }),
+      } };
+      const name = (form.name || "").trim(), provider = (form.provider || "").trim();
+      if (!name || name.length > 160 || provider.length > 160)
+        throw new Error("Escribe un nombre de servicio y usa hasta 160 caracteres por campo.");
+      return { resourceId, expectedVersion, name, provider,
+        mode, participants, ...(total && { fixedAmount: total.value }) };
+    }
+    return { resourceId, version, ...(type !== "AGREEMENT_CANCEL" && { decision }) };
+  }
+
+  function homeServiceRows(data, personId) {
+    const resources = new Map(data.expenseResources.map(resource => [resource.resourceId, resource]));
+    return data.agreements.filter(agreement => agreement.kind === "recurring").flatMap(agreement => {
+      const current = agreement.pending || agreement.active || agreement.history.at(-1);
+      if (!current || (personId && !current.participants.some(p => p.personId === personId))) return [];
+      const resource = resources.get(agreement.resourceId);
+      const template = data.templates.find(item => item.id === agreement.resourceId);
+      const details = resource?.versions.find(entry => entry.version === current.version) || template;
+      const waiting = agreement.pending?.status === "pending";
+      const mine = agreement.pending?.participants.find(p => p.personId === data.me);
+      return [{ agreement, current, resource, template, details,
+        canRespond: !!data.me && waiting && mine?.decision === "pending",
+        alreadyAccepted: waiting && mine?.decision === "accepted",
+        canCancel: data.admin && !!agreement.pending,
+        canRevise: data.admin && !waiting && (!!resource || !!template?.active),
+        canInvoice: data.admin && agreement.canInvoice && (!!resource || !!template?.active),
+      }];
+    });
+  }
+</script>
+
+<script type="text/babel">
+  function HomeServices({ data, personId, name, onOpen }) {
+    const rows = homeServiceRows(data, personId);
+    return (
+      <section className="home-panel">
+        <div className="home-section-head">
+          <h2>Servicios recurrentes</h2>
+          {data.admin && <button type="button" className="home-btn" onClick={() => onOpen("EXPENSE_SERVICE")}>
+            Proponer servicio
+          </button>}
+        </div>
+        {!rows.length && <p>Los servicios aparecen al proponer su reparto a los integrantes. La facturación requiere un reparto aprobado.</p>}
+        {rows.map(({ agreement, current, resource, details, canRespond, alreadyAccepted, canCancel, canRevise, canInvoice }) => {
+          const title = details?.name || agreement.templateName || "Acuerdo de servicio";
+          const { resourceId } = agreement;
+          const [label, tone] = homePurchaseStatus[current.status] || ["Cerrado", "neutral"];
+          const form = {
+            ...homeAgreementFormValues(agreement, current), name: title, provider: details?.provider || "",
+            amount: current.amountCents ? (current.amountCents / 100).toFixed(2) : "",
+          };
+          function invoice() {
+            if (resource) onOpen("EXPENSE_INVOICE", { resourceId, version: current.version,
+              name: title, ...(form.amount && { amount: form.amount, fixedTotal: true }) });
+            else onOpen("CHARGE", { ...form, templateId: resourceId, approvedTerms: true, fixedTotal: !!form.amount });
+          }
+          return (
+            <article className="home-list-row" key={resourceId} aria-label={title}>
+              <div>
+                <strong>{title}</strong>
+                <small>{details?.provider && details.provider + " · "}{homeMode[current.mode]} · Versión {current.version}</small>
+                <ul>
+                  {current.participants.map(p => <li key={p.personId}>
+                    {name(p.personId)}
+                    {current.mode === "percent" && " · " + (p.basis / 100).toFixed(2) + " %"}
+                    {current.mode === "amount" && " · " + homeMoney(p.cents)}
+                  </li>)}
+                </ul>
+                {agreement.pending && <small>La facturación está suspendida mientras esta propuesta siga abierta.</small>}
+              </div>
+              <div className="home-right">
+                <HomeBadge tone={tone}>{label}</HomeBadge>
+                {alreadyAccepted && <small>Ya aceptaste. Faltan otras respuestas.</small>}
+                <div className="home-actions">
+                  {canRespond && ["accept", "reject"].map(decision => (
+                    <button type="button" key={decision} className={decision === "accept" ? "home-btn" : "home-btn home-btn-light"}
+                      aria-label={(decision === "accept" ? "Aceptar reparto" : "Rechazar reparto") + ": " + title}
+                      onClick={() => onOpen("AGREEMENT_RESPOND", { resourceId, version: current.version, decision, name: title })}>
+                      {decision === "accept" ? "Aceptar reparto" : "Rechazar reparto"}
+                    </button>
+                  ))}
+                  {canCancel && <button type="button" className="home-btn home-btn-light"
+                    onClick={() => onOpen("AGREEMENT_CANCEL", { resourceId, version: current.version, name: title })}>
+                    Cancelar propuesta
+                  </button>}
+                  {canRevise && <button type="button" className="home-btn home-btn-light"
+                    onClick={() => onOpen(resource ? "EXPENSE_SERVICE" : "AGREEMENT_PROPOSE", form)}>
+                    Proponer cambios
+                  </button>}
+                  {canInvoice && <button type="button" className="home-btn" onClick={invoice}>Registrar factura</button>}
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </section>
+    );
+  }
+</script>

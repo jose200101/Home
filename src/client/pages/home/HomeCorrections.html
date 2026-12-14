@@ -217,11 +217,11 @@
       const ob = byId.get(c.obligationId);
       return (ob ? describe(ob) : "Corrección de obligación") + " · versión " + c.version;
     });
-    if (tab !== "history" && !offers.length && !records.length && !notice && !action) return null;
     const recordProps = { name, labels, credits, onCredits, onAction: setAction };
     return (
       <section className="home-panel home-corrections">
         <h2 ref={heading} tabIndex={-1}>Correcciones</h2>
+        {!offers.length && !records.length && <p>Las correcciones requieren una obligación de un préstamo aceptado o de un gasto pagado. Las partes deben aceptar la propuesta.</p>}
         {notice && <HomeNotice onDismiss={() => setNotice("")}>{notice}</HomeNotice>}
         {offers.length > 0 && <div>
           <h3>Obligaciones para revisar</h3>

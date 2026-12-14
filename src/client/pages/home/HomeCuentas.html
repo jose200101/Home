@@ -157,8 +157,10 @@
       [accounts, setAccounts] = React.useState([]),
       [formError, setFormError] = React.useState("");
     const submitLock = React.useRef(false);
-    const purchaseRequest = React.useRef(null);
-    const purchaseAction = modal === "EXPENSE_PURCHASE" || modal === "EXPENSE_RESPOND";
+    const pageHeading = React.useRef(null);
+    const agreementRequest = React.useRef(null);
+    const agreementAction = homeAgreementActions.includes(modal);
+    const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
     const people = React.useMemo(() => new Map((data?.people || []).map(p => [p.id, p.name])), [data?.people]);
     const name = React.useCallback((id) => people.get(id) ||
       (id ? "Integrante archivado" : "Proveedor"), [people]);
@@ -192,7 +194,7 @@
       if (!initial) load();
     }, [token]);
     function open(type, values = {}) {
-      purchaseRequest.current = null;
+      agreementRequest.current = null;
       setModal(type);
       setForm({
         date: today,
@@ -233,12 +235,10 @@
     async function submit(e) {
       e.preventDefault();
       if (submitLock.current) return;
-      let request = purchaseRequest.current;
-      if (purchaseAction && !request) {
+      let request = agreementRequest.current;
+      if (agreementAction && !request) {
         try {
-          const payload = modal === "EXPENSE_PURCHASE"
-            ? homePurchasePayload(form, data.me, requestId, today)
-            : { resourceId: form.resourceId, version: form.version, decision: form.decision };
+          const payload = homeAgreementPayload(modal, form, data.me, requestId, today);
           request = { id: requestId, type: modal, payload };
         } catch (err) {
           setFormError(err.message);
@@ -251,7 +251,7 @@
         return;
       }
       submitLock.current = true;
-      if (purchaseAction) purchaseRequest.current = request;
+      if (agreementAction) agreementRequest.current = request;
       setBusy(true);
       setFormError("");
       try {
@@ -358,7 +358,7 @@
                 <input
                   aria-label={`${form.mode === "percent" ? "Porcentaje" : "Monto"} de ${p.name}`}
                   type="number"
-                  min={modal === "EXPENSE_PURCHASE" ? "0.01" : "0"}
+                  min={definesSplit ? "0.01" : "0"}
                   step="0.01"
                   required
                   value={item.value}
@@ -382,8 +382,8 @@
             ? "Los centavos sobrantes se distribuyen siguiendo el orden de selección."
             : form.mode === "percent"
               ? "Los porcentajes deben sumar 100 %."
-              : modal === "EXPENSE_PURCHASE"
-                ? "Los aportes deben sumar el total de la compra."
+              : definesSplit
+                ? "Los aportes deben sumar el total indicado."
                 : "Los aportes deben sumar el total de la factura."}
         </small>
       </div>
@@ -410,7 +410,7 @@
         <header className="home-header">
           <div>
             {tab !== "summary" && <p className="home-context">{data.household}</p>}
-            <h1>{tab === "summary" ? data.household : homePages.find((page) => page.id === tab)?.label}</h1>
+            <h1 ref={pageHeading} tabIndex={-1}>{tab === "summary" ? data.household : homePages.find((page) => page.id === tab)?.label}</h1>
           </div>
           <button type="button" className="home-btn home-btn-light" onClick={load} disabled={loading || busy}>
             <i className="bi bi-arrow-clockwise" aria-hidden="true" />{" "}
@@ -498,7 +498,7 @@
             )}
             {tab === "summary" && (
               <HomeDashboard data={data} period={period} selected={selected}
-                name={name} onNavigate={setTab} onCreate={() => open("TEMPLATE")} />
+                name={name} onNavigate={setTab} onCreate={() => open("EXPENSE_SERVICE")} />
             )}
             {tab === "debts" && (
               <HomeLoans
@@ -519,13 +519,14 @@
             )}
             {tab === "charges" && (
               <>
+                <HomeServices data={data} personId={personId} name={name} onOpen={open} />
                 <HomePurchases data={data} personId={personId} period={period} name={name} onOpen={open} />
                 {data.admin && (
                   <section>
                     <div className="home-section-head">
                       <div>
-                        <h2>Gastos del hogar</h2>
-                        <p>Define quién participa en cada servicio.</p>
+                        <h2>Gastos con reparto directo</h2>
+                        <p>Acceso a las plantillas anteriores y a sus facturas.</p>
                       </div>
                       <button
                         className="home-btn"
@@ -568,7 +569,8 @@
                             >
                               Editar
                             </button>
-                            {t.active ? (
+                            {t.active && !data.agreements.some(agreement => agreement.resourceId === t.id) ? (
+                              <>
                               <button
                                 className="home-btn"
                                 onClick={() => {
@@ -583,6 +585,14 @@
                               >
                                 Registrar factura
                               </button>
+                              <button type="button" className="home-btn home-btn-light"
+                                onClick={() => open("AGREEMENT_PROPOSE", { resourceId: t.id, name: t.name,
+                                  mode: t.mode, participants: t.participants.map(p => ({ ...p })) })}>
+                                Proponer reparto con aceptación
+                              </button>
+                              </>
+                            ) : t.active ? (
+                              <span className="home-badge">Ver acuerdo en Servicios recurrentes</span>
                             ) : (
                               <span className="home-badge">Archivado</span>
                             )}
@@ -593,8 +603,7 @@
                         <div className="home-panel home-empty">
                           <h3>Elige qué gastos compartir</h3>
                           <p>
-                            Puedes crear energía eléctrica, Claro u otros
-                            servicios.
+                            Las plantillas con reparto directo que registres aparecerán aquí.
                           </p>
                         </div>
                       )}
@@ -607,6 +616,9 @@
                     Los participantes de cada factura quedan guardados con su
                     aporte.
                   </p>
+                  {!data.charges.some(c => (!period || c.period === period) &&
+                    (!personId || c.payerId === personId || c.shares.some(s => s.personId === personId))) &&
+                    <p>No hay facturas para esta selección. Las facturas recurrentes requieren un reparto aprobado.</p>}
                   {data.charges
                     .filter(
                       (c) =>
@@ -645,6 +657,13 @@
                             ))}
                         </div>
                         <div className="home-actions">
+                          {c.expenseKind === "recurring" && !c.payerId && data.me && (
+                            <button type="button" className="home-btn"
+                              onClick={() => open("EXPENSE_PAY", { chargeId: c.id, name: c.name,
+                                amount: (c.cents / 100).toFixed(2), minDate: c.date })}>
+                              Registrar mi pago al proveedor
+                            </button>
+                          )}
                           {data.admin &&
                             !c.expenseKind &&
                             !c.payerId &&
@@ -1081,6 +1100,12 @@
                 INIT: "Configurar hogar",
                 EXPENSE_PURCHASE: "Registrar compra ocasional",
                 EXPENSE_RESPOND: form.decision === "accept" ? "Aceptar reparto" : "Rechazar reparto",
+                AGREEMENT_RESPOND: form.decision === "accept" ? "Aceptar reparto" : "Rechazar reparto",
+                AGREEMENT_CANCEL: "Cancelar propuesta",
+                EXPENSE_SERVICE: form.resourceId ? "Proponer cambios al servicio" : "Proponer servicio",
+                AGREEMENT_PROPOSE: "Proponer reparto con aceptación",
+                EXPENSE_INVOICE: "Registrar factura del servicio",
+                EXPENSE_PAY: "Registrar mi pago al proveedor",
                 PERSON: form.id ? "Editar integrante" : "Agregar integrante",
                 TEMPLATE: form.id ? "Editar gasto" : "Crear gasto",
                 CHARGE: "Registrar factura",
@@ -1094,6 +1119,7 @@
             }
             onClose={close}
             busy={busy}
+            returnFocusRef={pageHeading}
           >
             <form onSubmit={submit}>
               <fieldset disabled={busy || review} className="home-form">
@@ -1134,20 +1160,69 @@
                     ? "Las obligaciones se registrarán cuando todos los participantes acepten."
                     : "La propuesta quedará rechazada y no generará obligaciones."}</p>
                 )}
-                {["TEMPLATE", "CHARGE", "EXPENSE_PURCHASE"].includes(modal) && (
+                {modal === "AGREEMENT_RESPOND" && (
+                  <p>{form.name}. {form.decision === "accept"
+                    ? "La facturación se habilitará cuando todos acepten el reparto."
+                    : "La propuesta quedará rechazada. No se podrán emitir facturas con este reparto."}</p>
+                )}
+                {modal === "AGREEMENT_CANCEL" && (
+                  <p>{form.name}. Se cerrará esta propuesta. Si existe un reparto aprobado, volverá a estar disponible.</p>
+                )}
+                {modal === "EXPENSE_INVOICE" && (
+                  <>
+                    <p>{form.name}. Se aplicará el reparto aprobado para esta factura.</p>
+                    <div className="home-form-grid">
+                      {input("Período", "period", "month")}
+                      {form.fixedTotal ? <p>Importe aprobado: {homeMoney(Number(form.amount) * 100)}</p>
+                        : input("Total de la factura (L)", "amount", "number")}
+                      <HomeField label="Fecha de emisión">
+                        <input type="date" required max={today} value={form.date}
+                          onChange={e => change("date", e.target.value)} />
+                      </HomeField>
+                      <HomeField label="Vencimiento">
+                        <input type="date" required min={form.date} value={form.due}
+                          onChange={e => change("due", e.target.value)} />
+                      </HomeField>
+                    </div>
+                  </>
+                )}
+                {modal === "EXPENSE_PAY" && (
+                  <>
+                    <p>{form.name}. Confirma que tú pagaste la factura completa al proveedor.</p>
+                    <p>Pagó {name(data.me)} · {homeMoney(Number(form.amount) * 100)}</p>
+                    <HomeField label="Fecha del pago al proveedor">
+                      <input type="date" required min={form.minDate} max={today} value={form.date}
+                        onChange={e => change("date", e.target.value)} />
+                    </HomeField>
+                  </>
+                )}
+                {(["TEMPLATE", "CHARGE"].includes(modal) || definesSplit) && (
                   <>
                     {modal === "EXPENSE_PURCHASE" ? (
                       <>
                         <p>Registra una compra que ya pagaste tú. Pagó {name(data.me)}.</p>
+                        {form.resourceId ? (
+                          <p>{form.name} · {form.date} · {homeMoney(Number(form.amount) * 100)}. Solo puedes revisar el reparto.</p>
+                        ) : <>
                         {input("Descripción", "name")}
                         {input("Proveedor (opcional)", "provider", "text", null, false)}
                         <div className="home-form-grid">
-                          {input("Monto en lempiras", "amount", "number")}
+                          {form.fixedTotal ? <p>Importe del reparto de origen: {homeMoney(Number(form.amount) * 100)}</p>
+                            : input("Monto en lempiras", "amount", "number")}
                           <HomeField label="Fecha de compra">
                             <input type="date" required max={today} value={form.date}
                               onChange={(e) => change("date", e.target.value)} />
                           </HomeField>
                         </div>
+                        </>}
+                      </>
+                    ) : modal === "EXPENSE_SERVICE" || modal === "AGREEMENT_PROPOSE" ? (
+                      <>
+                        {modal === "EXPENSE_SERVICE" ? <>
+                          {input("Nombre del servicio", "name")}
+                          {input("Proveedor (opcional)", "provider", "text", null, false)}
+                        </> : <p>{form.name}. El nuevo reparto requerirá la aceptación de sus participantes.</p>}
+                        {form.mode === "amount" && input("Total fijo en lempiras", "amount", "number")}
                       </>
                     ) : modal === "TEMPLATE" ? (
                       <>
@@ -1161,7 +1236,7 @@
                       </>
                     ) : (
                       <>
-                        <HomeField label="Gasto">
+                        {!form.approvedTerms && <HomeField label="Gasto">
                           <select
                             required
                             value={form.templateId || ""}
@@ -1169,22 +1244,25 @@
                           >
                             <option value="">Selecciona un gasto</option>
                             {data.templates
-                              .filter((t) => t.active)
+                              .filter((t) => t.active && !data.agreements.some(a => a.resourceId === t.id))
                               .map((t) => (
                                 <option key={t.id} value={t.id}>
                                   {t.name}
                                 </option>
                               ))}
                           </select>
-                        </HomeField>
+                        </HomeField>}
                         <div className="home-form-grid">
                           {input("Período", "period", "month")}
-                          {input("Total de la factura (L)", "amount", "number")}
+                          {form.fixedTotal ? <p>Importe aprobado: {homeMoney(Number(form.amount) * 100)}</p>
+                            : input("Total de la factura (L)", "amount", "number")}
                           {input("Fecha de emisión", "date", "date")}
                           {input("Vencimiento", "due", "date")}
                         </div>
                       </>
                     )}
+                    {form.reuseResourceId ? <p>Se usará el reparto aprobado de {form.reuseName}. Los participantes deberán aceptar la nueva compra.</p>
+                      : form.approvedTerms ? <p>{form.name}. Se aplicará el reparto aprobado.</p> : <>
                     <HomeField label="Distribución">
                       <select
                         value={form.mode}
@@ -1198,6 +1276,7 @@
                       </select>
                     </HomeField>
                     {participantsEditor}
+                    </>}
                     {modal === "TEMPLATE" && form.id && (
                       <>
                         <label className="home-check">
@@ -1318,7 +1397,7 @@
                 <button
                   type="button"
                   className="home-btn home-btn-light"
-                  disabled={busy || (purchaseAction && !!purchaseRequest.current && review)}
+                  disabled={busy || (agreementAction && !!agreementRequest.current && review)}
                   onClick={() => (review ? setReview(false) : close())}
                 >
                   {review ? "Volver a editar" : "Cancelar"}

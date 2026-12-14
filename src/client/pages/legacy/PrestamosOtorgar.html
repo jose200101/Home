@@ -73,6 +73,12 @@
     // Modales y Selección
     const [selLoan, setSelLoan] = useState(null); // Préstamo seleccionado (resumen de lista)
     const [detail, setDetail] = useState(null);   // Detalle completo traído del backend
+    const [detailTab, setDetailTab] = useState("cuotas");
+    const [disbursement, setDisbursement] = useState(null);
+    const [disbursementError, setDisbursementError] = useState("");
+    const disbursing = useRef(false);
+    const canDisburse = detail?.prestamo?.idPrestamo === selLoan?.idPrestamo &&
+      ["borrador", "solicitado"].includes(String(detail?.prestamo?.estado || "").toLowerCase());
     
     // Formulario Nuevo
     const [newForm, setNewForm] = useState({
@@ -103,11 +109,13 @@
     const loadLoans = async () => {
       setLoading(true);
       try {
-        // Traemos todos los activos/finalizados
-        const res = await gasCall("listarPrestamos", { estado: "" }); 
-        if (Array.isArray(res)) {
-          setLoans(res);
-        }
+        // El RPC filtra por origen; los desembolsos trasladan una solicitud a otorgados.
+        const [solicitados, otorgados] = await Promise.all([
+          gasCall("listarPrestamos", { origen: "SOLICITADO" }),
+          gasCall("listarPrestamos", { origen: "OTORGADO" }),
+        ]);
+        setLoans([...solicitados, ...otorgados].sort((a, b) =>
+          (b.fechaDesembolso || "").localeCompare(a.fechaDesembolso || "")));
       } catch (e) { console.error(e); }
       setLoading(false);
     };
@@ -128,6 +136,9 @@
     const openDetail = async (loan) => {
       setSelLoan(loan);
       setDetail(null);
+      setDetailTab("cuotas");
+      setDisbursement(null);
+      setDisbursementError("");
       // Abrir modal inmediatamente
       const modalEl = document.getElementById('modalDetail');
       if(window.bootstrap) {
@@ -141,6 +152,34 @@
         setDetail(res);
       } catch(e) { alert("Error cargando detalle"); }
     };
+
+    async function saveDisbursement(event) {
+      event.preventDefault();
+      if (!canDisburse || disbursing.current) return;
+      disbursing.current = true;
+      const idPrestamo = selLoan.idPrestamo;
+      const expectedStatus = detail.prestamo.estado;
+      const form = new FormData(event.currentTarget);
+      setDisbursement(null);
+      setDetail(null);
+      try {
+        await gasCall("registrarDesembolso", {
+          idPrestamo, expectedStatus, fechaDesembolso: form.get("fecha"),
+          metodoDesembolso: form.get("metodo"), refDesembolso: form.get("referencia"),
+          notaDesembolso: form.get("nota"), actualizadoPor: user.nombre_usuario,
+        });
+        await loadLoans();
+      } catch (err) {
+        setDisbursementError(err.message || String(err));
+      } finally {
+        try {
+          setDetail(await gasCall("obtenerDetallePrestamo", idPrestamo));
+        } catch (err) {
+          setDisbursementError(err.message || String(err));
+        }
+        disbursing.current = false;
+      }
+    }
 
     // --- FUNCIONES NUEVO PRÉSTAMO ---
     const handleCreate = async () => {
@@ -404,7 +443,11 @@
                       <div className="flex-grow-1">
                         <div className="small fw-bold text-muted">ACCIONES RÁPIDAS</div>
                       </div>
-                      <button className="btn btn-success" onClick={() => openPayModal("PROXIMA_CUOTA")}>
+                      {canDisburse && <button type="button" className="btn btn-primary"
+                        onClick={() => { setDisbursement(new Date().toISOString().slice(0, 10)); setDisbursementError(""); }}>
+                        Registrar desembolso
+                      </button>}
+                      {detail?.prestamo && !canDisburse && <><button className="btn btn-success" onClick={() => openPayModal("PROXIMA_CUOTA")}>
                         <i className="bi bi-cash-coin me-2"></i>Pagar Próxima
                       </button>
                       <button className="btn btn-outline-dark" onClick={() => openPayModal("MONTO_LIBRE")}>
@@ -412,17 +455,33 @@
                       </button>
                       <button className="btn btn-outline-danger" onClick={() => openPayModal("LIQUIDAR_HOY")}>
                         <i className="bi bi-check-circle me-2"></i>Liquidar Total
-                      </button>
+                      </button></>}
                     </div>
+                    {disbursement && canDisburse && (
+                      <form className="home-form d-print-none mb-4" onSubmit={saveDisbursement}>
+                        <HomeField label="Fecha de desembolso"><input name="fecha" type="date" required defaultValue={disbursement} /></HomeField>
+                        <HomeField label="Método"><input name="metodo" /></HomeField>
+                        <HomeField label="Referencia"><input name="referencia" /></HomeField>
+                        <HomeField label="Nota"><input name="nota" /></HomeField>
+                        <p>Confirma que ya entregaste el dinero. El préstamo anterior quedará activo.</p>
+                        <button className="home-btn" type="submit">Confirmar desembolso</button>
+                        <button className="home-btn home-btn-light" type="button" onClick={() => setDisbursement(null)}>Cancelar</button>
+                      </form>
+                    )}
+                    {disbursementError && <p role="alert">{disbursementError}</p>}
 
                     {/* Contenido Tabs */}
                     <ul className="nav nav-tabs mb-3 d-print-none">
-                      <li className="nav-item"><button className="nav-link active">Amortización</button></li>
-                      <li className="nav-item"><button className="nav-link">Pagos</button></li>
+                      <li className="nav-item"><button type="button" aria-pressed={detailTab === "cuotas"}
+                        className={"nav-link" + (detailTab === "cuotas" ? " active" : "")}
+                        onClick={() => setDetailTab("cuotas")}>Amortización</button></li>
+                      <li className="nav-item"><button type="button" aria-pressed={detailTab === "pagos"}
+                        className={"nav-link" + (detailTab === "pagos" ? " active" : "")}
+                        onClick={() => setDetailTab("pagos")}>Pagos</button></li>
                     </ul>
 
                     {/* Tabla Cuotas */}
-                    <div className="table-responsive">
+                    {detailTab === "cuotas" ? <div className="table-responsive">
                       <table className="table table-sm table-striped border">
                         <thead className="table-light">
                           <tr>
@@ -457,7 +516,18 @@
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </div> : <div className="table-responsive">
+                      {!detail ? <p role="status">Cargando pagos…</p> : !detail.pagos?.length ? <p>Aún no hay pagos registrados.</p> :
+                        <table className="table table-sm table-striped border">
+                          <caption>Historial de pagos del préstamo</caption>
+                          <thead><tr><th scope="col">Fecha</th><th scope="col">Importe</th>
+                            <th scope="col">Método</th><th scope="col">Referencia</th></tr></thead>
+                          <tbody>{detail.pagos.map(p => <tr key={p.idPago}>
+                            <td>{formatDate(p.fechaHora)}</td><td>{money(p.monto)}</td>
+                            <td>{p.metodo || "—"}</td><td>{p.referencia || "—"}</td>
+                          </tr>)}</tbody>
+                        </table>}
+                    </div>}
                   </>
                 )}
               </div>

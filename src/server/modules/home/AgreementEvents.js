@@ -257,6 +257,9 @@ function homeAgreementsVisible_(state, session) {
       return {
         resourceId: agreement.resourceId,
         kind: agreement.kind,
+        ...(agreement.kind === "recurring" && {
+          templateName: state.templates.find(template => template.id === agreement.resourceId)?.name || "",
+        }),
         active,
         pending,
         history,

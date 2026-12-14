@@ -79,3 +79,26 @@ test("la interfaz prepara los tres repartos y valida importes exactos y fechas",
   assert.throws(() => f.propose({ date: "2026-11-17" }), /posterior/);
   assert.throws(() => ui.homePurchasePayload(f.form, "", "purchase-unlinked", f.state("maria").today), /integrante activo/);
 });
+
+test("reutilizar un reparto exige decisiones nuevas y revisar un rechazo conserva la compra", () => {
+  const f = fixture();
+  f.propose();
+  f.respond("ana", "reject");
+  const form = { ...f.form, resourceId: "purchase-ui-0001", expectedVersion: 1,
+    mode: "amount", participants: [{ personId: f.ana.id, value: "50" }, { personId: f.luis.id, value: "50.01" }] };
+  const revised = ui.homePurchasePayload(form, f.maria.id, "purchase-revision-01", f.state("maria").today);
+  f.h.execute("EXPENSE_PURCHASE", revised, "maria", "purchase-revision-01");
+  assert.equal(f.visible("ana")[0].version.version, 2);
+  for (const user of ["ana", "luis"])
+    f.h.execute("EXPENSE_RESPOND", { resourceId: revised.resourceId, version: 2, decision: "accept" }, user);
+
+  const reused = ui.homePurchasePayload({
+    ...f.form, name: "Segunda compra", reuseResourceId: revised.resourceId,
+  }, f.maria.id, "purchase-reused-01", f.state("maria").today);
+  assert.equal(reused.mode, undefined);
+  assert.equal(reused.participants, undefined);
+  f.h.execute("EXPENSE_PURCHASE", reused, "maria", "purchase-reused-01");
+  assert.equal(f.visible("ana")[0].canRespond, true);
+  assert.equal(f.visible("ana")[0].version.mode, "amount");
+  assert.equal(f.state("admin").charges.length, 1);
+});
