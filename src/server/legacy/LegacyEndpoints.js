@@ -41,10 +41,7 @@ function eliminarPrestamo() {
 
 function eliminarUsuario() {
   homeLegacyAuthorize_(arguments);
-  return eliminarUsuarioLegacy_.apply(
-    null,
-    Array.prototype.slice.call(arguments, 0, -1),
-  );
+  return eliminarUsuarioLegacy_(arguments[0], arguments[arguments.length - 1]);
 }
 
 function getGastosNetosBalance() {
@@ -129,10 +126,12 @@ function guardarPrestamo() {
 
 function guardarUsuario() {
   homeLegacyAuthorize_(arguments);
-  return guardarUsuarioLegacy_.apply(
-    null,
-    Array.prototype.slice.call(arguments, 0, -1),
-  );
+  return guardarUsuarioLegacy_(arguments[0], arguments[arguments.length - 1]);
+}
+
+function restablecerUsuario() {
+  homeLegacyAuthorize_(arguments);
+  return homeResetAccount_(arguments[0], arguments[arguments.length - 1]);
 }
 
 function listarGastosFijos() {

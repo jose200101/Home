@@ -44,3 +44,54 @@ test("cinco intentos fallidos bloquean temporalmente y el bucket caduca", () => 
   advance(15 * 60 * 1000);
   assert.equal(c.login("ana", DEMO_PASSWORD).ok, true);
 });
+
+test("alta y restablecimiento son administrativos y la clave temporal solo permite cambiarla", () => {
+  const { context: c, userRows } = createAuthHarness();
+  const admin = { homeToken: c.login("admin", DEMO_PASSWORD).token };
+  const member = { homeToken: c.login("ana", DEMO_PASSWORD).token };
+  const data = { nombre_usuario: "familiar", nombre_persona: "Persona ficticia", rol: "usuario", estado: "Activo" };
+  assert.throws(() => c.guardarUsuario(data, member), /administrador/);
+  assert.throws(() => c.restablecerUsuario("luis", member), /administrador/);
+  const created = c.guardarUsuario(data, admin);
+  assert.equal(created.ok, true);
+  assert.ok(!JSON.stringify(userRows).includes(created.temporaryPassword));
+  assert.ok(!JSON.stringify(c.listarUsuarios({}, admin)).includes("$2b$"));
+  const guest = c.login("familiar", created.temporaryPassword);
+  assert.equal(guest.user.mustChangePassword, true);
+  assert.throws(() => c.homeGetState(guest.token), /temporal/);
+  assert.throws(() => c.listarUsuarios({}, { homeToken: guest.token }), /temporal/);
+  const updated = "Otra-clave-ficticia-001";
+  assert.equal(c.homeChangePassword(guest.token, created.temporaryPassword, updated).ok, true);
+  assert.equal(c.validateToken(guest.token).ok, false);
+  assert.equal(c.login("familiar", created.temporaryPassword).ok, false);
+  const personal = c.login("familiar", updated);
+  assert.equal(personal.user.mustChangePassword, false);
+  const reset = c.restablecerUsuario(created.id, admin);
+  assert.equal(c.validateToken(personal.token).ok, false);
+  assert.equal(c.login("familiar", reset.temporaryPassword).user.mustChangePassword, true);
+  assert.equal(c.login("familiar", updated).ok, false);
+});
+
+test("el restablecimiento heredado conserva identidad, rol y estado, y vence a las 24 h", () => {
+  const { context: c, userRows, advance } = createAuthHarness();
+  const admin = { homeToken: c.login("admin", DEMO_PASSWORD).token };
+  const original = [...userRows[2]];
+  userRows[2][3] = DEMO_PASSWORD;
+  const temp = c.restablecerUsuario("ana", admin).temporaryPassword;
+  assert.deepEqual(userRows[2].filter((_, index) => index !== 3), original.filter((_, index) => index !== 3));
+  advance(24 * 60 * 60 * 1000);
+  assert.equal(c.login("ana", temp).ok, false);
+});
+
+test("desactivar y reactivar nunca restaura una sesión revocada", () => {
+  const { context: c } = createAuthHarness();
+  const admin = { homeToken: c.login("admin", DEMO_PASSWORD).token };
+  const member = c.login("ana", DEMO_PASSWORD);
+  const data = { id: "ana", nombre_usuario: "ana", nombre_persona: "Ana", rol: "Integrante" };
+  c.guardarUsuario({ ...data, estado: "Inactivo" }, admin);
+  assert.equal(c.validateToken(member.token).ok, false);
+  c.guardarUsuario({ ...data, estado: "Activo" }, admin);
+  assert.equal(c.validateToken(member.token).ok, false);
+  assert.equal(c.login("ana", DEMO_PASSWORD).ok, true);
+  assert.throws(() => c.eliminarUsuario("admin", admin), /propia/);
+});

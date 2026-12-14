@@ -5,7 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { createHarness } = require("./harness.cjs");
 
-const AUTH_FILES = ["auth/bcryptjs.js", "auth/HomeCredentials.js", "auth/HomeSessions.js",
+const AUTH_FILES = ["auth/bcryptjs.js", "auth/HomeCredentials.js", "auth/HomeSessions.js", "auth/HomeAccounts.js",
   "Code.js", "PersonasUsuarios.js", "LegacyEndpoints.js"];
 const DEMO_PASSWORD = "HOME-ficticia-para-pruebas";
 

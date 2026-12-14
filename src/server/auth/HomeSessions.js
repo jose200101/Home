@@ -36,7 +36,7 @@ function homeIssueSession_(user, credential) {
   return { ok: true, token, user: homeSessionUser_(user, credential) };
 }
 
-function homeReadSession_(token) {
+function homeReadSession_(token, currentUsers) {
   const key = homeSessionKey_(token);
   if (!key) return null;
   const raw = CacheService.getScriptCache().get(key);
@@ -44,7 +44,7 @@ function homeReadSession_(token) {
   let ticket;
   try { ticket = JSON.parse(raw); } catch (_) { return null; }
   if (!ticket?.id || !Number.isFinite(ticket.expires) || ticket.expires <= Date.now()) return null;
-  const users = _readUsers_().filter(row => row.id === ticket.id);
+  const users = (currentUsers || _readUsers_()).filter(row => row.id === ticket.id);
   const user = users.length === 1 ? users[0] : null;
   const credential = homeCredential_(user?.contrasenia);
   if (!homeUserActive_(user) || !credential || credential.revision !== ticket.revision ||
@@ -69,9 +69,13 @@ function homeWithAuthLock_(callback) {
   try { return callback(); } finally { lock.releaseLock(); }
 }
 
+function homeLoginBucket_(username) {
+  return parseInt(homeDigest_(username).slice(0, 2), 16) % 128;
+}
+
 function homeLoginBudget_(username, reservation) {
   // 128 fixed buckets bound persistent storage even for arbitrary unknown names.
-  const bucket = parseInt(homeDigest_(username).slice(0, 2), 16) % 128;
+  const bucket = homeLoginBucket_(username);
   return homeWithAuthLock_(() => {
     const key = "HOME_LOGIN_LIMIT_1";
     const props = PropertiesService.getScriptProperties();
@@ -89,6 +93,15 @@ function homeLoginBudget_(username, reservation) {
     props.setProperty(key, JSON.stringify(state));
     return state.start;
   });
+}
+
+// Call only while holding the same lock as homeLoginBudget_.
+function homeClearAccountLoginBudget_(username) {
+  const props = PropertiesService.getScriptProperties();
+  const state = JSON.parse(props.getProperty("HOME_LOGIN_LIMIT_1") || "null");
+  if (!state) return;
+  delete state.counts[homeLoginBucket_(username)];
+  props.setProperty("HOME_LOGIN_LIMIT_1", JSON.stringify(state));
 }
 
 function login(username, password) {

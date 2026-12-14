@@ -92,6 +92,8 @@
     const [error, setError] = React.useState("");
     const [items, setItems] = React.useState([]);
     const [personas, setPersonas] = React.useState([]);
+    const [temporary, setTemporary] = React.useState(null);
+    const savingRef = React.useRef(false);
 
     const [filters, setFilters] = React.useState({ q: "", estado: "" });
 
@@ -99,7 +101,6 @@
       id: "",
       nombre_persona: "",
       nombre_usuario: "",
-      contrasenia: "",
       rol: "",
       estado: "Activo"
     }), []);
@@ -139,7 +140,6 @@
         id: String(u?.id || ""),
         nombre_persona: String(u?.nombre_persona || ""),
         nombre_usuario: String(u?.nombre_usuario || ""),
-        contrasenia: "", // no se muestra
         rol: String(u?.rol || ""),
         estado: String(u?.estado || "Activo")
       });
@@ -148,18 +148,42 @@
 
     async function onSave(e) {
       e.preventDefault();
+      if (savingRef.current) return;
+      savingRef.current = true;
       setSaving(true);
       setError("");
       try {
         const r = await gasCall("guardarUsuario", { ...form });
         if (!r || !r.ok) throw new Error(r?.message || "No se pudo guardar.");
         bsModalHide("modalUsuario");
+        if (r.temporaryPassword)
+          setTemporary({ username: form.nombre_usuario, password: r.temporaryPassword });
         setForm(emptyForm);
         setFormMode("create");
         await load();
       } catch (e2) {
         setError(String(e2?.message || e2));
       } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+    }
+
+    async function onReset(u) {
+      if (savingRef.current || !window.confirm(
+        `¿Restablecer la contraseña de ${u.nombre_usuario}? Se cerrarán sus sesiones abiertas.`,
+      )) return;
+      savingRef.current = true;
+      setSaving(true);
+      setError("");
+      try {
+        const r = await gasCall("restablecerUsuario", u.id);
+        setTemporary({ username: u.nombre_usuario, password: r.temporaryPassword });
+        await load();
+      } catch (e) {
+        setError(e?.message || "No se pudo restablecer la contraseña.");
+      } finally {
+        savingRef.current = false;
         setSaving(false);
       }
     }
@@ -211,6 +235,14 @@
           </button>
         </div>
 
+        {temporary && <section className="alert alert-info" aria-labelledby="home-temp-password-title">
+          <h3 className="h6" id="home-temp-password-title">Contraseña temporal de {temporary.username}</h3>
+          <p>Compártela de forma privada. Vence en 24 horas y deberá cambiarse al ingresar.</p>
+          <input aria-label="Contraseña temporal" className="form-control mb-2"
+            readOnly autoComplete="off" spellCheck={false} value={temporary.password}
+            onFocus={event => event.currentTarget.select()} />
+          <button type="button" className="btn btn-outline-dark" onClick={() => setTemporary(null)}>Ocultar contraseña temporal</button>
+        </section>}
         <div className="card border-0 shadow-sm mb-3">
           <div className="card-body">
             <div className="row g-2">
@@ -278,6 +310,11 @@
                           <button className="btn btn-outline-dark" onClick={() => openEdit(u)} title="Editar">
                             <i className="bi bi-pencil"></i>
                           </button>
+                          {String(u.id) !== String(user?.id) && <button type="button" className="btn btn-outline-dark"
+                            onClick={() => onReset(u)} disabled={saving}
+                            aria-label={`Restablecer contraseña de ${u.nombre_usuario}`}>
+                            {u.requiereRestablecer ? "Restablecer acceso" : "Restablecer contraseña"}
+                          </button>}
                           <button className="btn btn-outline-danger" onClick={() => onDelete(u)} title="Eliminar">
                             <i className="bi bi-trash"></i>
                           </button>
@@ -347,18 +384,7 @@
                     />
                   </div>
 
-                  <div className="mb-3">
-                    <label className="form-label">
-                      {formMode === "create" ? (<><span className="req">*</span> Contraseña</>) : "Contraseña (dejar vacío para no cambiar)"}
-                    </label>
-                    <input
-                      type="password"
-                      className="form-control"
-                      value={form.contrasenia}
-                      onChange={(e) => setForm(prev => ({ ...prev, contrasenia: e.target.value }))}
-                      required={formMode === "create"}
-                    />
-                  </div>
+                  {formMode === "create" && <p>Al guardar se generará una contraseña temporal.</p>}
 
                   <div className="row g-2">
                     <div className="col-12 col-md-6">
@@ -370,9 +396,10 @@
                         required
                       >
                         <option value="">Selecciona...</option>
-                        <option value="super_admin">super_admin</option>
-                        <option value="admin">admin</option>
-                        <option value="usuario">usuario</option>
+                        {formMode === "edit" && !["admin", "usuario"].includes(form.rol) && form.rol &&
+                          <option value={form.rol}>{form.rol}</option>}
+                        <option value="admin">Administrador</option>
+                        <option value="usuario">Integrante</option>
                       </select>
                     </div>
                     <div className="col-12 col-md-6">

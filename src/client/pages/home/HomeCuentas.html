@@ -39,7 +39,7 @@
     new Promise((resolve, reject) =>
       google.script.run
         .withSuccessHandler(resolve)
-        .withFailureHandler(reject)
+        .withFailureHandler((error) => { homeCheckSessionError(error); reject(error); })
         [name](...args),
     );
   const homeRequestId = () =>

@@ -330,6 +330,7 @@ test("backend completo compila y todos los endpoints históricos están protegid
     "login",
     "logout",
     "validateToken",
+    "homeChangePassword",
     "doGet",
     "homeGetState",
     "homeExecute",

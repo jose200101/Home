@@ -96,46 +96,32 @@ function _getSpreadsheet_() {
 
 
 
-function _readUsers_() {
+function homeUsersTable_() {
   const ss = _getSpreadsheet_();
-
-  // Preferimos el nombre desde env_() si existe
-  let sheetName = CONFIG.SHEET_NAME;
-  try {
-    if (typeof env_ === "function") {
-      const env = env_();
-      if (env && env.SH_REGISTRO_USUARIOS) sheetName = String(env.SH_REGISTRO_USUARIOS);
-    }
-  } catch (e) {}
-
-  const sh = ss.getSheetByName(sheetName) || _getSheetByNameInsensitive_(ss, sheetName);
-  if (!sh) throw new Error(`No existe la hoja "${sheetName}".`);
-
-  const values = sh.getDataRange().getDisplayValues();
-  if (values.length <= CONFIG.HEADER_ROW) return [];
-
-  const headers = values[CONFIG.HEADER_ROW - 1].map(h => String(h || "").trim());
-  const rows = values.slice(CONFIG.HEADER_ROW);
-
-  const idx = {};
-  headers.forEach((h, i) => { if (h) idx[h] = i; });
-
-  // Función para obtener valor por encabezado (si no existe, retorna "")
-  const get = (row, name) => {
-    const i = idx[name];
-    return (i === undefined) ? "" : row[i];
+  const name = env_().SH_REGISTRO_USUARIOS || CONFIG.SHEET_NAME;
+  const sh = ss.getSheetByName(name) || _getSheetByNameInsensitive_(ss, name);
+  if (!sh) throw new Error("No existe la hoja de usuarios.");
+  const [header, ...rows] = sh.getDataRange().getDisplayValues();
+  const idx = _buildHeaderIndex_(header);
+  const cols = {
+    id: _pickIdx_(idx, ["id"]),
+    nombreCompleto: _pickIdx_(idx, ["nombreCompleto", "nombre_persona", "nombre_completo", "persona"]),
+    nombre_usuario: _pickIdx_(idx, ["nombre_usuario", "usuario"]),
+    contrasenia: _pickIdx_(idx, ["contrasenia", "contraseña", "password"]),
+    rol: _pickIdx_(idx, ["rol", "role"]),
+    estado: _pickIdx_(idx, ["estado"]),
   };
+  if (Object.values(cols).some(col => col < 0)) throw new Error("Faltan encabezados en la hoja de usuarios.");
+  const users = rows.map((row, offset) => {
+    const user = { row: offset + 2 };
+    for (const [key, col] of Object.entries(cols)) user[key] = String(row[col] ?? "").trim();
+    return user;
+  }).filter(user => user.id || user.nombre_usuario);
+  return { sh, cols, users, width: header.length };
+}
 
-  return rows
-    .filter(r => r.some(c => String(c || "").trim() !== ""))
-    .map(r => ({
-      id: get(r, "id"),
-      nombreCompleto: get(r, "nombreCompleto") || get(r, "nombre_persona"),
-      nombre_usuario: get(r, "nombre_usuario"),
-      contrasenia: get(r, "contrasenia"),
-      rol: get(r, "rol"),
-      estado: get(r, "estado"),
-    }));
+function _readUsers_() {
+  return homeUsersTable_().users;
 }
 
 /**

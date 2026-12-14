@@ -55,6 +55,7 @@ function createHarness() {
             .map((row) => row.slice(c - 1, c - 1 + m).map(String)),
         getValues: () => structuredClone(rows.slice(r - 1, r - 1 + n)
           .map(row => row.slice(c - 1, c - 1 + m))),
+        getFormulas: () => Array.from({ length: n }, () => Array(m).fill("")),
         setValues: values => values.forEach((row, i) => {
           rows[r - 1 + i].splice(c - 1, m, ...row);
         }),

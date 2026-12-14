@@ -248,147 +248,82 @@ function eliminarPersonaLegacy_(id_persona) {
 // USUARIOS
 // =====================
 
-function listarUsuariosLegacy_(params) {
-  params = params || {};
-  const env = (typeof env_ === "function") ? env_() : {};
-  const sheetName = env.SH_REGISTRO_USUARIOS || "USUARIOS";
-  const { idx, values } = _readSheetObjects_(sheetName);
-
-  const iId = _pickIdx_(idx, ["id"]);
-  const iPersona = _pickIdx_(idx, ["nombre_persona", "persona", "nombrecompleto", "nombre_completo"]);
-  const iUser = _pickIdx_(idx, ["nombre_usuario", "usuario"]);
-  const iPass = _pickIdx_(idx, ["contrasenia", "contraseña", "password"]);
-  const iRol = _pickIdx_(idx, ["rol", "role"]);
-  const iEstado = _pickIdx_(idx, ["estado"]);
-
+function listarUsuariosLegacy_(params = {}) {
   const q = String(params.q || "").trim().toLowerCase();
   const estado = String(params.estado || "").trim().toLowerCase();
-
-  const out = [];
-  for (const row of values) {
-    if (_isRowEmpty_(row)) continue;
-    const item = {
-      id: iId >= 0 ? String(row[iId] ?? "").trim() : "",
-      nombre_persona: iPersona >= 0 ? String(row[iPersona] ?? "").trim() : "",
-      nombre_usuario: iUser >= 0 ? String(row[iUser] ?? "").trim() : "",
-      contrasenia: iPass >= 0 ? String(row[iPass] ?? "").trim() : "",
-      rol: iRol >= 0 ? String(row[iRol] ?? "").trim() : "",
-      estado: iEstado >= 0 ? String(row[iEstado] ?? "").trim() : ""
-    };
-
-    if (estado && String(item.estado || "").toLowerCase() !== estado) continue;
-    if (q) {
-      const hay = `${item.id} ${item.nombre_persona} ${item.nombre_usuario} ${item.rol}`.toLowerCase();
-      if (!hay.includes(q)) continue;
-    }
-    // Por seguridad, no enviamos password al frontend
-    item.contrasenia = "";
-    out.push(item);
-  }
-
-  out.sort((a, b) => String(a.nombre_usuario || "").localeCompare(String(b.nombre_usuario || "")));
-  return out;
+  return _readUsers_()
+    .filter(u => (!estado || u.estado.toLowerCase() === estado) &&
+      (!q || [u.id, u.nombreCompleto, u.nombre_usuario, u.rol].join(" ").toLowerCase().includes(q)))
+    .map(u => {
+      const credential = homeCredential_(u.contrasenia);
+      return {
+        id: u.id, nombre_persona: u.nombreCompleto, nombre_usuario: u.nombre_usuario,
+        rol: u.rol, estado: u.estado, requiereRestablecer: !credential ||
+          Boolean(credential.temporaryUntil && credential.temporaryUntil <= Date.now()),
+      };
+    })
+    .sort((a, b) => a.nombre_usuario.localeCompare(b.nombre_usuario));
 }
 
-function guardarUsuarioLegacy_(data) {
+function guardarUsuarioLegacy_(data, envelope) {
   data = data || {};
-  // WebApp (script independiente): usar ScriptLock para evitar null en DocumentLock
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    const env = (typeof env_ === "function") ? env_() : {};
-    const sheetName = env.SH_REGISTRO_USUARIOS || "USUARIOS";
-    const { sh, idx, values } = _readSheetObjects_(sheetName);
+  const id = String(data.id || "").trim();
+  const temporary = id ? null : homeNewTemporary_();
+  return homeWithAuthLock_(() => {
+    const session = homeLegacyAuthorize_([envelope]);
+    const table = homeUsersTable_();
+    const existing = id ? homeFindAccount_(table, id) : null;
+    const username = String(data.nombre_usuario || "").trim();
+    const person = String(data.nombre_persona || "").trim();
+    const role = String(data.rol || "").trim();
+    const currentState = String(data.estado || "Activo").trim();
+    if ((!/^[A-Za-z0-9][A-Za-z0-9_.@-]{0,99}$/.test(username) && username !== existing?.nombre_usuario) ||
+        !username || username.length > 100 || username.startsWith("="))
+      throw new Error("Usa un nombre de usuario válido de hasta 100 caracteres.");
+    if (!person || person.length > 160 || person.startsWith("="))
+      throw new Error("Selecciona una persona válida.");
+    if (!/^(admin|administrador|propietario|usuario|integrante)$/i.test(role) && role !== existing?.rol)
+      throw new Error("Selecciona un rol válido.");
+    if (!/^(activo|inactivo)$/i.test(currentState)) throw new Error("Selecciona un estado válido.");
+    if (id === session.id && (!homeUserActive_({ id, estado: currentState }) || !homeIsAdminRole_(role)))
+      throw new Error("No puedes desactivar ni quitar el rol administrativo de tu propia cuenta.");
+    if (table.users.some(u => u.id !== id && u.nombre_usuario.toLowerCase() === username.toLowerCase()))
+      throw new Error("Ya existe un usuario con ese nombre.");
 
-    const iId = _pickIdx_(idx, ["id"]);
-    const iPersona = _pickIdx_(idx, ["nombre_persona", "persona", "nombrecompleto", "nombre_completo"]);
-    const iUser = _pickIdx_(idx, ["nombre_usuario", "usuario"]);
-    const iPass = _pickIdx_(idx, ["contrasenia", "contraseña", "password"]);
-    const iRol = _pickIdx_(idx, ["rol", "role"]);
-    const iEstado = _pickIdx_(idx, ["estado"]);
-
-    const nombre_usuario = String(data.nombre_usuario || "").trim();
-    if (!nombre_usuario) throw new Error("El nombre de usuario es requerido.");
-
-    let id = String(data.id || "").trim();
-    const isNew = !id;
-    if (isNew) id = Utilities.getUuid();
-
-    // Username único (case-insensitive)
-    const normUser = nombre_usuario.toLowerCase();
-    for (const row of values) {
-      if (_isRowEmpty_(row)) continue;
-      const rid = iId >= 0 ? String(row[iId] ?? "").trim() : "";
-      const u = iUser >= 0 ? String(row[iUser] ?? "").trim().toLowerCase() : "";
-      if (u === normUser && rid !== id) {
-        throw new Error("Ya existe un usuario con ese nombre. Usa otro.");
-      }
-    }
-
-    const rowIdx = _findRowById_(values, iId, id);
-    const lastCol = sh.getLastColumn();
-    const headers = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0];
-    const hIdx = _buildHeaderIndex_(headers);
-
-    const colId = _pickIdx_(hIdx, ["id"]);
-    const colPersona = _pickIdx_(hIdx, ["nombre_persona", "persona", "nombrecompleto", "nombre_completo"]);
-    const colUser = _pickIdx_(hIdx, ["nombre_usuario", "usuario"]);
-    const colPass = _pickIdx_(hIdx, ["contrasenia", "contraseña", "password"]);
-    const colRol = _pickIdx_(hIdx, ["rol", "role"]);
-    const colEstado = _pickIdx_(hIdx, ["estado"]);
-
-    const payload = {
-      id,
-      nombre_persona: String(data.nombre_persona || "").trim(),
-      nombre_usuario,
-      // contrasenia: en edición, si viene vacía, se conserva
-      contrasenia: String(data.contrasenia || ""),
-      rol: String(data.rol || "").trim(),
-      estado: String(data.estado || "Activo").trim() || "Activo"
-    };
-
-    if (!payload.nombre_persona) throw new Error("Selecciona una persona.");
-    if (!payload.rol) throw new Error("El rol es requerido.");
-    if (isNew && !String(payload.contrasenia || "").trim()) throw new Error("La contraseña es requerida para crear el usuario.");
-
-    const setCell = (arr, col, val) => { if (col >= 0) arr[col] = val; };
-
-    if (rowIdx >= 0) {
-      const existing = sh.getRange(rowIdx + 2, 1, 1, lastCol).getValues()[0];
-      const row = existing.slice();
-      setCell(row, colId, payload.id);
-      setCell(row, colPersona, payload.nombre_persona);
-      setCell(row, colUser, payload.nombre_usuario);
-      if (String(payload.contrasenia || "").trim()) setCell(row, colPass, payload.contrasenia);
-      setCell(row, colRol, payload.rol);
-      setCell(row, colEstado, payload.estado);
-      sh.getRange(rowIdx + 2, 1, 1, lastCol).setValues([row]);
+    const userId = id || Utilities.getUuid();
+    const values = { id: userId, nombreCompleto: person, nombre_usuario: username, rol: role, estado: currentState };
+    if (existing) {
+      const credential = homeCredential_(existing.contrasenia);
+      if (!credential) throw new Error("Restablece la contraseña de esta cuenta antes de editarla.");
+      if ((existing.estado !== currentState || existing.rol !== role ||
+          existing.nombre_usuario !== username))
+        values.contrasenia = homeEncodeCredential_(credential);
+      const range = table.sh.getRange(existing.row, 1, 1, table.width);
+      const [row] = range.getValues();
+      // Mantener fórmulas ajenas a las columnas de la cuenta.
+      const [formulas] = range.getFormulas();
+      const next = row.map((value, index) => formulas[index] || value);
+      for (const [field, value] of Object.entries(values)) next[table.cols[field]] = value;
+      range.setValues([next]);
     } else {
-      const row = new Array(lastCol).fill("");
-      setCell(row, colId, payload.id);
-      setCell(row, colPersona, payload.nombre_persona);
-      setCell(row, colUser, payload.nombre_usuario);
-      setCell(row, colPass, payload.contrasenia);
-      setCell(row, colRol, payload.rol);
-      setCell(row, colEstado, payload.estado);
-      sh.appendRow(row);
+      const row = Array(table.width).fill("");
+      values.contrasenia = temporary.encoded;
+      for (const [field, value] of Object.entries(values)) row[table.cols[field]] = value;
+      table.sh.appendRow(row);
     }
-
-    return { ok: true, id: payload.id };
-  } finally {
-    try { lock.releaseLock(); } catch (e) {}
-  }
+    SpreadsheetApp.flush();
+    return { ok: true, id: userId, ...(temporary ? { temporaryPassword: temporary.password } : {}) };
+  });
 }
 
-function eliminarUsuarioLegacy_(id) {
-  const env = (typeof env_ === "function") ? env_() : {};
-  const sheetName = env.SH_REGISTRO_USUARIOS || "USUARIOS";
-  const { sh, idx, values } = _readSheetObjects_(sheetName);
-
-  const iId = _pickIdx_(idx, ["id"]);
-  const rowIdx = _findRowById_(values, iId, id);
-  if (rowIdx < 0) return { ok: true };
-
-  sh.deleteRow(rowIdx + 2);
-  return { ok: true };
+function eliminarUsuarioLegacy_(id, envelope) {
+  return homeWithAuthLock_(() => {
+    const session = homeLegacyAuthorize_([envelope]);
+    if (String(id) === session.id) throw new Error("No puedes eliminar tu propia cuenta.");
+    const table = homeUsersTable_();
+    const target = homeFindAccount_(table, id);
+    table.sh.deleteRow(target.row);
+    SpreadsheetApp.flush();
+    return { ok: true };
+  });
 }

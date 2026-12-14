@@ -15,13 +15,10 @@ function homeSession_(token) {
   const user = result.user;
   if (user.mustChangePassword)
     throw new Error("Cambia tu contraseña temporal para continuar.");
-  const role = String(user.rol || "")
-    .trim()
-    .toLowerCase();
   return {
     id: String(user.id),
     nombre: user.nombreCompleto || user.nombre_usuario,
-    admin: ["admin", "administrador", "propietario"].indexOf(role) >= 0,
+    admin: homeIsAdminRole_(user.rol),
   };
 }
 
