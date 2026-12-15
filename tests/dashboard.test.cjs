@@ -26,6 +26,21 @@ const base = {
   ],
 };
 
+test("una factura recurrente impaga suma exactamente una vez y solo en su período y alcance", () => {
+  const invoice = { id: "invoice", expenseKind: "recurring", providerStatus: "unpaid", period: "2026-09",
+    date: "2026-09-01", due: "2026-09-30", cents: 44401, shares: [
+      { personId: "ana", cents: 22201 }, { personId: "luis", cents: 22200 },
+    ] };
+  const state = { ...base, charges: [invoice, { ...invoice, id: "paid", providerStatus: "paid" },
+    { ...invoice, id: "older", expenseKind: undefined },
+    { ...invoice, id: "private", shares: [], paymentOnly: true }] };
+  assert.equal(model(state, "", "2026-09").providerDue, 44401);
+  assert.equal(model(state, "ana", "2026-09").providerDue, 22201);
+  assert.equal(model({ ...state, admin: false, me: "luis" }, "", "2026-09").providerDue, 22200);
+  assert.equal(model({ ...state, admin: false, me: "maria" }, "", "2026-09").providerDue, 0);
+  assert.equal(model(state, "", "2026-10").providerDue, 0);
+});
+
 test("totales por integrante distinguen cobros, deudas y proveedor sin mezclar créditos", () => {
   const result = model(base, "ana", "2026-11");
   assert.equal(result.memberDue, 8000);

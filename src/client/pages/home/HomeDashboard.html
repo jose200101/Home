@@ -37,6 +37,16 @@
       }
       upcoming.push({ ...obligation, overdue: Boolean(obligation.due && obligation.due < data.today) });
     }
+    // Las facturas recurrentes del libro de gastos sólo generan obligaciones después del pago.
+    for (const invoice of data.charges || []) {
+      if (invoice.expenseKind !== "recurring" || invoice.providerStatus !== "unpaid" ||
+          invoice.paymentOnly || !withinPeriod(invoice.period || invoice.date)) continue;
+      const pending = household ? invoice.cents : invoice.shares.find(share => share.personId === personId)?.cents;
+      if (!(pending > 0)) continue;
+      providerDue += pending;
+      upcoming.push({ id: "invoice:" + invoice.id, name: invoice.name, due: invoice.due, pending,
+        providerInvoice: true, overdue: Boolean(invoice.due && invoice.due < data.today) });
+    }
     upcoming.sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.id.localeCompare(b.id));
 
     if (personId) {
@@ -210,7 +220,8 @@
             <h2>Próximos movimientos</h2>
             {view.upcoming.length ? view.upcoming.map((obligation) => (
               <HomeMovement key={obligation.id} title={obligation.name} cents={obligation.pending}
-                detail={name(obligation.debtorId) + " → " + name(obligation.creditorId) + " · " +
+                detail={(obligation.providerInvoice ? "Factura por pagar al proveedor" :
+                  name(obligation.debtorId) + " → " + name(obligation.creditorId)) + " · " +
                   (obligation.due ? "Vence " + activityDate(obligation.due) : "Sin vencimiento")}>
                 <HomeBadge tone={obligation.overdue ? "danger" : "neutral"}>
                   {obligation.overdue ? "Vencido" : "Pendiente"}
