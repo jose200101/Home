@@ -39,6 +39,7 @@ function createHarness() {
   ];
   function sheet(name) {
     const rows = [];
+    let maxColumns = 26;
     function write(row, column, values) {
       values.forEach((cells, offset) => {
         const target = rows[row - 1 + offset] ||= [];
@@ -53,6 +54,8 @@ function createHarness() {
       getName: () => name,
       getLastRow: () => rows.length,
       getLastColumn: () => rows[0]?.length || 0,
+      getMaxColumns: () => maxColumns,
+      insertColumnsAfter: (_, count) => { maxColumns += count; },
       getDataRange: () => ({
         getValues: () => structuredClone(rows),
         getDisplayValues: () => rows.map(row => row.map(String)),

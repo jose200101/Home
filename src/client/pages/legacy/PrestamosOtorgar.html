@@ -4,6 +4,21 @@
     if (!Number.isFinite(value) || value < 0) throw new Error("La tasa mensual debe ser un porcentaje válido.");
     return value / 100;
   }
+
+  function homeLegacyPaymentNow() {
+    return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Tegucigalpa",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .format(new Date()).replace(" ", "T");
+  }
+
+  async function homeSaveLegacyPayment(requests, payload) {
+    const key = JSON.stringify(payload);
+    if (!requests.has(key)) requests.set(key, homeRequestId());
+    const result = await gasCall("registrarPagoPrestamo", { ...payload, operationId: requests.get(key) });
+    if (!result?.ok) throw new Error(result?.message || "No se pudo registrar el pago.");
+    requests.delete(key);
+    return result;
+  }
 </script>
 
 <script type="text/babel">
@@ -18,7 +33,7 @@
   const formatDate = (iso) => {
     if (!iso) return "—";
     // Asume YYYY-MM-DD
-    const [y, m, d] = iso.split("-");
+    const [y, m, d] = iso.slice(0, 10).split("-");
     return `${d}/${m}/${y}`;
   };
 
@@ -102,11 +117,14 @@
     const [payForm, setPayForm] = useState({
       mode: "PROXIMA_CUOTA", // PROXIMA_CUOTA | MONTO_LIBRE | LIQUIDAR_HOY
       amount: 0,
-      date: new Date().toISOString().slice(0,10),
+      date: homeLegacyPaymentNow().slice(0,10),
       notes: "",
       preview: null // Para mostrar desglose antes de confirmar
     });
     const [payLoading, setPayLoading] = useState(false);
+    const paymentRequests = useRef(new Map());
+    const submittingPayment = useRef(false);
+    const paymentPreview = useRef(0);
 
     // --- CARGA INICIAL ---
     useEffect(() => {
@@ -216,9 +234,11 @@
     // --- FUNCIONES PAGO ---
     const openPayModal = async (mode) => {
       if (!selLoan) return;
+      const date = homeLegacyPaymentNow().slice(0, 10);
+      const sequence = ++paymentPreview.current;
       
       setPayLoading(true);
-      setPayForm(prev => ({ ...prev, mode, amount: 0, preview: null }));
+      setPayForm({ mode, amount: 0, date, notes: "", preview: null });
       
       // Abrir modal pago
       const modalEl = document.getElementById('modalPay');
@@ -232,10 +252,10 @@
         const res = await gasCall("getPagoSugerido", {
           idPrestamo: selLoan.idPrestamo,
           modo: mode,
-          fechaPago: payForm.date
+          fechaPago: date
         });
         
-        if (res.ok) {
+        if (res.ok && sequence === paymentPreview.current) {
           setPayForm(prev => ({
             ...prev,
             amount: res.montoSugerido,
@@ -247,32 +267,34 @@
     };
 
     // Recalcular preview cuando cambia monto manual
-    const handlePayAmountChange = async (val) => {
-      const newAmount = val;
-      setPayForm(prev => ({ ...prev, amount: newAmount }));
-      
-      // Debounce simple o llamada directa si no es muy frecuente
+    const updatePaymentPreview = async (changes) => {
+      const { amount, date, mode } = { ...payForm, ...changes };
+      const sequence = ++paymentPreview.current;
+      setPayForm(prev => ({ ...prev, ...changes, preview: null }));
+      if (!date) return;
       try {
         const res = await gasCall("getPagoSugerido", {
           idPrestamo: selLoan.idPrestamo,
-          modo: "MONTO_LIBRE",
-          monto: newAmount,
-          fechaPago: payForm.date
+          modo: mode,
+          monto: amount,
+          fechaPago: date
         });
-        if (res.ok) {
-          setPayForm(prev => ({ ...prev, preview: res.preview }));
+        if (res.ok && sequence === paymentPreview.current) {
+          setPayForm(prev => ({ ...prev, ...(mode !== "MONTO_LIBRE" && { amount: res.montoSugerido }), preview: res.preview }));
         }
       } catch(e) {}
     };
 
     const handleConfirmPay = async () => {
-      if (payForm.amount <= 0) return alert("Monto debe ser mayor a 0");
+      if (submittingPayment.current) return;
+      if (payForm.amount <= 0 || !payForm.date) return alert("Escribe un importe positivo y la fecha del pago.");
+      submittingPayment.current = true;
       setPayLoading(true);
       try {
-        await gasCall("registrarPagoPrestamo", {
+        await homeSaveLegacyPayment(paymentRequests.current, {
           idPrestamo: selLoan.idPrestamo,
-          monto: payForm.amount,
-          fechaHora: new Date().toISOString(), // Fecha real transacción
+          monto: Number(payForm.amount),
+          fechaPago: payForm.date,
           metodo: "Efectivo", // TODO: Selector
           nota: payForm.notes
         });
@@ -287,8 +309,11 @@
         setDetail(res);
         loadLoans();
         
-      } catch(e) { alert("Error al pagar: " + e); }
-      setPayLoading(false);
+      } catch(e) { alert("Error al pagar: " + (e?.message || e)); }
+      finally {
+        submittingPayment.current = false;
+        setPayLoading(false);
+      }
     };
 
     // --- IMPRESIÓN ---
@@ -530,10 +555,10 @@
                       {!detail ? <p role="status">Cargando pagos…</p> : !detail.pagos?.length ? <p>Aún no hay pagos registrados.</p> :
                         <table className="table table-sm table-striped border">
                           <caption>Historial de pagos del préstamo</caption>
-                          <thead><tr><th scope="col">Fecha</th><th scope="col">Importe</th>
+                          <thead><tr><th scope="col">Fecha de pago</th><th scope="col">Registrado</th><th scope="col">Importe</th>
                             <th scope="col">Método</th><th scope="col">Referencia</th></tr></thead>
                           <tbody>{detail.pagos.map(p => <tr key={p.idPago}>
-                            <td>{formatDate(p.fechaHora)}</td><td>{money(p.monto)}</td>
+                            <td>{formatDate(p.fechaHora)}</td><td>{formatDate(p.fechaRegistro)}</td><td>{money(p.monto)}</td>
                             <td>{p.metodo || "—"}</td><td>{p.referencia || "—"}</td>
                           </tr>)}</tbody>
                         </table>}
@@ -555,7 +580,9 @@
                 type="number" 
                 className="form-control text-center fw-bold fs-2 border-0" 
                 value={payForm.amount} 
-                onChange={(e) => handlePayAmountChange(e.target.value)}
+                aria-label="Monto a pagar"
+                disabled={payLoading}
+                onChange={(e) => updatePaymentPreview({ amount: e.target.value, mode: "MONTO_LIBRE" })}
               />
             </div>
             <div className="border-bottom w-50 mx-auto"></div>
@@ -586,11 +613,18 @@
           )}
 
           <div className="mb-3">
+            <label htmlFor="home-granted-loan-payment-date" className="form-label small text-muted">Fecha efectiva del pago</label>
+            <input id="home-granted-loan-payment-date" type="date" className="form-control"
+              value={payForm.date} max={homeLegacyPaymentNow().slice(0, 10)} disabled={payLoading}
+              onChange={e => updatePaymentPreview({ date: e.target.value })} />
+          </div>
+          <div className="mb-3">
             <label className="form-label small text-muted">Nota / Referencia</label>
             <input 
               className="form-control" 
               placeholder="Ej. Transferencia #1234" 
               value={payForm.notes} 
+              disabled={payLoading}
               onChange={e => setPayForm({...payForm, notes: e.target.value})}
             />
           </div>

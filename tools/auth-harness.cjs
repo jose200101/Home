@@ -20,6 +20,12 @@ function createAuthHarness(harness = createHarness()) {
   };
   Object.assign(c.Utilities, {
     getUuid: crypto.randomUUID,
+    formatDate: ((fallback) => (date, timezone, pattern) => {
+      if (pattern !== "yyyy-MM-dd'T'HH:mm:ss") return fallback(date, timezone, pattern);
+      return new Intl.DateTimeFormat("sv-SE", { timeZone: timezone, year: "numeric", month: "2-digit",
+        day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+        .format(date).replace(" ", "T");
+    })(c.Utilities.formatDate),
     DigestAlgorithm: { SHA_256: "SHA_256" },
     Charset: { UTF_8: "UTF_8" },
     computeDigest: (_, text) => Array.from(crypto.createHash("sha256").update(text).digest()),

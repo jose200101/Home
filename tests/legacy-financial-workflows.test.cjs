@@ -5,13 +5,21 @@ const vm = require("node:vm");
 const { createAuthHarness, DEMO_PASSWORD } = require("../tools/auth-harness.cjs");
 
 function fixture() {
-  const { context: c, db } = createAuthHarness();
+  const { context: c, db, advance } = createAuthHarness();
+  advance(Date.parse("2026-11-16T18:00:00Z") - c.Date.now());
   const personas = db.insertSheet("PERSONAS");
   personas.appendRow(["id_persona", "nombre_persona", "estado"]);
   personas.appendRow(["ana", "Ana", "Activo"]);
   personas.appendRow(["luis", "Luis", "Activo"]);
   const auth = user => ({ homeToken: c.login(user, DEMO_PASSWORD).token });
   return { c, db, admin: auth("admin"), member: auth("ana") };
+}
+
+function loanFixture() {
+  const env = fixture();
+  const loan = env.c.guardarPrestamo({ idPersona: "ana", montoPrincipal: 139,
+    plazoMeses: 1, fechaDesembolso: "2026-11-01", estado: "Activo", diaPago: 15 }, env.admin);
+  return { ...env, idPrestamo: loan.idPrestamo };
 }
 
 test("Otorgar convierte su porcentaje visible a tasa decimal antes de guardar", () => {
@@ -29,6 +37,42 @@ test("Otorgar convierte su porcentaje visible a tasa decimal antes de guardar", 
   }
 });
 
+test("reintentar el mismo pago histórico tras perder la respuesta solo deja una fila", () => {
+  const { c, db, admin, idPrestamo } = loanFixture();
+  const payment = { idPrestamo, operationId: "test-payment-retry", monto: 11.23, fechaPago: "2026-11-05" };
+  const sheet = db.getSheetByName("Prestamos_Pagos");
+  const append = sheet.appendRow;
+  sheet.appendRow = row => {
+    assert.throws(() => c.registrarPagoPrestamo(payment, admin), /bloqueo concurrente/i);
+    append(row);
+    throw new Error("Respuesta perdida después de guardar");
+  };
+  assert.throws(() => c.registrarPagoPrestamo(payment, admin), /respuesta perdida/i);
+  sheet.appendRow = append;
+  const retry = c.registrarPagoPrestamo(payment, admin);
+  assert.equal(retry.duplicate, true);
+  assert.equal(c.listarPagosPrestamo(idPrestamo, admin).length, 1);
+  assert.throws(() => c.registrarPagoPrestamo({ ...payment, monto: 12 }, admin), /operación/i);
+  const other = c.registrarPagoPrestamo({ ...payment, operationId: "test-payment-separate" }, admin);
+  assert.notEqual(other.idPago, retry.idPago);
+  assert.equal(c.listarPagosPrestamo(idPrestamo, admin).length, 2);
+  c.registrarPagoPrestamo({ ...payment, operationId: "test-payment-settles", monto: 116.54 }, admin);
+  assert.throws(() => c.registrarPagoPrestamo({ ...payment, operationId: "test-already-settled" }, admin), /saldo pendiente/i);
+  assert.equal(c.registrarPagoPrestamo(payment, admin).idPago, retry.idPago);
+});
+
+test("el pago usa la fecha efectiva de Honduras y registra por separado el momento de escritura", () => {
+  const { c, admin, idPrestamo } = loanFixture();
+  const payment = { idPrestamo, operationId: "test-effective-date", monto: 11.23 };
+  c.registrarPagoPrestamo({ ...payment, fechaHora: "2026-11-06T02:00:00Z" }, admin);
+  const [saved] = c.listarPagosPrestamo(idPrestamo, admin);
+  assert.equal(saved.fechaHora, "2026-11-05T20:00:00");
+  assert.ok(saved.fechaRegistro);
+  for (const fechaPago of ["2026-02-30", "2026-12-01", "2026-10-31"]) {
+    assert.throws(() => c.registrarPagoPrestamo({ ...payment, operationId: "test-invalid-date", fechaPago }, admin), /fecha/i);
+  }
+});
+
 test("los RPC históricos administran desembolso, pagos y lectura sin tocar HOME_EVENTOS", () => {
   const { c, db, admin, member } = fixture();
   const loan = c.guardarPrestamo({ idPersona: "ana", montoPrincipal: 600, plazoMeses: 3,
@@ -42,7 +86,7 @@ test("los RPC históricos administran desembolso, pagos y lectura sin tocar HOME
   assert.throws(() => c.registrarDesembolso(payload, admin), /estado del préstamo cambió/);
   assert.equal(c.obtenerDetallePrestamo(idPrestamo, admin).prestamo.metodoDesembolso, "Transferencia");
   assert.equal(c.getPagoSugerido({ idPrestamo, modo: "MONTO_LIBRE", monto: 50 }, admin).ok, true);
-  assert.equal(c.registrarPagoPrestamo({ idPrestamo, monto: 50, nota: "Pago ficticio" }, admin).ok, true);
+  assert.equal(c.registrarPagoPrestamo({ idPrestamo, operationId: "legacy-payment-one", monto: 50, nota: "Pago ficticio" }, admin).ok, true);
   const detail = c.obtenerDetallePrestamo(idPrestamo, admin);
   assert.equal(detail.pagos.length, 1);
   assert.equal(detail.pagos[0].monto, 50);

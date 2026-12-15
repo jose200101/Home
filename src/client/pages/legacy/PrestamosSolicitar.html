@@ -7,7 +7,7 @@
    *  - Detalle (Resumen + Amortización)
    */
 
-  const { useEffect, useMemo, useState } = React;
+  const { useEffect, useMemo, useRef, useState } = React;
 
   function bsModalShow(id) {
     const el = document.getElementById(id);
@@ -97,16 +97,6 @@
       return dt.toLocaleDateString("es-HN", { year: "numeric", month: "short", day: "2-digit" });
     } catch (e) {
       return String(iso);
-    }
-  }
-
-  function _prNowLocalInput() {
-    try {
-      const d = new Date();
-      const z = d.getTimezoneOffset() * 60000;
-      return new Date(d.getTime() - z).toISOString().slice(0, 16);
-    } catch (e) {
-      return "";
     }
   }
 
@@ -253,6 +243,8 @@
 
     // pago (Parte 2)
     const [pagoSaving, setPagoSaving] = useState(false);
+    const paymentRequests = useRef(new Map());
+    const submittingPayment = useRef(false);
     const [pagoMsg, setPagoMsg] = useState("");
     const [pagoErr, setPagoErr] = useState("");
     const [pagoForm, setPagoForm] = useState({
@@ -536,7 +528,7 @@
       setPagoMsg("");
       setPagoErr("");
       setPagoForm({
-        fechaHora: _prNowLocalInput(),
+        fechaHora: homeLegacyPaymentNow(),
         monto: "",
         metodo: "Efectivo",
         referencia: "",
@@ -559,7 +551,8 @@
     }
 
     async function registrarPago() {
-      if (!detail?.prestamo?.idPrestamo) return;
+      if (!detail?.prestamo?.idPrestamo || submittingPayment.current) return;
+      submittingPayment.current = true;
       setPagoSaving(true);
       setPagoMsg("");
       setPagoErr("");
@@ -573,10 +566,9 @@
           nota: String(pagoForm.nota || "").trim(),
           user: user?.nombre_usuario || user?.nombreCompleto || "",
         };
-        const res = await gasCall("registrarPagoPrestamo", payload);
-        if (!res?.ok) throw new Error(res?.message || "No se pudo registrar el pago.");
-        setPagoMsg(`Pago registrado. Mora: ${_prMoney(res.moratorioCobrado)} • Interés: ${_prMoney(res.interesCobrado)} • Capital: ${_prMoney(res.capitalCobrado)}${res.saldoFavor ? ` • Saldo a favor: ${_prMoney(res.saldoFavor)}` : ""}`);
-
+        const { preview } = await homeSaveLegacyPayment(paymentRequests.current, payload);
+        setPagoForm(f => ({ ...f, monto: "", referencia: "", nota: "", fechaHora: homeLegacyPaymentNow() }));
+        setPagoMsg(`Pago registrado. Mora: ${_prMoney(preview.moratorioCobrado)} • Interés: ${_prMoney(preview.interesCobrado)} • Capital: ${_prMoney(preview.capitalCobrado)}${preview.saldoFavor ? ` • Saldo a favor: ${_prMoney(preview.saldoFavor)}` : ""}`);
         // Recargar detalle
         const det = await gasCall("obtenerDetallePrestamo", detail.prestamo.idPrestamo);
         setDetail({
@@ -585,11 +577,10 @@
           pagos: Array.isArray(det?.pagos) ? det.pagos : [],
           resumen: det?.resumen || null,
         });
-        // reset monto
-        setPagoForm(f => ({ ...f, monto: "", referencia: "", nota: "", fechaHora: _prNowLocalInput() }));
       } catch (e) {
         setPagoErr(String(e?.message || e));
       } finally {
+        submittingPayment.current = false;
         setPagoSaving(false);
       }
     }
@@ -1244,9 +1235,11 @@
 
                               <div className="row g-2">
                                 <div className="col-12">
-                                  <label className="form-label tiny text-muted mb-1">Fecha/hora</label>
+                                  <label className="form-label tiny text-muted mb-1" htmlFor="home-requested-loan-payment-date">Fecha y hora del pago (Honduras)</label>
                                   <input
+                                    id="home-requested-loan-payment-date"
                                     type="datetime-local"
+                                    disabled={pagoSaving}
                                     className="form-control"
                                     value={pagoForm.fechaHora}
                                     onChange={(e)=>setPagoForm(f=>({...f, fechaHora:e.target.value}))}
