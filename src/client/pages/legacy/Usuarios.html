@@ -339,7 +339,8 @@
               <form onSubmit={onSave}>
                 <div className="modal-header">
                   <h5 className="modal-title">{formMode === "create" ? "Nuevo Usuario" : "Editar Usuario"}</h5>
-                  <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                  <HomeThemeSelect />
+                  <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo"></button>
                 </div>
                 <div className="modal-body">
                   {error && <div className="alert alert-danger">{error}</div>}

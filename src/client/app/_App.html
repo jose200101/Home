@@ -1,6 +1,21 @@
 <script type="text/babel">
   const { useEffect, useState, useRef } = React;
 
+  function HomeThemeSelect() {
+    const preference = React.useSyncExternalStore(homeTheme.subscribe, homeTheme.getSnapshot);
+    return (
+      <label className="home-theme-select">
+        <i className="bi bi-circle-half" aria-hidden="true" />
+        <span className="visually-hidden">Tema de HOME</span>
+        <select value={preference} onChange={event => homeTheme.set(event.target.value)}>
+          <option value="system">Sistema</option>
+          <option value="light">Claro</option>
+          <option value="dark">Oscuro</option>
+        </select>
+      </label>
+    );
+  }
+
   /**
    * Wrapper seguro para google.script.run
    */
@@ -66,7 +81,10 @@
               </div>
             </div>
 
-            <h1 className="brand-title">Entrar a Home</h1>
+            <div className="auth-heading">
+              <h1 className="brand-title">Entrar a Home</h1>
+              <HomeThemeSelect />
+            </div>
             {notice && <p role="status">{notice}</p>}
 
             <form onSubmit={handleSubmit} noValidate>
@@ -279,6 +297,7 @@
           <div className="home-topbar">
             <span className="home-topbar-brand"><i className="bi bi-house-heart" aria-hidden="true" /> Home</span>
             <span className="home-account"><i className="bi bi-person-circle" aria-hidden="true" /> {user?.nombreCompleto || user?.nombre_usuario}</span>
+            <HomeThemeSelect />
           </div>
           <div className="home-content">
             {legacy ? (
@@ -411,7 +430,7 @@
 
     const changed = () => closeLocal("Contraseña actualizada. Ingresa con tu nueva contraseña.");
     if (user.mustChangePassword) return <div className="auth-wrap"><div className="auth-card p-4">
-      <h1>Cambiar contraseña</h1>
+      <div className="auth-heading"><h1>Cambiar contraseña</h1><HomeThemeSelect /></div>
       {notice && <p role="alert">{notice}</p>}
       <HomePasswordForm token={token} required onChanged={changed}
         onClose={() => handleLogout().catch(() => setNotice("No se pudo cerrar la sesión. Intenta nuevamente."))} />

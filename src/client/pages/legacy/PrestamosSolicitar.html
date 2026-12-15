@@ -822,7 +822,8 @@
             <div className="modal-content">
               <div className="modal-header">
                 <h5 className="modal-title">{form.idPrestamo ? "Editar solicitud" : "Nueva solicitud"}</h5>
-                <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <HomeThemeSelect />
+                <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo"></button>
               </div>
               <div className="modal-body">
 
@@ -893,7 +894,7 @@
                   </div>
                 </div>
 
-                <div className="wbs-card p-3 mt-3" style={{background:"linear-gradient(180deg, rgba(77,147,255,.08), #fff 55%)"}}>
+                <div className="wbs-card p-3 mt-3" >
                   <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div>
                       <div className="fw-bold">Preview</div>
@@ -982,7 +983,8 @@
             <div className="modal-content">
               <div className="modal-header">
                 <h5 className="modal-title">Detalle del préstamo</h5>
-                <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <HomeThemeSelect />
+                <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo"></button>
               </div>
               <div className="modal-body">
                 {detailLoading ? (

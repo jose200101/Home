@@ -102,7 +102,8 @@
           <div className="modal-content">
             <div className="modal-header">
               <h5 className="modal-title fw-bold">{title}</h5>
-              <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close" onClick={onClose}></button>
+              <HomeThemeSelect />
+              <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo" onClick={onClose}></button>
             </div>
             <div className="modal-body">
               {children}
@@ -509,7 +510,8 @@
                 <h5 className="modal-title fw-bold">Ficha de Préstamo</h5>
                 <div>
                   <button className="btn btn-outline-secondary me-2" onClick={printFicha}><i className="bi bi-printer"></i></button>
-                  <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                  <HomeThemeSelect />
+                  <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo"></button>
                 </div>
               </div>
               <div className="modal-body print-section">
