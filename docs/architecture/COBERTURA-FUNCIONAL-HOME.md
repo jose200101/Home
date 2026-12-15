@@ -12,8 +12,8 @@ Base de producción v56, commit `9c094a8`. La revisión incorpora las compras de
 | `PERSON` | `homeCommand_` | Integrantes → Agregar / Editar / Archivar | A; vínculo único a una cuenta existente por integrante | Funcional |
 | `EXPENSE_SERVICE` | `homeExpenseProposal_` | Gastos → Servicios recurrentes → Proponer servicio / Proponer cambios | A; integrantes activos, versión vigente y propuesta previa resuelta | Sin interfaz → condicionada |
 | `AGREEMENT_PROPOSE` | `homeAgreementCommand_` | Gastos → Reparto directo → Proponer reparto con aceptación; después, Servicios recurrentes → Proponer cambios | A; plantilla anterior activa. Para recursos modernos se utiliza `EXPENSE_SERVICE` | Sin interfaz → condicionada |
-| `AGREEMENT_RESPOND` | `homeAgreementCommand_` | Servicios recurrentes → Aceptar reparto / Rechazar reparto | I activo, incluido en la versión y sin decisión previa | Sin interfaz → condicionada |
-| `AGREEMENT_CANCEL` | `homeAgreementCommand_` | Servicios recurrentes y Compras ocasionales → Cancelar propuesta | A para recurrentes; A o autor para ocasionales. Propuesta abierta, incluso rechazada | Sin interfaz → condicionada |
+| `AGREEMENT_RESPOND` | `homeAgreementCommand_` | Gastos → Servicios recurrentes y Acuerdos de compras anteriores → Aceptar reparto / Rechazar reparto | I activo, incluido en la versión y sin decisión previa. Los acuerdos ocasionales del esquema 2 no generan obligaciones por responderlos | Condicionada |
+| `AGREEMENT_CANCEL` | `homeAgreementCommand_` | Gastos → Servicios recurrentes, Compras ocasionales y Acuerdos de compras anteriores → Cancelar propuesta | A para recurrentes; A o autor para ocasionales. Propuesta abierta, incluso rechazada | Condicionada |
 | `EXPENSE_INVOICE` | `homeExpenseCommand_` | Servicios recurrentes → Registrar factura | A; versión activa y aprobada, acuerdos sin cambios pendientes y período único | Sin interfaz → condicionada |
 | `homeSetProviderPayer` | `homeSetProviderPayer` | Facturas y reparto → Autorizar pagador adicional / Editar autorización de pago | A; factura recurrente impagada y cuenta activa vinculada fuera del reparto. Admite sustituir o retirar un permiso. | Condicionada |
 | `EXPENSE_PAY` | `homeExpenseCommand_` | Facturas y reparto → Registrar mi pago al proveedor | Integrante activo en el reparto o autorizado para esa factura y cuenta. Pago propio íntegro entre emisión y hoy; factura sin pagar. | Condicionada |
@@ -36,6 +36,7 @@ Base de producción v56, commit `9c094a8`. La revisión incorpora las compras de
 | `CREDIT_APPLY_PROPOSE` | `homeCreditCommand_` | Créditos → Aplicar crédito | Una de las partes; otro gasto compartido pagado entre las mismas partes, saldo disponible y sin corrección pendiente | Condicionada |
 | `CREDIT_DECIDE` | `homeCreditCommand_` | Créditos → Aprobar o rechazar operación | Contraparte de la solicitud; reserva pendiente | Condicionada |
 | `homeGetState`, `homeStart` | `homeStateForActor_`, `homeVisible_` | Inicio, Actualizar, filtros y secciones | Sesión válida; proyección acotada por perfil; auditoría completa solo A | Funcional |
+| Resumen al proveedor | `homeDashboardModel` | Inicio → Por pagar y Próximos movimientos | Facturas recurrentes impagas del período. Total en vista hogar, cuota para el integrante. La autorización de pago externo por sí sola no asigna cuota | Funcional |
 | `homeMigrationPreview` | `homeMigrationPreview` | Configuración → Revisar estructura anterior | A; inventario de solo lectura | Funcional |
 
 ## Administración y módulos anteriores
@@ -56,9 +57,9 @@ Las RPC anteriores se ejecutan mediante `homeLegacyAuthorize_`, que requiere A. 
 | `getGastosNetosResumen`, `getGastosNetosPlanLiquidacion`, `getGastosNetosDetallePersona` | `GastosNetos.js` | Gastos anteriores → Netos → Resumen / Plan / Detalle | A; filtros y registros anteriores | Funcional |
 | `getGastosNetosDashboard`, `getGastosNetosBalance` | `GastosNetos.js` | Lecturas de compatibilidad. La pantalla Netos usa Resumen y Detalle | A | Compatibilidad |
 | `listarPrestamos`, `obtenerDetallePrestamo` | `Prestamos.js` | Préstamos anteriores → Solicitar / Otorgar → Listado y detalle | A | Funcional |
-| `guardarPrestamo`, `eliminarPrestamo` | `Prestamos.js` | Solicitar → Guardar / Editar / Eliminar; Otorgar → Nuevo préstamo | A; reglas históricas de edición y pago | Funcional |
+| `guardarPrestamo`, `eliminarPrestamo` | `Prestamos.js` | Solicitar → Guardar / Editar / Eliminar; Otorgar → Nuevo préstamo | A; el formulario convierte el porcentaje mensual a tasa decimal antes de persistir | Funcional |
 | `registrarDesembolso` | `registrarDesembolsoPrestamo_` | Otorgar → Ficha de préstamo → Registrar desembolso | A; borrador o solicitado; confirma entrega ya realizada. El servidor coteja el estado bajo bloqueo para evitar un segundo desembolso desde esta interfaz | Sin interfaz → condicionada |
-| `getPagoSugerido`, `registrarPagoPrestamo` | `Prestamos.js` | Otorgar → Pagar próxima / Abono libre / Liquidar; Solicitar → Pago de cuota | A; préstamo con saldo y condiciones históricas | Condicionada |
+| `getPagoSugerido`, `registrarPagoPrestamo` | `Prestamos.js` | Otorgar → Pagar próxima / Abono libre / Liquidar; Solicitar → Pago de cuota | A; préstamo con saldo y fecha efectiva entre desembolso y hoy en Honduras. Identificador estable por operación | Condicionada |
 | `listarPagosPrestamo` | `Prestamos.js` | Otorgar → Ficha → Pagos y Solicitar → Historial; ambos leen el mismo detalle con `obtenerDetallePrestamo` | A | Compatibilidad; pestaña de Otorgar reparada |
 | `diagnosticoAcceso` | `diagnosticoAccesoLegacy_` | Diagnóstico técnico sin acción familiar | A | Administrativo técnico |
 
@@ -69,6 +70,20 @@ Las RPC anteriores se ejecutan mediante `homeLegacyAuthorize_`, que requiere A. 
 - Para una futura publicación, actualizar las rutas familiares al mismo código de autorización. Activar una versión anterior de `EXPENSE_PAY` volvería a permitir que una cuenta vinculada pague una factura ajena sin este control. Script Properties vive en el proyecto y no se incluye en un respaldo de Sheets; en otro proyecto se vuelven a conceder las autorizaciones pendientes mediante la interfaz.
 - `AGREEMENT_PROPOSE` sin plantilla o para compras del esquema anterior queda como RPC de compatibilidad. Para los flujos nuevos se usan `EXPENSE_SERVICE` y `EXPENSE_PURCHASE`; los acuerdos anteriores visibles pueden responderse o cancelarse según su contrato y rol.
 - Los registros anteriores conservan sus hojas y permisos. El reporte de cobertura identifica rutas existentes. El estado indicado en cada fila no sustituye las pruebas de escritura de cada módulo.
+- El pago histórico usa `fechaHora` como fecha efectiva en Honduras y añade `fechaRegistro` y la huella de la solicitud a la misma fila. Las columnas se añaden al primer pago nuevo y las filas anteriores se pueden seguir leyendo. Los reintentos conservan el identificador mientras el formulario esté abierto. Después de recargar, consultar el historial antes de enviar de nuevo un pago cuya respuesta se perdió.
+- La cuota de un préstamo histórico existente conserva su tasa persistida. El cambio de la UI solo se aplica a nuevas altas desde Otorgar. Las fechas efectivas de pagos nuevos pueden cambiar la reconstrucción de saldos de un préstamo sin reescribir las filas anteriores.
+
+## Correcciones de la auditoría integral
+
+| Hallazgo | Causa y corrección | Evidencia local |
+| --- | --- | --- |
+| FIX-01 | Otorgar enviaba 5 como tasa decimal. Convierte el porcentaje mostrado antes de guardar | Pruebas de tasa cero, entera y decimal con uno y varios meses. L 139.00 al 5 % mensual durante un mes produce L 145.95 |
+| FIX-02 | Cada reintento insertaba otra fila. El identificador y huella persistente se cotejan bajo bloqueo y se vuelve a calcular el saldo | Reintento de L 11.23, pérdida simulada después de persistir, intercalación bajo bloqueo, conflicto de contenido y dos pagos legítimos iguales con claves distintas |
+| FIX-03 | El servidor reemplazaba la fecha declarada por la actual. Acepta fecha local o instante con zona, valida el día en Honduras y registra por separado el momento de escritura | Pruebas de cambio de día por zona, fechas imposibles, futuras y previas al desembolso |
+| FIX-04 | El resumen solo sumaba obligaciones. Distingue facturas recurrentes impagas de deudas directas y de facturas ya pagadas | L 444.01 para el hogar, L 222.00 para una cuota y L 0.00 para un tercero bajo el filtro de septiembre |
+| FIX-05 | Gastos solo renderizaba compras que tenían un recurso de gasto. Añade una ruta para los acuerdos ocasionales anteriores sin ese recurso | Rol, privacidad, aceptación/rechazo, cancelación y actualización del contador con datos ficticios de esquema 2 |
+
+Concurrencia con ejecuciones independientes de Apps Script y Sheets: **PENDIENTE**. Las pruebas usan un harness local en memoria. Esta etapa no incluye un entorno de Google aislado autorizado.
 
 ## Hallazgos de la interfaz anterior
 
