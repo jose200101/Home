@@ -1,0 +1,345 @@
+<script>
+  const homeRpcMutations = {
+    homeExecute: "Movimiento guardado.",
+    homeSetProviderPayer: "Autorización de pago actualizada.",
+    homeChangePassword: "Contraseña actualizada. Ingresa con tu nueva contraseña.",
+    logout: "Cerraste sesión en HOME.",
+    guardarPersona: "Datos de la persona guardados.",
+    eliminarPersona: "Persona eliminada.",
+    guardarUsuario: "Datos del usuario guardados.",
+    restablecerUsuario: "Contraseña temporal generada. Consulta el diálogo.",
+    eliminarUsuario: "Usuario eliminado.",
+    guardarGastoFijo: "Gasto fijo guardado.",
+    eliminarGastoFijo: "Gasto fijo eliminado.",
+    marcarGastoFijoPagado: "Pago del gasto fijo actualizado.",
+    marcarAportePagado: "Estado del aporte actualizado.",
+    guardarGastoVariable: "Gasto variable guardado.",
+    eliminarGastoVariable: "Gasto variable eliminado.",
+    registrarPagoGastoVariable: "Pago del gasto variable registrado.",
+    guardarPrestamo: "Préstamo guardado.",
+    eliminarPrestamo: "Préstamo eliminado.",
+    registrarDesembolso: "Desembolso registrado.",
+    registrarPagoPrestamo: "Pago del préstamo registrado.",
+  };
+
+  const homeRpcReads = {
+    homeStart: "verificar la sesión",
+    homeGetState: "cargar las cuentas",
+    homeMigrationPreview: "consultar el inventario",
+    listarPersonas: "cargar las personas",
+    listarPersonasActivas: "cargar las personas activas",
+    listarUsuariosActivos: "cargar las cuentas activas",
+    listarUsuarios: "cargar las cuentas de acceso",
+    listarAdministracionUsuarios: "cargar la administración de usuarios",
+    listarGastosFijos: "cargar los gastos fijos",
+    listarGastosVariables: "cargar los gastos variables",
+    listarPersonasNetosActivas: "cargar los integrantes para gastos netos",
+    getGastosNetosResumen: "calcular el resumen de gastos netos",
+    getGastosNetosPlanLiquidacion: "calcular el plan de liquidación",
+    getGastosNetosDetallePersona: "cargar el detalle de gastos netos",
+    listarPrestamos: "cargar los préstamos anteriores",
+    obtenerDetallePrestamo: "cargar el detalle del préstamo",
+    getPagoSugerido: "calcular el pago sugerido",
+    login: "iniciar sesión",
+  };
+
+  // Solo mensajes conocidos pueden cruzar al navegador como texto de error visible.
+  const homeRpcPublicErrors = new Set([
+    "Sesión vencida. Vuelve a ingresar.",
+    "Cambia tu contraseña temporal para continuar.",
+    "Usuario o contraseña inválidos.",
+    "La cuenta no está disponible.",
+    "Elige una contraseña diferente.",
+    "Para tu cuenta, usa Cambiar contraseña.",
+    "No se pudo verificar la contraseña actual. Intenta más tarde.",
+    "Usa una contraseña de al menos 12 caracteres y hasta 72 bytes UTF-8.",
+    "La cuenta seleccionada no existe.",
+    "Esa cuenta ya está vinculada a otro integrante.",
+    "Ya existe un usuario con ese nombre.",
+    "No puedes eliminar tu propia cuenta.",
+    "No puedes desactivar ni quitar el rol administrativo de tu propia cuenta.",
+    "Selecciona un rol válido.",
+    "Selecciona un estado válido.",
+    "Restablece la contraseña de esta cuenta antes de editarla.",
+    "Selecciona una persona válida.",
+    "Esta operación requiere administrador.",
+    "Requiere administrador.",
+    "Se requiere un integrante activo vinculado.",
+    "El integrante no existe o está desactivado.",
+    "El integrante requiere una cuenta activa vinculada.",
+    "Solo puedes registrar una compra que pagaste tú.",
+    "No se puede registrar una compra futura.",
+    "El reenvío solo permite revisar el reparto.",
+    "El reparto seleccionado no está disponible.",
+    "La compra no está disponible.",
+    "No puedes cancelar el gasto de otra persona.",
+    "El acuerdo no existe.",
+    "No hay propuesta pendiente.",
+    "Ya hay una propuesta pendiente.",
+    "Solo el administrador puede cancelar acuerdos recurrentes.",
+    "Solo el participante involucrado puede responder.",
+    "Selecciona entre 1 y 100 participantes.",
+    "Los porcentajes deben sumar 100 %.",
+    "Los aportes deben sumar exactamente el total.",
+    "Los aportes deben sumar exactamente el importe.",
+    "La fecha no existe.",
+    "Selecciona una fecha válida.",
+    "Selecciona un período válido.",
+    "Selecciona otro integrante como deudor.",
+    "Selecciona dos integrantes diferentes.",
+    "Revisa las fechas de la deuda.",
+    "Revisa las fechas de la factura.",
+    "Revisa las fechas del préstamo.",
+    "Revisa la fecha del pago.",
+    "Fecha de pago inválida.",
+    "Importe inválido: máximo dos decimales.",
+    "Importe fuera de rango.",
+    "El importe propuesto debe cambiar.",
+    "El monto está fuera del rango permitido.",
+    "El abono supera el saldo disponible.",
+    "El importe supera el saldo disponible de la obligación.",
+    "El importe supera el saldo disponible del préstamo.",
+    "El importe supera el saldo disponible en la fecha del pago.",
+    "El importe supera el saldo disponible considerando pagos posteriores.",
+    "La fecha de pago debe estar entre el desembolso y hoy en Honduras.",
+    "El pago al proveedor debe cubrir el importe completo.",
+    "La factura no está pendiente de pago.",
+    "La autorización cambió. Actualiza la factura.",
+    "Confirma que tú realizaste el pago al proveedor.",
+    "Selecciona una autorización válida.",
+    "Este integrante ya participa en la factura.",
+    "El servicio no está disponible.",
+    "Ya existe una factura de este gasto en ese período.",
+    "La versión aprobada del reparto cambió.",
+    "La versión no está vigente.",
+    "Ya registraste tu decisión.",
+    "El abono ya fue atendido.",
+    "El préstamo ya fue atendido.",
+    "La operación ya fue atendida.",
+    "Operación no disponible para esta cuenta.",
+    "Operación de reembolso no disponible para esta cuenta.",
+    "Préstamo no disponible para esta cuenta.",
+    "La obligación tiene una corrección pendiente.",
+    "Ya existe una corrección pendiente.",
+    "Resuelve las reservas pendientes antes de corregir.",
+    "La corrección o su versión ya no está pendiente.",
+    "El importe supera el crédito disponible.",
+    "Solo puedes registrar pagos de tus obligaciones.",
+    "Solo puedes registrar un pago que realizaste tú.",
+    "No se puede registrar un pago futuro.",
+    "La obligación no existe.",
+    "El movimiento ya está anulado.",
+    "Solo se pueden anular facturas, deudas o pagos.",
+    "El estado del préstamo cambió. Actualiza la ficha antes de registrar el desembolso.",
+    "La operación original ya está registrada. Actualiza las cuentas antes de registrar datos diferentes.",
+    "Identificador de operación ya utilizado.",
+    "El identificador de operación ya pertenece a un pago diferente.",
+    "El hogar ya está configurado.",
+    "Primero configura el hogar.",
+    "Comando de acuerdo desconocido.",
+    "Comando desconocido.",
+    "Comando inválido.",
+    "Decisión de préstamo inválida.",
+    "Decisión inválida.",
+    "Distribución inválida.",
+    "El acuerdo recurrente variable no fija importe mensual.",
+    "El gasto no existe.",
+    "El gasto requiere un acuerdo aprobado, sin modificaciones pendientes y con integrantes activos.",
+    "El identificador pertenece a otro gasto.",
+    "El identificador ya pertenece a un servicio recurrente.",
+    "El importe corregido no puede ser inferior al crédito ya aplicado.",
+    "El importe no coincide con el acuerdo aprobado.",
+    "El integrante ya respondió.",
+    "El monto supera el saldo disponible. Hay pagos pendientes de confirmar o la deuda ya está cubierta.",
+    "El nombre de la persona es requerido.",
+    "El pagador recurrente se elige al pagar la factura.",
+    "El pago debe estar entre la fecha de la obligación y hoy.",
+    "El pago supera el saldo pendiente.",
+    "El pago ya fue atendido o no existe.",
+    "El préstamo ya no tiene saldo pendiente.",
+    "El vencimiento no puede ser anterior a la fecha de emisión.",
+    "Esta factura tiene abonos. Registra sus aportes restantes por separado.",
+    "Falta la propuesta.",
+    "Identificador de operación inválido.",
+    "Identificador inválido.",
+    "Ingresa un monto válido con hasta dos decimales, sin separadores de miles.",
+    "La cuenta tiene una vinculación ambigua con integrantes.",
+    "La distribución no coincide con el acuerdo aprobado.",
+    "La factura no está pendiente de pago o no tienes autorización.",
+    "La factura ya fue pagada por un integrante o no existe.",
+    "La fecha debe estar entre el pago al proveedor y hoy.",
+    "La fecha debe estar entre la fecha del préstamo y hoy.",
+    "La identidad del actor se obtiene de la sesión, no del cliente.",
+    "La operación es demasiado grande. Reduce el número de participantes.",
+    "La propuesta fue rechazada.",
+    "La propuesta pertenece a otro gasto.",
+    "La reutilización requiere una compra nueva sin reparto explícito.",
+    "La versión esperada cambió. Actualiza el acuerdo antes de proponer.",
+    "Los participantes o aportes no coinciden con el acuerdo aprobado.",
+    "Los registros anteriores solo están disponibles para el administrador del hogar.",
+    "Obligación no disponible para corrección.",
+    "Operación desconocida.",
+    "Partes iguales no usan importes por integrante.",
+    "Participante repetido.",
+    "Porcentaje debe estar entre 0.01 y 100.",
+    "Porcentaje inválido: máximo dos decimales.",
+    "Rango de fechas inválido: la fecha desde es mayor que hasta.",
+    "Se requiere importe total en centavos enteros.",
+    "Se requiere un identificador válido para la operación de pago.",
+    "Se requiere un integrante activo vinculado para responder.",
+    "Se requiere una cuenta activa.",
+    "Se requieren entre 1 y 100 participantes.",
+    "Selecciona un gasto activo.",
+    "Selecciona una distribución válida.",
+    "Solo procede para gastos compartidos pagados entre las mismas dos personas.",
+    "Solo quien pagó puede registrar su compra.",
+    "Solo quien recibe el dinero puede confirmar o rechazar este pago.",
+    "Solo quien registró la compra puede reenviar.",
+    "Tiene movimientos relacionados. Revierte primero sus pagos; una factura financiada no se puede anular.",
+    "Tipo de gasto inválido.",
+    "Un acuerdo recurrente requiere administrador.",
+    "Un administrador debe registrar el pago al proveedor.",
+    "Un gasto aprobado requiere una corrección formal.",
+    "Un participante no puede repetirse.",
+    "Usa el comando de reembolsos para esta obligación.",
+    "Usa el reparto aprobado y registra el pago por separado.",
+    "Usa la operación de gastos correspondiente.",
+    "Usa un nombre de usuario válido de hasta 100 caracteres.",
+    "Versión de corrección desactualizada.",
+  ]);
+
+  const homeRpcMessageAliases = new Map([
+    ["Esquema HOME_EVENTOS no reconocido. No se escribió ningún movimiento.",
+      "La estructura del historial no es compatible. No se guardó el movimiento."],
+    ["HOME_EVENTOS contiene movimientos sin configuración. Revisa el historial antes de continuar.",
+      "El historial ya contiene movimientos. Revisa el respaldo antes de configurar el hogar."],
+    ["ID vacío", "Selecciona el registro que quieres eliminar o actualizar."],
+    ["ID de aporte vacío", "Selecciona el aporte que quieres actualizar."],
+    ["Aporte no encontrado", "El aporte no está disponible. Actualiza el gasto."],
+    ["personaId es requerido", "Selecciona un integrante para consultar el detalle."],
+    ["gastoId vacío", "Selecciona el gasto al que corresponde el pago."],
+    ["idPrestamo requerido", "Selecciona el préstamo correspondiente."],
+    ["Préstamo no encontrado", "El préstamo no está disponible. Actualiza la lista."],
+    ["Monto inválido", "Ingresa un monto mayor que cero."],
+    ["No existe hoja de detalle", "No está disponible el detalle del gasto. Actualiza la lista."],
+    ["Encabezados faltantes", "No se pudo actualizar el gasto fijo. Solicita revisar su configuración."],
+  ]);
+  const homeRpcTextFields = new Map([
+    ["Nombre del hogar", 160], ["Nombre", 160], ["Nombre del gasto", 160], ["Concepto", 160],
+    ["Descripción", 160], ["Descripción", 500], ["Proveedor", 160], ["Nota", 500],
+    ["Motivo", 500], ["Motivo de anulación", 500],
+  ].map(([label, limit]) => [
+    label + " es requerido y debe tener como máximo " + limit + " caracteres.",
+    "Completa el campo «" + label + "» con un máximo de " + limit + " caracteres.",
+  ]));
+
+  function homeRpcPublicMessage(raw) {
+    if (homeRpcPublicErrors.has(raw)) return raw;
+    return homeRpcMessageAliases.get(raw) || homeRpcTextFields.get(raw) || "";
+  }
+
+  function homeRpcSuccess(name, result, command) {
+    if (result.duplicate) return "Esta operación ya estaba registrada.";
+    if (name !== "homeExecute") return homeRpcMutations[name];
+    if (command.type === "REIMBURSEMENT_DECIDE") return command.payload.decision === "confirm"
+      ? "Recepción del abono confirmada." : "Abono rechazado. La reserva fue liberada.";
+    return (homeLabels[command.type] || "Movimiento guardado") + ".";
+  }
+
+  function homeRpcFailure(name, error, reported = false) {
+    const raw = String(error?.message || error?.error || error || "")
+      .replace(/^(?:(?:ScriptError|Exception|Error):\s*)+/i, "").trim();
+    const publicMessage = homeRpcPublicMessage(raw);
+    const unknown = !!homeRpcMutations[name] && !publicMessage && !reported;
+    let message = publicMessage || "No se pudo " + (homeRpcReads[name] || "completar la solicitud") + ".";
+    if (unknown) {
+      const retryable = name === "homeExecute" || name === "registrarPagoPrestamo";
+      message = "No pudimos confirmar el resultado. " + (retryable
+        ? "Reintenta el mismo envío para comprobar si quedó guardado, sin duplicarlo."
+        : "Verifica si se registró antes de volver a enviarlo.");
+    }
+    return Object.assign(new Error(message), { outcome: unknown ? "unknown" : "failed" });
+  }
+
+  async function homeRpcRecovery(token, request) {
+    try {
+      const { id, type, payload } = request;
+      const generatedResource = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE"].includes(type) && payload.resourceId === id;
+      const intent = generatedResource ? { ...payload, resourceId: null } : payload;
+      const bytes = new TextEncoder().encode(JSON.stringify([token, type, intent]));
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      const key = "HOME_PENDING_COMMAND:" + Array.from(new Uint8Array(digest),
+        byte => byte.toString(16).padStart(2, "0")).join("");
+      // Guardar únicamente una huella y el ID. La persona debe volver a enviar los datos.
+      const saved = sessionStorage.getItem(key);
+      const operationId = saved && /^[\w-]{12,100}$/.test(saved) ? saved : id;
+      sessionStorage.setItem(key, operationId);
+      return {
+        recovered: !!saved,
+        request: operationId === id ? request : {
+          id: operationId, type, payload: generatedResource ? { ...payload, resourceId: operationId } : payload,
+        },
+        confirm() {
+          try {
+            if (sessionStorage.getItem(key) === operationId) sessionStorage.removeItem(key);
+          } catch (_) { /* El resultado confirmado conserva su validez. */ }
+        },
+      };
+    } catch (_) {
+      return null; // El formulario conserva el ID en memoria durante el reintento.
+    }
+  }
+
+  async function homeRpc(name, ...args) {
+    const mutation = homeRpcMutations[name];
+    const recovery = name === "homeExecute" && typeof crypto !== "undefined" && crypto.subtle
+      ? await homeRpcRecovery(args[0], args[1]) : null;
+    if (recovery) args[1] = recovery.request;
+    const loading = homeNotifications.show("loading", mutation ? "Enviando la operación…" :
+      "Estamos intentando " + (homeRpcReads[name] || "consultar HOME") + "…");
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const timer = setTimeout(() => fail(), 45000);
+      const finish = () => {
+        if (settled) return false;
+        settled = true;
+        clearTimeout(timer);
+        homeNotifications.finish(loading);
+        return true;
+      };
+      function fail(error, reported = false) {
+        if (!finish()) return;
+        const failure = homeRpcFailure(name, error, reported);
+        if (failure.outcome === "failed" && !recovery?.recovered) recovery?.confirm();
+        if (failure.message === "Sesión vencida. Vuelve a ingresar.") {
+          window.dispatchEvent(new Event("home-session-expired"));
+        } else {
+          homeNotifications.show("error", failure.message);
+        }
+        reject(failure);
+      }
+      try {
+        google.script.run.withSuccessHandler(result => {
+          if (result?.ok === false && !["login", "homeStart", "validateToken"].includes(name)) {
+            fail(result, true);
+            return;
+          }
+          if (mutation && (result?.ok !== true ||
+              (["homeExecute", "homeSetProviderPayer"].includes(name) && !result.state) ||
+              (name === "homeExecute" && result.id !== args[1].id))) {
+            fail();
+            return;
+          }
+          if (!finish()) return;
+          recovery?.confirm();
+          if (mutation) {
+            homeNotifications.show("success", homeRpcSuccess(name, result, args[1]));
+          }
+          resolve(result);
+        }).withFailureHandler(error => fail(error))[name](...args);
+      } catch (error) {
+        fail(error);
+      }
+    });
+  }
+</script>

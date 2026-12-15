@@ -206,7 +206,7 @@
   function PrestamosSolicitarView({ user }) {
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
-    const [error, setError] = useState("");
+    const [error, setError] = useHomeError();
     const [items, setItems] = useState([]);
     const [personas, setPersonas] = useState([]);
 
@@ -238,7 +238,7 @@
 
     // detalle
     const [detailLoading, setDetailLoading] = useState(false);
-    const [detailError, setDetailError] = useState("");
+    const [detailError, setDetailError] = useHomeError();
     const [detail, setDetail] = useState({ prestamo: null, cuotas: [], pagos: [], resumen: null });
 
     // pago (Parte 2)
@@ -246,7 +246,7 @@
     const [paymentRecovery, setPaymentRecovery] = useState(null);
     const submittingPayment = useRef(false);
     const [pagoMsg, setPagoMsg] = useState("");
-    const [pagoErr, setPagoErr] = useState("");
+    const [pagoErr, setPagoErr] = useHomeError();
     const [pagoForm, setPagoForm] = useState({
       fechaHora: "",
       monto: "",

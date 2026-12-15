@@ -124,7 +124,7 @@
     // data
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
-    const [error, setError] = useState("");
+    const [error, setError] = useHomeError();
     const [items, setItems] = useState([]);
     const [personas, setPersonas] = useState([]);
 
@@ -202,7 +202,6 @@
         setPersonas(norm);
       } catch (e) {
         // no bloquear
-        console.error(e);
         setPersonas([]);
       }
     }

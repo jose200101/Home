@@ -12,64 +12,64 @@
     REJECT: "Pago rechazado",
     FUND: "Factura pagada al proveedor",
     VOID: "Movimiento anulado",
-    AGREEMENT_PROPOSE: "Propuesta de acuerdo",
-    AGREEMENT_RESPOND: "Respuesta al acuerdo",
+    AGREEMENT_PROPOSE: "Propuesta de acuerdo registrada",
+    AGREEMENT_RESPOND: "Respuesta al acuerdo registrada",
     AGREEMENT_CANCEL: "Acuerdo cancelado",
-    EXPENSE_SERVICE: "Propuesta de servicio",
-    EXPENSE_PURCHASE: "Propuesta de compra",
-    EXPENSE_RESPOND: "Respuesta al gasto",
+    EXPENSE_SERVICE: "Propuesta de servicio registrada",
+    EXPENSE_PURCHASE: "Propuesta de compra registrada",
+    EXPENSE_RESPOND: "Respuesta al gasto registrada",
     EXPENSE_INVOICE: "Factura registrada",
     EXPENSE_PAY: "Factura pagada al proveedor",
     PROVIDER_PAYER_ACCESS: "Autorización de pago actualizada",
-    REIMBURSEMENT_DECLARE: "Reembolso registrado",
-    REIMBURSEMENT_DECIDE: "Respuesta al reembolso",
-    LOAN_REQUEST: "Solicitud de préstamo",
-    LOAN_DECIDE: "Respuesta al préstamo",
-    CORRECTION_PROPOSE: "Propuesta de corrección",
-    CORRECTION_DECIDE: "Respuesta a la corrección",
+    REIMBURSEMENT_DECLARE: "Abono declarado, pendiente de confirmación",
+    REIMBURSEMENT_DECIDE: "Respuesta al abono registrada",
+    LOAN_REQUEST: "Solicitud de préstamo registrada",
+    LOAN_DECIDE: "Respuesta al préstamo registrada",
+    CORRECTION_PROPOSE: "Propuesta de corrección registrada",
+    CORRECTION_DECIDE: "Respuesta a la corrección registrada",
     CREDIT_REFUND_DECLARE: "Devolución declarada",
     CREDIT_APPLY_PROPOSE: "Aplicación de crédito propuesta",
-    CREDIT_DECIDE: "Respuesta a la operación de crédito",
+    CREDIT_DECIDE: "Respuesta a la operación de crédito registrada",
   };
   const homeMode = {
     equal: "Partes iguales",
     percent: "Porcentajes",
     amount: "Montos definidos",
   };
-  const homeRpc = (name, ...args) =>
-    new Promise((resolve, reject) =>
-      google.script.run
-        .withSuccessHandler(resolve)
-        .withFailureHandler((error) => { homeCheckSessionError(error); reject(error); })
-        [name](...args),
-    );
   const homeRequestId = () =>
     window.crypto?.randomUUID
       ? window.crypto.randomUUID()
       : "op_" + Date.now() + "_" + Math.random().toString(36).slice(2);
 
-  function HomeField({ label, children, hint }) {
+  function HomeField({ label, children, hint, error }) {
     const id = React.useId();
+    const description = [hint && id + "-hint", error && id + "-error"].filter(Boolean).join(" ");
     return (
       <div className="home-field">
         <label htmlFor={id}>{label}</label>
-        {React.cloneElement(children, { id, ...(hint && { "aria-describedby": id + "-hint" }) })}
+        {React.cloneElement(children, { id, ...(description && { "aria-describedby": description }),
+          ...(error && { "aria-invalid": true }) })}
         {hint && <small id={id + "-hint"}>{hint}</small>}
+        {error && <small className="home-field-error" id={id + "-error"}>{error}</small>}
       </div>
     );
   }
 
   function HomeDialog({ title, onClose, busy, trigger, returnFocusRef, children }) {
     const ref = React.useRef(null);
+    const notificationTarget = React.useContext(HomeNotificationTarget);
     const titleId = React.useId();
     React.useEffect(() => {
       const el = ref.current;
       const opener = trigger || document.activeElement;
       el.showModal();
+      const target = { element: el };
+      notificationTarget?.(() => target);
       return () => {
+        notificationTarget?.((current) => current === target ? null : current);
         if (el.open) el.close();
-        const target = opener?.isConnected ? opener : returnFocusRef?.current;
-        target?.focus({ preventScroll: true });
+        const focusTarget = opener?.isConnected ? opener : returnFocusRef?.current;
+        focusTarget?.focus({ preventScroll: true });
       };
     }, []);
     return (
@@ -82,6 +82,7 @@
           if (!busy) onClose();
         }}
       >
+        <div className="home-dialog-content">
         <div className="home-dialog-head">
           <h2 id={titleId}>{title}</h2>
           <button
@@ -95,6 +96,7 @@
           </button>
         </div>
         {children}
+        </div>
       </dialog>
     );
   }
@@ -144,7 +146,7 @@
 
   function HomeCuentasView({ token, tab, setTab, initial }) {
     const [data, setData] = React.useState(initial?.state || null);
-    const [error, setError] = React.useState(initial?.stateError || ""),
+    const [error, setError] = useHomeError(initial?.stateError || ""),
       [notice, setNotice] = React.useState(""),
       [loading, setLoading] = React.useState(!initial);
     const [modal, setModal] = React.useState(null),
@@ -156,11 +158,13 @@
       [period, setPeriod] = React.useState("");
     const [inventory, setInventory] = React.useState(null),
       [accounts, setAccounts] = React.useState([]),
-      [formError, setFormError] = React.useState("");
+      [formError, setFormError] = useHomeError(),
+      [errorField, setErrorField] = React.useState("");
     const submitLock = React.useRef(false);
     const pageHeading = React.useRef(null);
-    const agreementRequest = React.useRef(null);
+    const pendingRequest = React.useRef(null);
     const agreementAction = homeAgreementActions.includes(modal);
+    const isPurchase = modal === "EXPENSE_PURCHASE";
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
     const people = React.useMemo(() => new Map((data?.people || []).map(p => [p.id, p.name])), [data?.people]);
     const name = React.useCallback((id) => people.get(id) ||
@@ -195,7 +199,7 @@
       if (!initial) load();
     }, [token]);
     function open(type, values = {}) {
-      agreementRequest.current = null;
+      pendingRequest.current = null;
       setModal(type);
       setForm({
         date: today,
@@ -209,6 +213,7 @@
       setRequestId(homeRequestId());
       setReview(false);
       setFormError("");
+      setErrorField("");
       setError("");
       if (type === "PERSON" && data.admin)
         homeRpc("listarUsuarios", {}, { homeToken: token })
@@ -218,8 +223,16 @@
     function change(key, value) {
       setForm((f) => ({ ...f, [key]: value }));
       setReview(false);
+      if (isPurchase) {
+        setFormError("");
+        setErrorField("");
+      }
     }
     function participant(id, checked) {
+      if (isPurchase) {
+        setFormError("");
+        setErrorField("");
+      }
       setForm((f) => ({
         ...f,
         participants: checked
@@ -236,12 +249,13 @@
     async function submit(e) {
       e.preventDefault();
       if (submitLock.current) return;
-      let request = agreementRequest.current;
+      let request = pendingRequest.current;
       if (agreementAction && !request) {
         try {
           const payload = homeAgreementPayload(modal, form, data.me, requestId, today);
           request = { id: requestId, type: modal, payload };
         } catch (err) {
+          setErrorField(isPurchase ? err.field || "" : "");
           setFormError(err.message);
           return;
         }
@@ -252,22 +266,20 @@
         return;
       }
       submitLock.current = true;
-      if (agreementAction) agreementRequest.current = request;
+      pendingRequest.current = request || { id: requestId, type: modal, payload: form };
       setBusy(true);
       setFormError("");
       try {
         const res = modal === "PROVIDER_PAYER_ACCESS"
           ? await homeRpc("homeSetProviderPayer", token, form.chargeId, form.payerId, form.previousPersonId)
-          : await homeRpc("homeExecute", token, request || { id: requestId, type: modal, payload: form });
+          : await homeRpc("homeExecute", token, pendingRequest.current);
         setData(res.state);
         setNotice(homeLabels[modal] + ".");
         setModal(null);
         if (modal === "INIT") setTab("people");
       } catch (e) {
-        setFormError(
-          (e.message || String(e)) +
-            " Puedes reintentar sin duplicar la operación.",
-        );
+        if (e.outcome !== "unknown") pendingRequest.current = null;
+        setFormError(e.message);
       } finally {
         setBusy(false);
         submitLock.current = false;
@@ -313,7 +325,7 @@
       </>
     );
     const input = (label, key, type = "text", hint, required = true) => (
-      <HomeField label={label} hint={hint}>
+      <HomeField label={label} hint={hint} error={errorField === key ? formError : ""}>
         <input
           type={type}
           required={required}
@@ -335,7 +347,8 @@
       </HomeField>
     );
     const participantsEditor = (
-      <div className="home-participants">
+      <div className="home-participants" role="group" aria-label="Participantes del reparto"
+        aria-describedby={errorField === "participants" ? "home-purchase-split-error" : undefined}>
         <h3>¿Quiénes participan?</h3>
         <p>Selecciona únicamente a quienes cubrirán este gasto.</p>
         {activePeople.length === 0 && (
@@ -359,7 +372,8 @@
               {item && form.mode !== "equal" && (
                 <input
                   aria-label={`${form.mode === "percent" ? "Porcentaje" : "Monto"} de ${p.name}`}
-                  type="number"
+                  type={isPurchase && form.mode === "amount" ? "text" : "number"}
+                  inputMode="decimal"
                   min={definesSplit ? "0.01" : "0"}
                   step="0.01"
                   required
@@ -367,6 +381,10 @@
                   placeholder={form.mode === "percent" ? "%" : "L"}
                   onChange={(e) => {
                     const value = e.target.value;
+                    if (isPurchase) {
+                      setErrorField("");
+                      setFormError("");
+                    }
                     setForm((f) => ({
                       ...f,
                       participants: f.participants.map((v) =>
@@ -1131,7 +1149,7 @@
             busy={busy}
             returnFocusRef={pageHeading}
           >
-            <form onSubmit={submit}>
+            <form onSubmit={submit} noValidate={isPurchase}>
               <fieldset disabled={busy || review} className="home-form">
                 {modal === "INIT" && input("Nombre del hogar", "name")}
                 {modal === "PERSON" && (
@@ -1241,8 +1259,12 @@
                         {input("Proveedor (opcional)", "provider", "text", null, false)}
                         <div className="home-form-grid">
                           {form.fixedTotal ? <p>Importe del reparto de origen: {homeMoney(Number(form.amount) * 100)}</p>
-                            : input("Monto en lempiras", "amount", "number")}
-                          <HomeField label="Fecha de compra">
+                            : <HomeField label="Monto en lempiras" hint="Por ejemplo, 6,300.00 o 6300.00."
+                                error={errorField === "amount" ? formError : ""}>
+                              <input type="text" inputMode="decimal" required value={form.amount || ""}
+                                onChange={e => change("amount", e.target.value)} />
+                            </HomeField>}
+                          <HomeField label="Fecha de compra" error={errorField === "date" ? formError : ""}>
                             <input type="date" required max={today} value={form.date}
                               onChange={(e) => change("date", e.target.value)} />
                           </HomeField>
@@ -1309,6 +1331,7 @@
                       </select>
                     </HomeField>
                     {participantsEditor}
+                    {errorField === "participants" && <p className="home-field-error" id="home-purchase-split-error">{formError}</p>}
                     </>}
                     {modal === "TEMPLATE" && form.id && (
                       <>
@@ -1405,7 +1428,8 @@
                   </p>
                   {form.amount && (
                     <strong>
-                      {homeMoney(Math.round(Number(form.amount) * 100))}
+                      {homeMoney(Math.round(Number(isPurchase
+                        ? homePurchaseMoneyInput(form.amount).replace(",", ".") : form.amount) * 100))}
                     </strong>
                   )}
                   {form.participants?.length > 0 && (
@@ -1425,12 +1449,12 @@
                   )}
                 </div>
               )}
-              {formError && <HomeNotice>{formError}</HomeNotice>}
+              {formError && !errorField && <HomeNotice>{formError}</HomeNotice>}
               <div className="home-dialog-actions">
                 <button
                   type="button"
                   className="home-btn home-btn-light"
-                  disabled={busy || (agreementAction && !!agreementRequest.current && review)}
+                  disabled={busy || (!!pendingRequest.current && review)}
                   onClick={() => (review ? setReview(false) : close())}
                 >
                   {review ? "Volver a editar" : "Cancelar"}

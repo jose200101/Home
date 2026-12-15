@@ -89,7 +89,7 @@
   function UsuariosView({ user }) {
     const [loading, setLoading] = React.useState(false);
     const [saving, setSaving] = React.useState(false);
-    const [error, setError] = React.useState("");
+    const [error, setError] = useHomeError();
     const [items, setItems] = React.useState([]);
     const [personas, setPersonas] = React.useState([]);
     const [temporary, setTemporary] = React.useState(null);
@@ -191,7 +191,7 @@
 
       const meId = String(user?.id || "");
       if (meId && String(id) === meId) {
-        window.alert("No puedes eliminar el usuario con el que iniciaste sesión.");
+        homeNotifications.show("warning", "No puedes eliminar el usuario con el que iniciaste sesión.");
         return;
       }
 

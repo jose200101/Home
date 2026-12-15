@@ -426,12 +426,77 @@
     width: min(640px, calc(100vw - 24px));
     max-height: 90vh;
     max-height: calc(100dvh - 1.5rem);
+    overflow: hidden;
     overscroll-behavior: contain;
     color: #173c36;
     box-shadow: 0 24px 90px #173c3633;
   }
   .home-dialog::backdrop {
     background: #132b2366;
+  }
+  .home-dialog-content {
+    max-height: calc(100dvh - 1.5rem - 2px);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .home-toasts {
+    position: fixed;
+    inset: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) auto auto;
+    z-index: 5000;
+    width: min(26rem, calc(100vw - 1.5rem));
+    max-height: min(52dvh, 28rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    pointer-events: none;
+  }
+  .home-dialog > .home-toasts {
+    position: absolute;
+    inset: 0.65rem 0.65rem auto auto;
+    width: min(26rem, calc(100% - 1.3rem));
+  }
+  .home-toast {
+    --toast-accent: #245b91;
+    --toast-bg: #f0f7ff;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.6rem;
+    align-items: start;
+    margin-bottom: 0.5rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--toast-accent);
+    border-inline-start-width: 0.3rem;
+    border-radius: 0.75rem;
+    background: var(--toast-bg);
+    color: var(--toast-accent);
+    overflow-wrap: anywhere;
+    pointer-events: auto;
+    animation: home-toast-enter 150ms ease-out;
+  }
+  .home-toast p { margin: 0.2rem 0 0; }
+  .home-toast button {
+    min-width: 44px;
+    min-height: 44px;
+    border: 0;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: inherit;
+    font-size: 1.35rem;
+    line-height: 1;
+  }
+  .home-toast button:focus-visible { outline: 2px solid currentColor; }
+  .home-toast-success { --toast-accent: #176037; --toast-bg: #edf9ef; }
+  .home-toast-error { --toast-accent: #961f26; --toast-bg: #fff1f1; }
+  .home-toast-warning { --toast-accent: #8a490a; --toast-bg: #fff5e6; }
+  .home-toast-loading { --toast-accent: #46505a; --toast-bg: #f2f4f6; }
+  .home-toast-loading i { animation: home-toast-spin 1s linear infinite; }
+  .home-field-error { color: #961f26; font-weight: 600; }
+  @keyframes home-toast-enter {
+    from { opacity: 0; transform: translateY(-0.4rem); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes home-toast-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .home-toast, .home-toast-loading i { animation: none; }
   }
   .home-dialog-head {
     display: flex;

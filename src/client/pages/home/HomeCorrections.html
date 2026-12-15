@@ -63,7 +63,7 @@
     const [form, setForm] = React.useState({ amount: "", reason: "" });
     const [payload, setPayload] = React.useState(null);
     const [busy, setBusy] = React.useState(false);
-    const [error, setError] = React.useState("");
+    const [error, setError] = useHomeError();
     const envelope = React.useRef(null);
     const sending = React.useRef(false);
     const first = React.useRef(null);
@@ -94,7 +94,7 @@
         const updated = kind === "accept" && result.state.corrections.find((entry) => entry.id === correction.id);
         onResult(result.state, updated?.status === "accepted" ? "Corrección aprobada y aplicada." : copy.notice);
       } catch (err) {
-        setError((err.message || String(err)) + " Puedes reintentar este mismo envío sin duplicarlo.");
+        setError(err.message);
       } finally {
         sending.current = false;
         setBusy(false);

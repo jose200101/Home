@@ -115,7 +115,7 @@
     const [form, setForm] = React.useState({ debtorId: "", name: "", amount: "", date: today, due: "", reason: "" });
     const [payload, setPayload] = React.useState(null);
     const [busy, setBusy] = React.useState(false);
-    const [error, setError] = React.useState("");
+    const [error, setError] = useHomeError();
     const sending = React.useRef(false);
     const request = React.useRef(null);
     const firstField = React.useRef(null);
@@ -160,7 +160,7 @@
         const result = await homeRpc("homeExecute", token, request.current);
         onResult(result.state, decision?.notice || "Solicitud enviada.");
       } catch (err) {
-        setError((err.message || String(err)) + " Puedes reintentar este mismo envío sin duplicarlo.");
+        setError(err.message);
       } finally {
         sending.current = false;
         setBusy(false);

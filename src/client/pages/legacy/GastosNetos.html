@@ -128,7 +128,7 @@
 
   function GastosNetosView({ user }) {
     const [loading, setLoading] = React.useState(false);
-    const [error, setError] = React.useState("");
+    const [error, setError] = useHomeError();
 
     const [personas, setPersonas] = React.useState([]);
     const [balance, setBalance] = React.useState([]);
@@ -167,7 +167,7 @@
     // Plan de liquidación (desde backend)
     const [planOpen, setPlanOpen] = React.useState(false);
     const [planLoading, setPlanLoading] = React.useState(false);
-    const [planError, setPlanError] = React.useState("");
+    const [planError, setPlanError] = useHomeError();
     const [plan, setPlan] = React.useState({ transfers: [], totalMonto: 0, note: "" });
     const [planCopyMsg, setPlanCopyMsg] = React.useState("");
 
@@ -175,7 +175,7 @@
     const [selRow, setSelRow] = React.useState(null);
     const [detalleTab, setDetalleTab] = React.useState("resumen");
     const [detalleLoading, setDetalleLoading] = React.useState(false);
-    const [detalleError, setDetalleError] = React.useState("");
+    const [detalleError, setDetalleError] = useHomeError();
     const [detallePersona, setDetallePersona] = React.useState(null);
 
     function buildPayload(f) {

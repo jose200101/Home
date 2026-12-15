@@ -1,4 +1,11 @@
 <script>
+  function homePurchaseMoneyInput(raw) {
+    const value = String(raw ?? "").trim();
+    if (/^[1-9]\d{0,2}(,\d{3})+(\.\d{1,2})?$/.test(value)) return value.replaceAll(",", "");
+    if (/^[1-9]\d{0,2}(\.\d{3})+,\d{1,2}$/.test(value)) return value.replaceAll(".", "").replace(",", ".");
+    return value;
+  }
+
   function homeExpenseDecimal(raw, max, label) {
     const value = String(raw || "").trim().replace(",", ".");
     const [whole, fraction = ""] = value.split(".");
@@ -8,7 +15,7 @@
     return { value, units };
   }
 
-  function homeExpenseParticipants(form, total) {
+  function homeExpenseParticipants(form, total, purchase = false) {
     const { mode } = form;
     if (!["equal", "percent", "amount"].includes(mode))
       throw new Error("Selecciona un tipo de reparto.");
@@ -20,7 +27,7 @@
       if (mode === "equal") return { personId };
       const part = mode === "percent"
         ? homeExpenseDecimal(value, 10000, "Cada porcentaje")
-        : homeExpenseDecimal(value, total.units, "Cada aporte");
+        : homeExpenseDecimal(purchase ? homePurchaseMoneyInput(value) : value, total.units, "Cada aporte");
       sum += part.units;
       return { personId, value: part.value };
     });
@@ -33,17 +40,30 @@
     const { date, mode } = form;
     const name = (form.name || "").trim(), provider = (form.provider || "").trim();
     if (!payerId) throw new Error("Vincula tu cuenta a un integrante activo.");
-    if (!name || name.length > 160 || provider.length > 160)
-      throw new Error("Escribe una descripción y usa hasta 160 caracteres por campo.");
+    if (!name || name.length > 160)
+      throw Object.assign(new Error("Escribe una descripción de hasta 160 caracteres."), { field: "name" });
+    if (provider.length > 160)
+      throw Object.assign(new Error("El proveedor admite hasta 160 caracteres."), { field: "provider" });
     const day = new Date(date + "T12:00:00Z");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(day.getTime()) ||
         day.toISOString().slice(0, 10) !== date || date > today)
-      throw new Error("Selecciona una fecha válida que no sea posterior a hoy.");
-    const total = homeExpenseDecimal(form.amount, 10000000000, "El monto");
+      throw Object.assign(new Error("Selecciona una fecha válida que no sea posterior a hoy."), { field: "date" });
+    let total;
+    try {
+      total = homeExpenseDecimal(homePurchaseMoneyInput(form.amount), 10000000000, "El monto");
+    } catch (error) {
+      throw Object.assign(error, { field: "amount" });
+    }
     if (form.reuseResourceId) return { resourceId, expectedVersion: 0, name, provider,
       amount: total.value, date, payerId, reuseResourceId: form.reuseResourceId };
+    let participants;
+    try {
+      participants = homeExpenseParticipants(form, total, true);
+    } catch (error) {
+      throw Object.assign(error, { field: "participants" });
+    }
     return { resourceId: form.resourceId || resourceId, expectedVersion: form.expectedVersion || 0,
-      name, provider, amount: total.value, date, payerId, mode, participants: homeExpenseParticipants(form, total) };
+      name, provider, amount: total.value, date, payerId, mode, participants };
   }
 
   function homeAgreementFormValues(agreement, version) {
