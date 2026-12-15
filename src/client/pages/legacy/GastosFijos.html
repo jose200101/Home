@@ -252,7 +252,7 @@
 
   function GastosFijosView({ user }) {
     const [loading, setLoading] = React.useState(false);
-    const [error, setError] = React.useState("");
+    const [error, setError] = useHomeError();
     const [gastos, setGastos] = React.useState([]);
     const [aportantes, setAportantes] = React.useState([]);
 

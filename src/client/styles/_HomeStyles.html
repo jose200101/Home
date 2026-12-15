@@ -426,12 +426,18 @@
     width: min(640px, calc(100vw - 24px));
     max-height: 90vh;
     max-height: calc(100dvh - 1.5rem);
+    overflow: hidden;
     overscroll-behavior: contain;
     color: #173c36;
     box-shadow: 0 24px 90px #173c3633;
   }
   .home-dialog::backdrop {
     background: #132b2366;
+  }
+  .home-dialog-content {
+    max-height: calc(100dvh - 1.5rem - 2px);
+    overflow: auto;
+    overscroll-behavior: contain;
   }
   .home-toasts {
     position: fixed;
@@ -442,6 +448,11 @@
     overflow: auto;
     overscroll-behavior: contain;
     pointer-events: none;
+  }
+  .home-dialog > .home-toasts {
+    position: absolute;
+    inset: 0.65rem 0.65rem auto auto;
+    width: min(26rem, calc(100% - 1.3rem));
   }
   .home-toast {
     --toast-accent: #245b91;
@@ -478,6 +489,7 @@
   .home-toast-warning { --toast-accent: #8a490a; --toast-bg: #fff5e6; }
   .home-toast-loading { --toast-accent: #46505a; --toast-bg: #f2f4f6; }
   .home-toast-loading i { animation: home-toast-spin 1s linear infinite; }
+  .home-field-error { color: #961f26; font-weight: 600; }
   @keyframes home-toast-enter {
     from { opacity: 0; transform: translateY(-0.4rem); }
     to { opacity: 1; transform: translateY(0); }

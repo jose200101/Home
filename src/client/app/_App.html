@@ -8,21 +8,7 @@
     if (!["login", "validateToken", "logout", "homeChangePassword", "homeStart"].includes(fnName)) {
       args.push({ homeToken: sessionStorage.getItem("HOME_SESSION") || "" });
     }
-    return new Promise((resolve, reject) => {
-      try {
-        google.script.run
-          .withSuccessHandler(resolve)
-          .withFailureHandler(err => { homeCheckSessionError(err); reject(err); })
-          [fnName](...args);
-      } catch (e) {
-        reject(e);
-      }
-    });
-  }
-
-  function homeCheckSessionError(error) {
-    if (/Sesión vencida/i.test(String(error?.message || "")))
-      window.dispatchEvent(new Event("home-session-expired"));
+    return homeRpc(fnName, ...args);
   }
 
   function SpinnerInline({ label = "Cargando..." }) {
@@ -39,14 +25,17 @@
     const [password, setPassword] = useState("");
     const [showPass, setShowPass] = useState(false);
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState("");
+    const [error, setError] = useHomeError();
 
     async function handleSubmit(e) {
       e.preventDefault();
       setError("");
 
       if (!username.trim() || !password.trim()) {
-        setError("Completa usuario y contraseña.");
+        const message = "Completa usuario y contraseña.";
+        homeNotifications.show("warning", message);
+        setError(message);
+        e.currentTarget.querySelector(!username.trim() ? "#home-login-user" : "#home-login-password")?.focus();
         return;
       }
 
@@ -54,9 +43,10 @@
       try {
         const res = await gasCall("login", username.trim(), password);
         if (res && res.ok) {
+          homeNotifications.show("success", "Iniciaste sesión en HOME.");
           onLoggedIn(res, res.token);
         } else {
-          setError((res && res.message) || "Credenciales inválidas.");
+          setError("Usuario o contraseña inválidos.");
         }
       } catch (err) {
         setError(String(err?.message || err));
@@ -91,6 +81,7 @@
                   <input
                     className="form-control auth-input"
                     id="home-login-user" required value={username}
+                    aria-describedby={error ? "home-login-error" : undefined}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="Usuario"
                     autoComplete="username"
@@ -110,6 +101,7 @@
                     className="form-control auth-input"
                     type={showPass ? "text" : "password"}
                     id="home-login-password" required value={password}
+                    aria-describedby={error ? "home-login-error" : undefined}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
                     autoComplete="current-password"
@@ -132,7 +124,7 @@
                   href="#"
                   onClick={(e) => {
                     e.preventDefault();
-                    setError("Si olvidaste tu contraseña, contacta al administrador.");
+                    homeNotifications.show("info", "Si olvidaste tu contraseña, contacta al administrador.");
                   }}
                 >
                   ¿Olvidaste tu contraseña?
@@ -140,7 +132,7 @@
               </div>
 
               {error ? (
-                <div className="alert alert-danger py-2 small" role="alert">
+                <div className="alert alert-danger py-2 small" id="home-login-error" role="alert">
                   <i className="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>
                   {error}
                 </div>
@@ -159,7 +151,7 @@
 
   function HomePasswordForm({ token, required, onClose, onChanged }) {
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState("");
+    const [error, setError] = useHomeError();
     const sending = useRef(false);
 
     async function submit(event) {
@@ -371,7 +363,7 @@
           setUser(res.user);
           setToken(t);
         } else {
-          closeLocal("La sesión venció. Vuelve a ingresar.");
+          expireSession();
         }
       } catch (e) {
         closeLocal("No se pudo comprobar la sesión. Vuelve a ingresar.");
@@ -380,11 +372,16 @@
       }
     }
 
+    function expireSession() {
+      const message = "La sesión venció. Vuelve a ingresar.";
+      homeNotifications.show("warning", message, "Sesión vencida");
+      closeLocal(message);
+    }
+
     useEffect(() => {
-      const expire = () => closeLocal("La sesión venció. Vuelve a ingresar.");
-      window.addEventListener("home-session-expired", expire);
+      window.addEventListener("home-session-expired", expireSession);
       boot();
-      return () => window.removeEventListener("home-session-expired", expire);
+      return () => window.removeEventListener("home-session-expired", expireSession);
     }, []);
 
     async function handleLogout() {

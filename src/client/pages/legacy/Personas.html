@@ -34,7 +34,7 @@
   function PersonasView() {
     const [loading, setLoading] = React.useState(false);
     const [saving, setSaving] = React.useState(false);
-    const [error, setError] = React.useState("");
+    const [error, setError] = useHomeError();
     const [items, setItems] = React.useState([]);
 
     const [filters, setFilters] = React.useState({ q: "", estado: "" });

@@ -107,7 +107,7 @@
     const [form, setForm] = React.useState({ amount: "", date: today, note: "", reason: "" });
     const [payload, setPayload] = React.useState(null);
     const [pending, setPending] = React.useState(false);
-    const [error, setError] = React.useState("");
+    const [error, setError] = useHomeError();
     const command = React.useRef(null);
     const lock = React.useRef(false);
     const first = React.useRef(null);
@@ -150,7 +150,7 @@
         const result = await homeRpc("homeExecute", token, command.current);
         onResult(result.state, copy.notice);
       } catch (err) {
-        setError((err.message || String(err)) + " Puedes reintentar este mismo envío sin duplicarlo.");
+        setError(err.message);
       } finally {
         lock.current = false;
         setPending(false);

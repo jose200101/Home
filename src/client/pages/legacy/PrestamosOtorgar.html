@@ -141,7 +141,7 @@
     const [detail, setDetail] = useState(null);   // Detalle completo traído del backend
     const [detailTab, setDetailTab] = useState("cuotas");
     const [disbursement, setDisbursement] = useState(null);
-    const [disbursementError, setDisbursementError] = useState("");
+    const [disbursementError, setDisbursementError] = useHomeError();
     const disbursing = useRef(false);
     const canDisburse = detail?.prestamo?.idPrestamo === selLoan?.idPrestamo &&
       ["borrador", "solicitado"].includes(String(detail?.prestamo?.estado || "").toLowerCase());
@@ -185,8 +185,9 @@
         ]);
         setLoans([...solicitados, ...otorgados].sort((a, b) =>
           (b.fechaDesembolso || "").localeCompare(a.fechaDesembolso || "")));
-      } catch (e) { console.error(e); }
-      setLoading(false);
+      } catch (_) {
+        // El puente RPC muestra el error y conserva la lista anterior.
+      } finally { setLoading(false); }
     };
 
     const loadClients = async () => {
@@ -198,7 +199,7 @@
           nombre: p.nombre_persona || p.nombre
         }));
         setClients(list);
-      } catch (e) {}
+      } catch (_) { /* El puente RPC informa el fallo de lectura. */ }
     };
 
     // --- FUNCIONES DETALLE ---
@@ -221,7 +222,7 @@
         const res = await gasCall("obtenerDetallePrestamo", loan.idPrestamo);
         setDetail(res);
         setPaymentRecovery(homeLegacyPaymentRecovery(user.id, loan.idPrestamo, res.pagos || []));
-      } catch(e) { alert("Error cargando detalle"); }
+      } catch (_) { /* El puente RPC informa el fallo de lectura. */ }
     };
 
     async function saveDisbursement(event) {
@@ -254,7 +255,10 @@
 
     // --- FUNCIONES NUEVO PRÉSTAMO ---
     const handleCreate = async () => {
-      if(!newForm.idPersona || !newForm.montoPrincipal) return alert("Faltan datos obligatorios.");
+      if (!newForm.idPersona || !(Number(newForm.montoPrincipal) > 0)) {
+        homeNotifications.show("warning", "Selecciona un integrante e indica un monto principal mayor que cero.");
+        return;
+      }
       setLoading(true);
       try {
         const { tasaMensualPct, ...loanFields } = newForm;
@@ -272,8 +276,10 @@
         modal.hide();
         
         loadLoans();
-      } catch(e) { alert("Error: " + e); }
-      setLoading(false);
+      } catch (error) {
+        if (!error.outcome) homeNotifications.show("warning", "Revisa la tasa mensual y los datos del préstamo.");
+      }
+      finally { setLoading(false); }
     };
 
     // --- FUNCIONES PAGO ---
@@ -307,8 +313,8 @@
             preview: res.preview
           }));
         }
-      } catch(e) { console.error(e); }
-      setPayLoading(false);
+      } catch (_) { /* El puente RPC informa el fallo de la consulta. */ }
+      finally { setPayLoading(false); }
     };
 
     // Recalcular preview cuando cambia monto manual
@@ -327,12 +333,15 @@
         if (res.ok && sequence === paymentPreview.current) {
           setPayForm(prev => ({ ...prev, ...(mode !== "MONTO_LIBRE" && { amount: res.montoSugerido }), preview: res.preview }));
         }
-      } catch(e) {}
+      } catch (_) { /* El puente RPC informa el fallo de la consulta. */ }
     };
 
     const handleConfirmPay = async (recovered) => {
       if (submittingPayment.current) return;
-      if (!recovered && (payForm.amount <= 0 || !payForm.date)) return alert("Escribe un importe positivo y la fecha del pago.");
+      if (!recovered && (payForm.amount <= 0 || !payForm.date)) {
+        homeNotifications.show("warning", "Escribe un importe positivo y la fecha del pago.");
+        return;
+      }
       submittingPayment.current = true;
       setPayLoading(true);
       try {
@@ -354,7 +363,9 @@
         setPaymentRecovery(homeLegacyPaymentRecovery(user.id, selLoan.idPrestamo, res.pagos || []));
         loadLoans();
         
-      } catch(e) { alert("Error al pagar: " + (e?.message || e)); }
+      } catch (error) {
+        if (!error.outcome) homeNotifications.show("error", "No se pudo preparar o recuperar el pago. Revisa el detalle del préstamo.");
+      }
       finally {
         submittingPayment.current = false;
         setPayLoading(false);

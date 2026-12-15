@@ -59,7 +59,14 @@
     );
     if (field !== first) return;
     const label = field.getAttribute("aria-label") || field.labels?.[0]?.textContent?.trim() || "Campo";
-    homeNotifications.show("warning", label + ". " + field.validationMessage);
+    const validity = field.validity;
+    const message = validity.valueMissing ? "Completa este campo obligatorio."
+      : validity.badInput || validity.typeMismatch ? "Escribe un valor válido."
+      : validity.rangeOverflow || validity.rangeUnderflow ? "El valor está fuera del rango permitido."
+      : validity.stepMismatch ? "Revisa la precisión del valor."
+      : validity.tooShort || validity.tooLong ? "Revisa la longitud del valor."
+      : "Revisa el formato del campo.";
+    homeNotifications.show("warning", label + ". " + message);
   }
 </script>
 
@@ -68,9 +75,19 @@
 
   function HomeNotificationProvider({ children }) {
     const [target, setTarget] = React.useState(null);
+    const [legacyModal, setLegacyModal] = React.useState(null);
     const items = React.useSyncExternalStore(homeNotifications.subscribe, homeNotifications.getSnapshot);
+    React.useEffect(() => {
+      // Bootstrap y sus alternativas muestran el diálogo con la misma clase.
+      const update = () => setLegacyModal(Array.from(document.querySelectorAll(".modal.show")).at(-1) || null);
+      const observer = new MutationObserver(update);
+      observer.observe(document.getElementById("root"), {
+        subtree: true, childList: true, attributes: true, attributeFilter: ["class"],
+      });
+      return () => observer.disconnect();
+    }, []);
     return <HomeNotificationTarget.Provider value={setTarget}>
-      {children}
+      <div onInvalid={homeNotifyInvalid}>{children}</div>
       {ReactDOM.createPortal(
         <div className="home-toasts" aria-label="Notificaciones">
           {["assertive", "polite"].map(priority => (
@@ -87,8 +104,18 @@
             </div>
           ))}
         </div>,
-        target?.element || document.body,
+        target?.element || legacyModal || document.body,
       )}
     </HomeNotificationTarget.Provider>;
+  }
+
+  function useHomeError(initial = "", type = "error") {
+    const [message, setMessage] = React.useState(initial);
+    React.useEffect(() => {
+      if (message && !homeNotifications.getSnapshot().some(item => item.description === message)) {
+        homeNotifications.show(type, message);
+      }
+    }, [message, type]);
+    return [message, setMessage];
   }
 </script>
