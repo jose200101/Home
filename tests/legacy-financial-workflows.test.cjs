@@ -70,6 +70,15 @@ test("recargar recupera el mismo pago desde el almacenamiento de la pestaña sin
   assert.equal(c.listarPagosPrestamo(idPrestamo, admin).length, 3);
 });
 
+test("la segunda operación con clave propia no puede sobrepasar el saldo revalidado", () => {
+  const { c, admin, idPrestamo } = loanFixture();
+  const payment = { idPrestamo, monto: 80, fechaPago: "2026-11-05" };
+  assert.equal(c.registrarPagoPrestamo({ ...payment, operationId: "concurrency-first-payment" }, admin).ok, true);
+  assert.throws(() => c.registrarPagoPrestamo({ ...payment, operationId: "concurrency-second-payment" }, admin), /saldo disponible/i);
+  assert.equal(c.listarPagosPrestamo(idPrestamo, admin).length, 1);
+  assert.equal(c.obtenerDetallePrestamo(idPrestamo, admin).resumen.totalPendiente, 59);
+});
+
 test("Otorgar convierte su porcentaje visible a tasa decimal antes de guardar", () => {
   const { c, admin } = fixture();
   const html = fs.readFileSync(require.resolve("../dist/Frontend/views/PrestamosOtorgar.html"), "utf8");

@@ -495,11 +495,12 @@ function _prApplyPayment_(cuotasState, prestamo, montoPago, fechaPagoDateOnly) {
 /**
  * Replay de pagos históricos para reconstruir estado de cuotas (sin guardar en Sheets)
  */
-function _prReplayPagos_(cuotasBase, prestamo, pagosAsc) {
+function _prReplayPagos_(cuotasBase, prestamo, pagosAsc, onPayment) {
   const cuotasState = JSON.parse(JSON.stringify(cuotasBase));
   pagosAsc.forEach(p => {
     const dt = _prDateFromIso_(p.fechaHora) || _prDateOnly_(new Date());
-    _prApplyPayment_(cuotasState, prestamo, p.monto, dt);
+    const result = _prApplyPayment_(cuotasState, prestamo, p.monto, dt);
+    if (onPayment) onPayment(p, result);
   });
   return cuotasState;
 }
@@ -1166,15 +1167,26 @@ function registrarPagoPrestamoLegacy_(payload) {
     const asOf = _prDateFromIso_(fechaHora);
     const pagosAsc = _prReadPagosByPrestamo_(idPrestamo);
     const base = _prBuildCuotasBaseFromPrestamo_(prestamo);
-    const cuotasActuales = _prReplayPagos_(base.cuotas, prestamo, pagosAsc);
+    const excessBefore = new Map();
+    const cuotasActuales = _prReplayPagos_(base.cuotas, prestamo, pagosAsc,
+      (payment, result) => excessBefore.set(payment.idPago, result.saldoFavor));
     const todayDate = _prDateFromIso_(today);
-    if (_prComputeAlDia_(cuotasActuales, prestamo, todayDate).resumen.totalPendiente <= 0)
+    const available = _prComputeAlDia_(cuotasActuales, prestamo, todayDate).resumen.totalPendiente;
+    if (available <= 0)
       throw new Error("El préstamo ya no tiene saldo pendiente.");
+    if (monto > available) throw new Error("El importe supera el saldo disponible del préstamo.");
     const preceding = pagosAsc.filter(pago => pago.fechaHora <= fechaHora);
     const cuotasState = _prReplayPagos_(base.cuotas, prestamo, preceding);
 
     // aplicar pago real
     const res = _prApplyPayment_(cuotasState, prestamo, monto, asOf);
+    if (res.saldoFavor > 0) throw new Error("El importe supera el saldo disponible en la fecha del pago.");
+
+    const allPayments = [...pagosAsc, { fechaHora, monto, idPago }].sort((a, b) => a.fechaHora.localeCompare(b.fechaHora));
+    const current = _prReplayPagos_(base.cuotas, prestamo, allPayments, (payment, result) => {
+      if (payment.idPago !== idPago && result.saldoFavor > excessBefore.get(payment.idPago))
+        throw new Error("El importe supera el saldo disponible considerando pagos posteriores.");
+    });
 
     // construir aplicadoA
     let aplicadoA = "";
@@ -1223,8 +1235,6 @@ function registrarPagoPrestamoLegacy_(payload) {
     SpreadsheetApp.flush();
 
     // calcular estado del préstamo y actualizar si procede
-    const allPayments = [...pagosAsc, { fechaHora, monto }].sort((a, b) => a.fechaHora.localeCompare(b.fechaHora));
-    const current = _prReplayPagos_(base.cuotas, prestamo, allPayments);
     const calcHoy = _prComputeAlDia_(current, prestamo, todayDate);
     const estadoSistema = _prLoanEstadoAuto_(calcHoy.resumen.totalPendiente);
 
