@@ -15,12 +15,13 @@ La línea base es v58, commit `9282d4131a6b569e64255c9e9a8a4286e5048f2f`. La aud
 | UX-07 | Media | Al limpiar un filtro, «Ver todos» dejaba ambiguo cuál de los dos filtros se quitaba. | Cuenta y período tienen etiquetas independientes y «Quitar período» hace explícita la acción. [Antes](evidence/b10/movil-antes.png) · [Después](evidence/b10/movil-claro.png) |
 | UX-08 | Alta | Los avisos flotantes podían interceptar clics. La altura del diálogo dependía de la ventana completa y WebKit no siempre enfocaba el botón pulsado. | La navegación reserva las áreas seguras. El aviso intercepta solo su control de cierre. Los diálogos ajustan su altura al viewport visual y los flujos que dependen de él pasan explícitamente el botón de apertura. [Altura reducida](evidence/b10/modal-altura-reducida.png) |
 | UX-09 | Media | Los diálogos y tablas anteriores heredaban fondos, bordes y colores ajenos al tema. | Bootstrap y los estilos de HOME consumen la misma paleta. Las tablas que requieren desplazamiento interno pueden enfocarse con teclado. [Escritorio oscuro](evidence/b10/escritorio-oscuro.png) · [Modal anterior](evidence/b10/modal-historico.png) |
+| UX-10 | Alta | El indicador de mora de préstamos anteriores heredaba el rojo de Bootstrap. axe-core midió 3,66:1 en claro y 3,65:1 en oscuro. | El indicador usa texto y superficie de alerta de HOME. La inspección automatizada pasó en ambos temas. |
 
 ## Temas y accesibilidad
 
 - Claro, Oscuro y Sistema están disponibles desde login, la aplicación y sus diálogos. El tema se resuelve en el encabezado del documento y actualiza `data-bs-theme` para que Bootstrap lo aplique desde el inicio. El cambio conserva el borrador. [Bootstrap 5.3](https://getbootstrap.com/docs/5.3/customize/color-modes/)
 - Las pruebas automatizadas cubren persistencia, cambio del sistema, almacenamiento bloqueado, contraste de 18 pares principales y estructura responsive de la tabla. El umbral de texto normal verificado es 4,5:1. [WCAG 2.2, contraste mínimo](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
-- Doce vistas y estados representativos pasaron las reglas automatizadas seleccionadas de axe-core 4.10.3. Se revisaron login, Inicio, Préstamos, Historial, Personas anteriores y su diálogo en tema claro y oscuro. La comprobación automatizada tiene cobertura parcial de WCAG.
+- Treinta y ocho combinaciones de vista, tema y perfil pasaron las reglas automatizadas seleccionadas de axe-core 4.10.3. Incluyen login, las vistas modernas, las siete vistas anteriores y el diálogo de Personas. La comprobación automatizada tiene cobertura parcial de WCAG.
 - Chromium y WebKit con emulación de iPhone comprobaron persistencia, cambio de preferencia del sistema, borradores, Escape, retorno del foco y movimiento reducido. A 393 × 420 px simulados, el diálogo de compra midió hasta 408 px desde el borde superior y el contenido se pudo desplazar internamente.
 
 ## Matriz de Chromium
@@ -45,5 +46,6 @@ Cada celda indica los recorridos de administrador e integrante. Se verificaron p
 
 - `npm test` pasó 144/144, incluidas las 141 pruebas existentes. También pasaron `npm run smoke`, `npm run build` con 47 archivos y `npm run check:deployment`.
 - Los recorridos anteriores de Fijos, Variables y Netos pasaron a 375 y 1280 px. El gasto fijo quedó liquidado, el abono de L 15.00 dejó L 85.00 pendientes en el gasto variable y Netos mostró el movimiento correspondiente.
+- Una compra ficticia de L 6.300,00 en modo oscuro pasó la validación de importes, conservó el borrador al corregir un monto y se reintentó con el mismo comando tras simular una respuesta perdida. El reintento conservó exactamente una compra. Tras la aceptación del integrante se registró una sola obligación por L 6.300,00. El recorrido mostró los cinco tipos de aviso y verificó el aviso de error dentro del diálogo. [Aviso en móvil](evidence/b10/modal-error-oscuro.png) · [Aceptación en escritorio](evidence/b10/compra-aprobada-oscuro.png)
 - Queda pendiente la prueba con Safari y teclado virtual en un iPhone físico. La emulación de WebKit valida el comportamiento al reducir el viewport. La integración visual dentro del contenedor publicado de Apps Script se reserva para una validación autorizada.
 - El único cambio de servidor añade `viewport-fit=cover` al HTML. Las pruebas se ejecutaron sin acceder a Sheets, HOME-QA o producción.

@@ -168,6 +168,9 @@
     --bs-table-border-color: var(--home-line);
   }
   [data-bs-theme="dark"] .text-dark:not(.bg-warning,.bg-info) { color: var(--home-ink) !important; }
+  .home-legacy .text-danger { color: var(--home-danger) !important; }
+  .home-legacy .text-success { color: var(--home-success) !important; }
+  .home-legacy .text-primary { color: var(--home-green) !important; }
   :is(.badge,.alert):is(.bg-warning,.bg-info) { color: var(--home-on-bright) !important; }
   :is(.btn-primary,.home-legacy .btn-dark) {
     --bs-btn-color: var(--home-on-green);
@@ -325,6 +328,10 @@
   .wbs-stat .label{
     color: var(--home-muted);
     font-size: .86rem;
+  }
+  .wbs-stat-danger {
+    background: var(--home-danger-bg);
+    border-color: var(--home-danger-line);
   }
 
   .wbs-stat .value{
