@@ -61,15 +61,19 @@
 
   function HomeDialog({ title, onClose, busy, trigger, returnFocusRef, children }) {
     const ref = React.useRef(null);
+    const notificationTarget = React.useContext(HomeNotificationTarget);
     const titleId = React.useId();
     React.useEffect(() => {
       const el = ref.current;
       const opener = trigger || document.activeElement;
       el.showModal();
+      const target = { element: el };
+      notificationTarget?.(() => target);
       return () => {
+        notificationTarget?.((current) => current === target ? null : current);
         if (el.open) el.close();
-        const target = opener?.isConnected ? opener : returnFocusRef?.current;
-        target?.focus({ preventScroll: true });
+        const focusTarget = opener?.isConnected ? opener : returnFocusRef?.current;
+        focusTarget?.focus({ preventScroll: true });
       };
     }, []);
     return (

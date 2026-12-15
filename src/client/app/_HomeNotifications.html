@@ -1,0 +1,94 @@
+<script>
+  const homeNotificationTypes = {
+    success: { title: "Operación completada", icon: "bi-check-circle", duration: 4000 },
+    error: { title: "Ocurrió un error", icon: "bi-x-circle" },
+    warning: { title: "Revisa los datos", icon: "bi-exclamation-triangle", duration: 7000 },
+    info: { title: "Información", icon: "bi-info-circle", duration: 5000 },
+    loading: { title: "Procesando", icon: "bi-arrow-repeat" },
+  };
+
+  const homeNotifications = (() => {
+    let nextId = 0;
+    let items = [];
+    const listeners = new Set();
+    const timers = new Map();
+    const publish = () => listeners.forEach(listener => listener());
+
+    function dismiss(id) {
+      if (!items.some(item => item.id === id)) return;
+      clearTimeout(timers.get(id));
+      timers.delete(id);
+      items = items.filter(item => item.id !== id);
+      publish();
+    }
+
+    function show(type, description, title = homeNotificationTypes[type].title) {
+      const existing = items.find(item =>
+        item.type === type && item.description === description && item.title === title);
+      if (existing) {
+        existing.count++;
+        return existing.id;
+      }
+      const id = ++nextId;
+      items = [...items, { id, type, description, title, count: 1 }];
+      const { duration } = homeNotificationTypes[type];
+      if (duration) timers.set(id, setTimeout(() => dismiss(id), duration));
+      publish();
+      return id;
+    }
+
+    function finish(id) {
+      const item = items.find(item => item.id === id);
+      if (item?.type === "loading" && --item.count === 0) dismiss(id);
+    }
+
+    return {
+      show, dismiss, finish,
+      getSnapshot: () => items,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+  })();
+
+  function homeNotifyInvalid(event) {
+    const field = event.target;
+    const first = Array.from(field.form?.elements || []).find(
+      element => element.willValidate && !element.validity.valid,
+    );
+    if (field !== first) return;
+    const label = field.getAttribute("aria-label") || field.labels?.[0]?.textContent?.trim() || "Campo";
+    homeNotifications.show("warning", label + ". " + field.validationMessage);
+  }
+</script>
+
+<script type="text/babel">
+  const HomeNotificationTarget = React.createContext(null);
+
+  function HomeNotificationProvider({ children }) {
+    const [target, setTarget] = React.useState(null);
+    const items = React.useSyncExternalStore(homeNotifications.subscribe, homeNotifications.getSnapshot);
+    return <HomeNotificationTarget.Provider value={setTarget}>
+      {children}
+      {ReactDOM.createPortal(
+        <div className="home-toasts" aria-label="Notificaciones">
+          {["assertive", "polite"].map(priority => (
+            <div aria-live={priority} aria-relevant="additions" key={priority}>
+              {items.filter(({ type }) => (type === "error") === (priority === "assertive"))
+                .map(({ id, type, description, title }) => (
+                  <article className={"home-toast home-toast-" + type} key={id} data-home-toast={type}>
+                    <i className={"bi " + homeNotificationTypes[type].icon} aria-hidden="true" />
+                    <div><strong>{title}</strong><p>{description}</p></div>
+                    {type !== "loading" && <button type="button" aria-label={"Cerrar notificación: " + title}
+                      onClick={() => homeNotifications.dismiss(id)}>×</button>}
+                  </article>
+                ))}
+            </div>
+          ))}
+        </div>,
+        target?.element || document.body,
+      )}
+    </HomeNotificationTarget.Provider>;
+  }
+</script>
