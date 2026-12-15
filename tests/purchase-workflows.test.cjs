@@ -66,6 +66,32 @@ test("un rechazo cierra la propuesta y no registra una obligación", () => {
   assert.equal(f.state("admin").obligations.length, 0);
 });
 
+test("una compra de L 6,300.00 asignada a una sola persona conserva el pago y la aceptación", () => {
+  for (const [mode, value] of [["equal"], ["percent", "100"], ["amount", "6,300.00"]]) {
+    const f = fixture();
+    f.h.context.Utilities.formatDate = () => "2026-12-15";
+    const form = {
+      name: "Compra individual ficticia", provider: "Comerciante ficticio", date: "2026-12-10",
+      amount: "6,300.00", mode, participants: [{ personId: f.ana.id, value }],
+    };
+    f.propose(form);
+    assert.equal(f.propose(form).duplicate, true);
+    assert.equal(f.state("admin").obligations.length, 0);
+    assert.equal(f.visible("luis").length, 0);
+    assert.throws(() => f.respond("maria", "accept"), /participante involucrado/);
+    f.respond("ana", "accept", "purchase-response-6300");
+    assert.equal(f.respond("ana", "accept", "purchase-response-6300").duplicate, true);
+    const state = f.state("admin");
+    assert.equal(state.charges.length, 1);
+    assert.equal(state.obligations.length, 1);
+    const [debt] = state.obligations;
+    assert.equal(debt.cents, 630000);
+    assert.equal(debt.debtorId, f.ana.id);
+    assert.equal(debt.creditorId, f.maria.id);
+    assert.equal(state.loans.length, 0);
+  }
+});
+
 test("la interfaz prepara los tres repartos y valida importes exactos y fechas", () => {
   const f = fixture();
   const split = (mode, a, b) => ({

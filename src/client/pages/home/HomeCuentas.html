@@ -161,6 +161,7 @@
     const pageHeading = React.useRef(null);
     const agreementRequest = React.useRef(null);
     const agreementAction = homeAgreementActions.includes(modal);
+    const isPurchase = modal === "EXPENSE_PURCHASE";
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
     const people = React.useMemo(() => new Map((data?.people || []).map(p => [p.id, p.name])), [data?.people]);
     const name = React.useCallback((id) => people.get(id) ||
@@ -218,6 +219,7 @@
     function change(key, value) {
       setForm((f) => ({ ...f, [key]: value }));
       setReview(false);
+      if (isPurchase) setFormError("");
     }
     function participant(id, checked) {
       setForm((f) => ({
@@ -359,7 +361,8 @@
               {item && form.mode !== "equal" && (
                 <input
                   aria-label={`${form.mode === "percent" ? "Porcentaje" : "Monto"} de ${p.name}`}
-                  type="number"
+                  type={isPurchase && form.mode === "amount" ? "text" : "number"}
+                  inputMode="decimal"
                   min={definesSplit ? "0.01" : "0"}
                   step="0.01"
                   required
@@ -1131,7 +1134,7 @@
             busy={busy}
             returnFocusRef={pageHeading}
           >
-            <form onSubmit={submit}>
+            <form onSubmit={submit} noValidate={isPurchase}>
               <fieldset disabled={busy || review} className="home-form">
                 {modal === "INIT" && input("Nombre del hogar", "name")}
                 {modal === "PERSON" && (
@@ -1241,7 +1244,10 @@
                         {input("Proveedor (opcional)", "provider", "text", null, false)}
                         <div className="home-form-grid">
                           {form.fixedTotal ? <p>Importe del reparto de origen: {homeMoney(Number(form.amount) * 100)}</p>
-                            : input("Monto en lempiras", "amount", "number")}
+                            : <HomeField label="Monto en lempiras" hint="Por ejemplo, 6,300.00 o 6300.00.">
+                              <input type="text" inputMode="decimal" required value={form.amount || ""}
+                                onChange={e => change("amount", e.target.value)} />
+                            </HomeField>}
                           <HomeField label="Fecha de compra">
                             <input type="date" required max={today} value={form.date}
                               onChange={(e) => change("date", e.target.value)} />
@@ -1405,7 +1411,8 @@
                   </p>
                   {form.amount && (
                     <strong>
-                      {homeMoney(Math.round(Number(form.amount) * 100))}
+                      {homeMoney(Math.round(Number(isPurchase
+                        ? homePurchaseMoneyInput(form.amount).replace(",", ".") : form.amount) * 100))}
                     </strong>
                   )}
                   {form.participants?.length > 0 && (
