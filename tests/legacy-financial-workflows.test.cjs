@@ -22,6 +22,54 @@ function loanFixture() {
   return { ...env, idPrestamo: loan.idPrestamo };
 }
 
+test("recargar recupera el mismo pago desde el almacenamiento de la pestaña sin enviarlo", async () => {
+  const { c, admin, idPrestamo } = loanFixture();
+  const html = fs.readFileSync(require.resolve("../dist/Frontend/views/PrestamosOtorgar.html"), "utf8");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const storage = new Map();
+  const calls = [];
+  let sequence = 0;
+  let lose = true;
+  const load = () => {
+    const globals = vm.createContext({
+      sessionStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value),
+        removeItem: key => storage.delete(key) },
+      homeRequestId: () => "recovered-operation-" + ++sequence,
+      gasCall: async (name, request) => {
+        calls.push(request);
+        const result = c[name](request, admin);
+        if (lose) throw Error("Respuesta perdida");
+        return result;
+      },
+    });
+    vm.runInContext(script, globals);
+    return globals;
+  };
+  const payload = { idPrestamo, monto: 11.23, fechaPago: "2026-11-05", nota: "prueba" };
+  await assert.rejects(load().homeSaveLegacyPayment("admin", payload), /respuesta perdida/i);
+  const reloaded = load();
+  const pending = reloaded.homeLegacyPaymentRecovery("admin", idPrestamo, []);
+  assert.equal(calls.length, 1);
+  assert.equal(pending.pending.operationId, calls[0].operationId);
+  assert.deepEqual(JSON.parse(JSON.stringify(pending.pending.payload)), payload);
+  assert.equal(reloaded.homeLegacyPaymentRecovery("other", idPrestamo, []).pending, undefined);
+  lose = false;
+  const repeated = await reloaded.homeSaveLegacyPayment("admin", pending.pending.payload);
+  assert.equal(repeated.duplicate, true);
+  assert.equal(calls[0].operationId, calls[1].operationId);
+  assert.equal(c.listarPagosPrestamo(idPrestamo, admin).length, 1);
+  // Si la lectura confirma el pago por su ID, una operación legítima idéntica obtiene una clave nueva.
+  lose = true;
+  await assert.rejects(reloaded.homeSaveLegacyPayment("admin", payload), /respuesta perdida/i);
+  const confirmed = load().homeLegacyPaymentRecovery("admin", idPrestamo, c.listarPagosPrestamo(idPrestamo, admin));
+  assert.equal(confirmed.confirmed, true);
+  assert.equal(confirmed.pending, undefined);
+  lose = false;
+  await reloaded.homeSaveLegacyPayment("admin", payload);
+  assert.equal(new Set(calls.map(call => call.operationId)).size, 3);
+  assert.equal(c.listarPagosPrestamo(idPrestamo, admin).length, 3);
+});
+
 test("Otorgar convierte su porcentaje visible a tasa decimal antes de guardar", () => {
   const { c, admin } = fixture();
   const html = fs.readFileSync(require.resolve("../dist/Frontend/views/PrestamosOtorgar.html"), "utf8");

@@ -243,7 +243,7 @@
 
     // pago (Parte 2)
     const [pagoSaving, setPagoSaving] = useState(false);
-    const paymentRequests = useRef(new Map());
+    const [paymentRecovery, setPaymentRecovery] = useState(null);
     const submittingPayment = useRef(false);
     const [pagoMsg, setPagoMsg] = useState("");
     const [pagoErr, setPagoErr] = useState("");
@@ -522,6 +522,7 @@
     }
 
     async function openDetail(it) {
+      setPaymentRecovery(null);
       setDetailLoading(true);
       setDetailError("");
       setDetail({ prestamo: null, cuotas: [], pagos: [], resumen: null });
@@ -543,6 +544,7 @@
           pagos: Array.isArray(res?.pagos) ? res.pagos : [],
           resumen: res?.resumen || null,
         });
+        setPaymentRecovery(homeLegacyPaymentRecovery(user.id, it.idPrestamo, res.pagos || []));
       } catch (e) {
         setDetailError(String(e?.message || e));
       } finally {
@@ -550,23 +552,22 @@
       }
     }
 
-    async function registrarPago() {
+    async function registrarPago(recovered) {
       if (!detail?.prestamo?.idPrestamo || submittingPayment.current) return;
       submittingPayment.current = true;
       setPagoSaving(true);
       setPagoMsg("");
       setPagoErr("");
       try {
-        const payload = {
+        const payload = recovered || {
           idPrestamo: detail.prestamo.idPrestamo,
           fechaHora: String(pagoForm.fechaHora || "").trim(),
           monto: _prNum(pagoForm.monto),
           metodo: String(pagoForm.metodo || "").trim(),
           referencia: String(pagoForm.referencia || "").trim(),
           nota: String(pagoForm.nota || "").trim(),
-          user: user?.nombre_usuario || user?.nombreCompleto || "",
         };
-        const { preview } = await homeSaveLegacyPayment(paymentRequests.current, payload);
+        const { preview } = await homeSaveLegacyPayment(user.id, payload);
         setPagoForm(f => ({ ...f, monto: "", referencia: "", nota: "", fechaHora: homeLegacyPaymentNow() }));
         setPagoMsg(`Pago registrado. Mora: ${_prMoney(preview.moratorioCobrado)} • Interés: ${_prMoney(preview.interesCobrado)} • Capital: ${_prMoney(preview.capitalCobrado)}${preview.saldoFavor ? ` • Saldo a favor: ${_prMoney(preview.saldoFavor)}` : ""}`);
         // Recargar detalle
@@ -577,6 +578,7 @@
           pagos: Array.isArray(det?.pagos) ? det.pagos : [],
           resumen: det?.resumen || null,
         });
+        setPaymentRecovery(homeLegacyPaymentRecovery(user.id, payload.idPrestamo, det.pagos || []));
       } catch (e) {
         setPagoErr(String(e?.message || e));
       } finally {
@@ -1032,6 +1034,7 @@
                           <div className="col-12 col-lg-7">
                             <div className="wbs-card p-3">
                               <div className="fw-bold mb-2">Datos</div>
+                              <HomeLegacyPaymentRecoveryNotice recovery={paymentRecovery} busy={pagoSaving} onRetry={registrarPago} />
                               <div className="row g-2">
                                 <div className="col-6">
                                   <div className="tiny text-muted">Monto</div>
@@ -1290,7 +1293,7 @@
                                   />
                                 </div>
                                 <div className="col-12 d-grid">
-                                  <button className="btn btn-gold" disabled={pagoSaving} onClick={registrarPago}>
+                                  <button className="btn btn-gold" disabled={pagoSaving} onClick={() => registrarPago()}>
                                     {pagoSaving ? <SpinnerInline label="Registrando..." /> : <><i className="bi bi-cash-coin me-2"></i>Registrar pago</>}
                                   </button>
                                 </div>

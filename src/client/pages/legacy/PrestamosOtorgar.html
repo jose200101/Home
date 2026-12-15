@@ -11,17 +11,60 @@
       .format(new Date()).replace(" ", "T");
   }
 
-  async function homeSaveLegacyPayment(requests, payload) {
-    const key = JSON.stringify(payload);
-    if (!requests.has(key)) requests.set(key, homeRequestId());
-    const result = await gasCall("registrarPagoPrestamo", { ...payload, operationId: requests.get(key) });
+  function homeLegacyPaymentStorage(userId, loanId) {
+    if (!userId || !loanId) throw new Error("No se pudo identificar el préstamo y la cuenta.");
+    const key = "HOME_PENDING_LOAN_PAYMENT:" + JSON.stringify([userId, loanId]);
+    return {
+      read: () => JSON.parse(sessionStorage.getItem(key) || "[]"),
+      write: (entries) => entries.length ? sessionStorage.setItem(key, JSON.stringify(entries)) : sessionStorage.removeItem(key),
+    };
+  }
+
+  function homeLegacyPaymentKey(payload) {
+    return JSON.stringify([Number(payload.monto), String(payload.fechaPago || payload.fechaHora || "").trim(),
+      String(payload.metodo || "EFECTIVO").trim(), String(payload.referencia || "").trim(), String(payload.nota || "").trim()]);
+  }
+
+  function homeLegacyPaymentRecovery(userId, loanId, payments) {
+    const storage = homeLegacyPaymentStorage(userId, loanId);
+    const entries = storage.read();
+    const confirmedIds = new Set(payments.map(payment => payment.idPago));
+    const pending = entries.filter(entry => !confirmedIds.has("op-" + entry.operationId));
+    const confirmed = entries.length !== pending.length;
+    if (confirmed) storage.write(pending);
+    return { pending: pending.at(-1), confirmed };
+  }
+
+  async function homeSaveLegacyPayment(userId, payload) {
+    const storage = homeLegacyPaymentStorage(userId, payload.idPrestamo);
+    const entries = storage.read();
+    const key = homeLegacyPaymentKey(payload);
+    let entry = entries.find(item => homeLegacyPaymentKey(item.payload) === key);
+    if (!entry) {
+      entry = { operationId: homeRequestId(), payload };
+      storage.write([...entries, entry]);
+    }
+    const result = await gasCall("registrarPagoPrestamo", { ...entry.payload, operationId: entry.operationId });
     if (!result?.ok) throw new Error(result?.message || "No se pudo registrar el pago.");
-    requests.delete(key);
+    storage.write(storage.read().filter(item => item.operationId !== entry.operationId));
     return result;
   }
 </script>
 
 <script type="text/babel">
+  function HomeLegacyPaymentRecoveryNotice({ recovery, busy, onRetry }) {
+    const payload = recovery?.pending?.payload;
+    return <>
+      {recovery?.confirmed && <p role="status" className="alert alert-success">HOME confirmó que el abono anterior ya estaba registrado.</p>}
+      {payload && <div className="alert alert-warning">
+        <p>Abono sin confirmar de {new Intl.NumberFormat("es-HN", { style: "currency", currency: "HNL" }).format(payload.monto)}
+          {" · "}{String(payload.fechaPago || payload.fechaHora).slice(0, 10)}. Si corresponde al mismo pago, reinténtalo aquí.</p>
+        <button type="button" className="btn btn-outline-dark" disabled={busy}
+          onClick={() => onRetry(payload)}>Reintentar el mismo abono</button>
+      </div>}
+    </>;
+  }
+
   const { useState, useEffect, useMemo, useRef } = React;
 
   // --- HELPERS DE FORMATO ---
@@ -122,7 +165,7 @@
       preview: null // Para mostrar desglose antes de confirmar
     });
     const [payLoading, setPayLoading] = useState(false);
-    const paymentRequests = useRef(new Map());
+    const [paymentRecovery, setPaymentRecovery] = useState(null);
     const submittingPayment = useRef(false);
     const paymentPreview = useRef(0);
 
@@ -161,6 +204,7 @@
     // --- FUNCIONES DETALLE ---
     const openDetail = async (loan) => {
       setSelLoan(loan);
+      setPaymentRecovery(null);
       setDetail(null);
       setDetailTab("cuotas");
       setDisbursement(null);
@@ -176,6 +220,7 @@
       try {
         const res = await gasCall("obtenerDetallePrestamo", loan.idPrestamo);
         setDetail(res);
+        setPaymentRecovery(homeLegacyPaymentRecovery(user.id, loan.idPrestamo, res.pagos || []));
       } catch(e) { alert("Error cargando detalle"); }
     };
 
@@ -285,13 +330,13 @@
       } catch(e) {}
     };
 
-    const handleConfirmPay = async () => {
+    const handleConfirmPay = async (recovered) => {
       if (submittingPayment.current) return;
-      if (payForm.amount <= 0 || !payForm.date) return alert("Escribe un importe positivo y la fecha del pago.");
+      if (!recovered && (payForm.amount <= 0 || !payForm.date)) return alert("Escribe un importe positivo y la fecha del pago.");
       submittingPayment.current = true;
       setPayLoading(true);
       try {
-        await homeSaveLegacyPayment(paymentRequests.current, {
+        await homeSaveLegacyPayment(user.id, recovered || {
           idPrestamo: selLoan.idPrestamo,
           monto: Number(payForm.amount),
           fechaPago: payForm.date,
@@ -301,12 +346,12 @@
         
         // Cerrar modal pago
         const el = document.getElementById('modalPay');
-        const modal = window.bootstrap.Modal.getInstance(el);
-        modal.hide();
+        window.bootstrap.Modal.getInstance(el)?.hide();
 
         // Recargar detalle y lista
         const res = await gasCall("obtenerDetallePrestamo", selLoan.idPrestamo);
         setDetail(res);
+        setPaymentRecovery(homeLegacyPaymentRecovery(user.id, selLoan.idPrestamo, res.pagos || []));
         loadLoans();
         
       } catch(e) { alert("Error al pagar: " + (e?.message || e)); }
@@ -504,6 +549,7 @@
                       </form>
                     )}
                     {disbursementError && <p role="alert">{disbursementError}</p>}
+                    <HomeLegacyPaymentRecoveryNotice recovery={paymentRecovery} busy={payLoading} onRetry={handleConfirmPay} />
 
                     {/* Contenido Tabs */}
                     <ul className="nav nav-tabs mb-3 d-print-none">
@@ -630,7 +676,7 @@
           </div>
 
           <div className="d-grid">
-            <button className="btn btn-success btn-lg" onClick={handleConfirmPay} disabled={payLoading}>
+            <button className="btn btn-success btn-lg" onClick={() => handleConfirmPay()} disabled={payLoading}>
               {payLoading ? "Procesando..." : "Confirmar Pago"}
             </button>
           </div>
