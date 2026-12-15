@@ -254,6 +254,7 @@
     const [logoutError, setLogoutError] = useState("");
     const [legacyTab, setLegacyTab] = useState({});
     const main = useRef(null);
+    const moreButton = useRef(null);
     const moveFocus = useRef(false);
     const legacy = admin && legacyPages.find((item) => item.id === page);
     const visiblePages = homePages.filter((item) => !item.admin || admin);
@@ -284,7 +285,7 @@
             {visiblePages.map((item) => (
               <HomeNavigationItem key={item.id} page={item} current={page} onNavigate={navigate} />
             ))}
-            <button type="button" className="home-nav-item home-nav-more"
+            <button ref={moreButton} type="button" className="home-nav-item home-nav-more"
               aria-haspopup="dialog" aria-expanded={more}
               aria-current={legacy || visiblePages.some((item) => item.secondary && item.id === page) ? "location" : undefined}
               onClick={() => setMore(true)}>
@@ -320,9 +321,10 @@
           </div>
         </main>
         {more && (
-          <HomeDialog title="Más opciones" onClose={() => setMore(false)}>
+          <HomeDialog title="Más opciones" trigger={moreButton.current} onClose={() => setMore(false)}>
             <div className="home-menu">
               <nav className="home-menu-secondary" aria-label="Secciones adicionales">
+                <h3>Secciones</h3>
                 {visiblePages.filter((item) => item.secondary).map((item) => (
                   <HomeNavigationItem key={item.id} page={item} current={page} onNavigate={navigate} />
                 ))}
@@ -335,20 +337,24 @@
                   ))}
                 </nav>
               )}
-              <button type="button" className="home-nav-item" onClick={() => { setMore(false); setPasswordDialog(true); }}>
-                Cambiar contraseña
-              </button>
-              {logoutError && <p role="alert">{logoutError}</p>}
-              <button type="button" className="home-nav-item" onClick={() => {
-                onLogout().catch(() => setLogoutError("No se pudo cerrar la sesión. Intenta nuevamente."));
-              }}>
-                <i className="bi bi-box-arrow-right" aria-hidden="true" />
-                <span>Cerrar sesión</span>
-              </button>
+              <section aria-label="Opciones de cuenta">
+                <h3>Cuenta</h3>
+                <button type="button" className="home-nav-item" onClick={() => { setMore(false); setPasswordDialog(true); }}>
+                  <i className="bi bi-key" aria-hidden="true" />
+                  <span>Cambiar contraseña</span>
+                </button>
+                {logoutError && <p role="alert">{logoutError}</p>}
+                <button type="button" className="home-nav-item" onClick={() => {
+                  onLogout().catch(() => setLogoutError("No se pudo cerrar la sesión. Intenta nuevamente."));
+                }}>
+                  <i className="bi bi-box-arrow-right" aria-hidden="true" />
+                  <span>Cerrar sesión</span>
+                </button>
+              </section>
             </div>
           </HomeDialog>
         )}
-        {passwordDialog && <HomeDialog title="Cambiar contraseña" onClose={() => setPasswordDialog(false)}>
+        {passwordDialog && <HomeDialog title="Cambiar contraseña" trigger={moreButton.current} onClose={() => setPasswordDialog(false)}>
           <HomePasswordForm token={token} onChanged={onPasswordChanged} onClose={() => setPasswordDialog(false)} />
         </HomeDialog>}
       </div>

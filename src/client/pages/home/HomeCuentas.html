@@ -83,22 +83,22 @@
         }}
       >
         <div className="home-dialog-content">
-        <div className="home-dialog-head">
-          <h2 id={titleId}>{title}</h2>
-          <div className="home-dialog-tools">
-          <HomeThemeSelect />
-          <button
-            type="button"
-            className="home-icon-btn"
-            aria-label="Cerrar"
-            disabled={busy}
-            onClick={onClose}
-          >
-            ×
-          </button>
+          <div className="home-dialog-head">
+            <h2 id={titleId}>{title}</h2>
+            <div className="home-dialog-tools">
+              <HomeThemeSelect />
+              <button
+                type="button"
+                className="home-icon-btn"
+                aria-label="Cerrar"
+                disabled={busy}
+                onClick={onClose}
+              >
+                ×
+              </button>
+            </div>
           </div>
-        </div>
-        {children}
+          {children}
         </div>
       </dialog>
     );
@@ -165,11 +165,14 @@
       [errorField, setErrorField] = React.useState("");
     const submitLock = React.useRef(false);
     const pageHeading = React.useRef(null);
+    const dialogTrigger = React.useRef(null);
     const pendingRequest = React.useRef(null);
     const agreementAction = homeAgreementActions.includes(modal);
     const isPurchase = modal === "EXPENSE_PURCHASE";
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
     const people = React.useMemo(() => new Map((data?.people || []).map(p => [p.id, p.name])), [data?.people]);
+    const actors = React.useMemo(() => new Map((data?.people || []).filter(p => p.userId)
+      .map(p => [p.userId, p.name])), [data?.people]);
     const name = React.useCallback((id) => people.get(id) ||
       (id ? "Integrante archivado" : "Proveedor"), [people]);
     const activePeople = React.useMemo(() => (data?.people || []).filter(p => p.active), [data?.people]);
@@ -201,7 +204,8 @@
       // Reingresar desde un módulo anterior requiere datos nuevos.
       if (!initial) load();
     }, [token]);
-    function open(type, values = {}) {
+    function open(event, type, values = {}) {
+      dialogTrigger.current = event.currentTarget;
       pendingRequest.current = null;
       setModal(type);
       setForm({
@@ -455,7 +459,7 @@
                 </p>
                 <button
                   className="home-btn"
-                  onClick={() => open("INIT", { name: "Mi hogar" })}
+                  onClick={(event) => open(event, "INIT", { name: "Mi hogar" })}
                 >
                   Configurar hogar
                 </button>
@@ -514,14 +518,14 @@
                 </HomeField>
                 {period && (
                   <button className="home-link" onClick={() => setPeriod("")}>
-                    Ver todos
+                    Quitar período
                   </button>
                 )}
               </div>
             )}
             {tab === "summary" && (
               <HomeDashboard data={data} period={period} selected={selected}
-                name={name} onNavigate={setTab} onCreate={() => open("EXPENSE_SERVICE")} />
+                name={name} onNavigate={setTab} onCreate={(event) => open(event, "EXPENSE_SERVICE")} />
             )}
             {tab === "debts" && (
               <HomeLoans
@@ -558,7 +562,7 @@
                       </div>
                       <button
                         className="home-btn"
-                        onClick={() => open("TEMPLATE")}
+                        onClick={(event) => open(event, "TEMPLATE")}
                       >
                         + Nuevo gasto
                       </button>
@@ -586,8 +590,8 @@
                           <div className="home-actions">
                             <button
                               className="home-btn home-btn-light"
-                              onClick={() =>
-                                open("TEMPLATE", {
+                              onClick={(event) =>
+                                open(event, "TEMPLATE", {
                                   ...t,
                                   participants: t.participants.map((p) => ({
                                     ...p,
@@ -601,8 +605,8 @@
                               <>
                               <button
                                 className="home-btn"
-                                onClick={() => {
-                                  open("CHARGE", {
+                                onClick={(event) => {
+                                  open(event, "CHARGE", {
                                     templateId: t.id,
                                     mode: t.mode,
                                     participants: t.participants.map((p) => ({
@@ -614,7 +618,7 @@
                                 Registrar factura
                               </button>
                               <button type="button" className="home-btn home-btn-light"
-                                onClick={() => open("AGREEMENT_PROPOSE", { resourceId: t.id, name: t.name,
+                                onClick={(event) => open(event, "AGREEMENT_PROPOSE", { resourceId: t.id, name: t.name,
                                   mode: t.mode, participants: t.participants.map(p => ({ ...p })) })}>
                                 Proponer reparto con aceptación
                               </button>
@@ -681,7 +685,7 @@
                         <div className="home-actions">
                           {data.admin && c.expenseKind === "recurring" && !c.payerId && (
                             <button type="button" className="home-btn home-btn-light"
-                              onClick={() => open("PROVIDER_PAYER_ACCESS", { chargeId: c.id, name: c.name,
+                              onClick={(event) => open(event, "PROVIDER_PAYER_ACCESS", { chargeId: c.id, name: c.name,
                                 payerId: c.providerPayerId || "", previousPersonId: c.providerPayerId || "",
                                 shareIds: c.shares.map(s => s.personId) })}>
                               {c.providerPayerId ? "Editar autorización de pago" : "Autorizar pagador adicional"}
@@ -689,7 +693,7 @@
                           )}
                           {c.canPayProvider && (
                             <button type="button" className="home-btn"
-                              onClick={() => open("EXPENSE_PAY", { chargeId: c.id, name: c.name,
+                              onClick={(event) => open(event, "EXPENSE_PAY", { chargeId: c.id, name: c.name,
                                 amount: (c.cents / 100).toFixed(2), minDate: c.date })}>
                               Registrar mi pago al proveedor
                             </button>
@@ -705,7 +709,7 @@
                             ) && (
                               <button
                                 className="home-btn home-btn-light"
-                                onClick={() => open("FUND", { chargeId: c.id })}
+                                onClick={(event) => open(event, "FUND", { chargeId: c.id })}
                               >
                                 Un integrante pagó la factura completa
                               </button>
@@ -713,8 +717,8 @@
                           {data.admin && !c.expenseKind && (
                             <button
                               className="home-link home-danger"
-                              onClick={() =>
-                                open("VOID", { targetId: c.id, name: c.name })
+                              onClick={(event) =>
+                                open(event, "VOID", { targetId: c.id, name: c.name })
                               }
                             >
                               Anular factura
@@ -743,7 +747,7 @@
                   </div>
                   {data.admin && (
                     <div>
-                      <button className="home-btn home-btn-light" onClick={() => open("DEBT")}>
+                      <button className="home-btn home-btn-light" onClick={(event) => open(event, "DEBT")}>
                         + Registrar deuda
                       </button>
                       <small className="home-debt-help">Registro directo sin solicitud de préstamo.</small>
@@ -781,8 +785,8 @@
                             <div className="home-actions">
                               <button
                                 className="home-btn"
-                                onClick={() =>
-                                  open("CONFIRM", {
+                                onClick={(event) =>
+                                  open(event, "CONFIRM", {
                                     paymentId: p.id,
                                     amount: (p.cents / 100).toFixed(2),
                                     name: `${name(p.debtorId)} → ${name(p.creditorId)}`,
@@ -793,8 +797,8 @@
                               </button>
                               <button
                                 className="home-link home-danger"
-                                onClick={() =>
-                                  open("REJECT", { paymentId: p.id })
+                                onClick={(event) =>
+                                  open(event, "REJECT", { paymentId: p.id })
                                 }
                               >
                                 Rechazar
@@ -811,7 +815,7 @@
                 )}
                 <section className="home-panel">
                   <h2>Saldos pendientes y liquidados</h2>
-                  <div className="home-table-wrap">
+                  {historicalObligations.length ? <div className="home-table-wrap home-obligations-wrap">
                     <table className="home-table home-obligations" role="table">
                       <caption>Obligaciones y saldo pendiente</caption>
                       <thead role="rowgroup">
@@ -854,8 +858,8 @@
                                 (!!o.creditorId || data.admin) && (
                                   <button
                                     className="home-btn home-btn-light"
-                                    onClick={() =>
-                                      open("PAYMENT", {
+                                    onClick={(event) =>
+                                      open(event, "PAYMENT", {
                                         obligationId: o.id,
                                         amount: (
                                           (o.pending - o.reserved) /
@@ -870,8 +874,8 @@
                               {data.admin && o.kind === "debt" && (
                                 <button
                                   className="home-link home-danger"
-                                  onClick={() =>
-                                    open("VOID", {
+                                  onClick={(event) =>
+                                    open(event, "VOID", {
                                       targetId: o.sourceId,
                                       name: o.name,
                                     })
@@ -885,12 +889,11 @@
                         ))}
                       </tbody>
                     </table>
-                    {!historicalObligations.length && (
-                      <div className="home-empty">
-                        No hay cuentas para este filtro.
-                      </div>
-                    )}
-                  </div>
+                  </div> : (
+                    <HomeEmpty icon="bi-list-check" title={period || personId ? "Sin cuentas para este filtro" : "Sin cuentas registradas"}>
+                      {period || personId ? "Cambia el período o la cuenta para revisar otros movimientos." : "Aquí aparecerán las cuentas pendientes y liquidadas."}
+                    </HomeEmpty>
+                  )}
                 </section>
                 {data.admin && (
                   <section className="home-panel">
@@ -923,7 +926,7 @@
                     <p>Cada persona tiene sus propios aportes y cuentas.</p>
                   </div>
                   {data.admin && (
-                    <button className="home-btn" onClick={() => open("PERSON")}>
+                    <button className="home-btn" onClick={(event) => open(event, "PERSON")}>
                       + Agregar integrante
                     </button>
                   )}
@@ -955,7 +958,7 @@
                             </button>
                             <button
                               className="home-link"
-                              onClick={() => open("PERSON", p)}
+                              onClick={(event) => open(event, "PERSON", p)}
                             >
                               Editar
                             </button>
@@ -1015,8 +1018,8 @@
                           {data.admin && !p.expenseKind && !p.loanId && (
                             <button
                               className="home-link home-danger"
-                              onClick={() =>
-                                open("VOID", {
+                              onClick={(event) =>
+                                open(event, "VOID", {
                                   targetId: p.id,
                                   name: "Pago de " + homeMoney(p.cents),
                                 })
@@ -1047,12 +1050,18 @@
                         <div className="home-list-row" key={e.id}>
                           <div>
                             <strong>
-                              {homeLabels[e.type] || e.type}
+                              {homeLabels[e.type] || "Movimiento registrado"}
                               {e.voided ? " · anulado" : ""}
                             </strong>
-                            <small>
-                              {e.note} · cuenta {e.actor}
-                            </small>
+                            {e.note && <small>{e.note}</small>}
+                            {actors.has(e.actor) && <small>Registrado por {actors.get(e.actor)}</small>}
+                            <details className="home-record-details">
+                              <summary>Referencia del movimiento</summary>
+                              <dl>
+                                <dt>Identificador del registro</dt><dd>{e.id}</dd>
+                                {!actors.has(e.actor) && e.actor && <><dt>Identificador de la cuenta</dt><dd>{e.actor}</dd></>}
+                              </dl>
+                            </details>
                           </div>
                           <small>
                             {new Date(e.at).toLocaleString("es-HN", {
@@ -1150,6 +1159,7 @@
             }
             onClose={close}
             busy={busy}
+            trigger={dialogTrigger.current}
             returnFocusRef={pageHeading}
           >
             <form onSubmit={submit} noValidate={isPurchase}>

@@ -138,20 +138,20 @@
                 <button type="button" key={decision}
                   className={decision === "accept" ? "home-btn" : "home-btn home-btn-light"}
                   aria-label={(decision === "accept" ? "Aceptar" : "Rechazar") + ": " + details.name}
-                  onClick={() => onOpen("EXPENSE_RESPOND", { resourceId, version: version.version, decision, name: details.name })}>
+                  onClick={(event) => onOpen(event, "EXPENSE_RESPOND", { resourceId, version: version.version, decision, name: details.name })}>
                   {decision === "accept" ? "Aceptar" : "Rechazar"}
                 </button>
               ))}
             </div>}
             {agreement.pending === version && (version.createdByMe || data.admin) && (
               <button type="button" className="home-btn home-btn-light"
-                onClick={() => onOpen("AGREEMENT_CANCEL", { resourceId, version: version.version, name: details.name })}>
+                onClick={(event) => onOpen(event, "AGREEMENT_CANCEL", { resourceId, version: version.version, name: details.name })}>
                 Cancelar propuesta
               </button>
             )}
             {own && !agreement.active && ["rejected", "cancelled"].includes(version.status) && (
               <button type="button" className="home-btn home-btn-light"
-                onClick={() => onOpen("EXPENSE_PURCHASE", {
+                onClick={(event) => onOpen(event, "EXPENSE_PURCHASE", {
                   ...homeAgreementFormValues(agreement, version),
                   name: details.name, provider: details.provider, date: details.date,
                   amount: (details.cents / 100).toFixed(2),
@@ -161,7 +161,7 @@
             )}
             {data.me && version.status === "approved" && agreement.canActivate && (
               <button type="button" className="home-btn home-btn-light"
-                onClick={() => onOpen("EXPENSE_PURCHASE", {
+                onClick={(event) => onOpen(event, "EXPENSE_PURCHASE", {
                   reuseResourceId: resourceId, reuseName: details.name,
                   ...(version.mode === "amount" && { fixedTotal: true, amount: (details.cents / 100).toFixed(2) }),
                 })}>
@@ -177,7 +177,7 @@
       <section className="home-panel">
         <div className="home-section-head">
           <h2>Compras ocasionales</h2>
-          {data.me && <button type="button" className="home-btn" onClick={() => onOpen("EXPENSE_PURCHASE")}>
+          {data.me && <button type="button" className="home-btn" onClick={(event) => onOpen(event, "EXPENSE_PURCHASE")}>
             Registrar compra ocasional
           </button>}
         </div>

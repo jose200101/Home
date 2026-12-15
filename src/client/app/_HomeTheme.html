@@ -11,6 +11,7 @@
 
     function apply() {
       root.dataset.bsTheme = preference === "system" ? (media.matches ? "dark" : "light") : preference;
+      root.style.colorScheme = root.dataset.bsTheme;
     }
     function update(value) {
       preference = valid(value);
@@ -37,4 +38,12 @@
       },
     };
   })();
+
+  // Mobile browsers may resize only the visual viewport when opening the keyboard.
+  if (window.visualViewport) {
+    const viewport = window.visualViewport;
+    const setHeight = () => document.documentElement.style.setProperty("--home-viewport-height", viewport.height + "px");
+    viewport.addEventListener("resize", setHeight);
+    setHeight();
+  }
 </script>

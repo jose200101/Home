@@ -97,7 +97,7 @@
 
   function Modal({ id, title, size = "modal-md", children, onClose }) {
     return (
-      <div className="modal fade" id={id} tabIndex="-1" aria-hidden="true">
+      <div className="modal fade" id={id} tabIndex="-1" aria-hidden="true" aria-label={title}>
         <div className={`modal-dialog modal-dialog-centered modal-dialog-scrollable ${size}`}>
           <div className="modal-content">
             <div className="modal-header">
@@ -421,7 +421,7 @@
 
         {/* TABLA */}
         <div className="wbs-card">
-          <div className="table-responsive">
+          <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive">
             <table className="table wbs-table align-middle">
               <thead>
                 <tr>
@@ -465,34 +465,34 @@
         {/* --- MODAL NUEVO --- */}
         <Modal id="modalNew" title="Nuevo Préstamo">
           <div className="mb-3">
-            <label className="form-label">Cliente</label>
-            <select className="form-select" value={newForm.idPersona} onChange={e => setNewForm({...newForm, idPersona: e.target.value})}>
+            <label className="form-label" htmlFor="home-prestamosotorgar-field-1">Cliente</label>
+            <select id="home-prestamosotorgar-field-1" className="form-select" value={newForm.idPersona} onChange={e => setNewForm({...newForm, idPersona: e.target.value})}>
               <option value="">Seleccionar...</option>
               {clients.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
             </select>
           </div>
           <div className="row g-2 mb-3">
             <div className="col-6">
-              <label className="form-label">Monto (L)</label>
-              <input type="number" className="form-control" value={newForm.montoPrincipal} onChange={e => setNewForm({...newForm, montoPrincipal: e.target.value})}/>
+              <label className="form-label" htmlFor="home-prestamosotorgar-field-2">Monto (L)</label>
+              <input id="home-prestamosotorgar-field-2" type="number" className="form-control" value={newForm.montoPrincipal} onChange={e => setNewForm({...newForm, montoPrincipal: e.target.value})}/>
             </div>
             <div className="col-6">
-              <label className="form-label">Tasa Mensual (%)</label>
-              <input type="number" min="0" step="any" className="form-control" value={newForm.tasaMensualPct} onChange={e => setNewForm({...newForm, tasaMensualPct: e.target.value})}/>
+              <label className="form-label" htmlFor="home-prestamosotorgar-field-3">Tasa Mensual (%)</label>
+              <input id="home-prestamosotorgar-field-3" type="number" min="0" step="any" className="form-control" value={newForm.tasaMensualPct} onChange={e => setNewForm({...newForm, tasaMensualPct: e.target.value})}/>
             </div>
           </div>
           <div className="row g-2 mb-3">
             <div className="col-4">
-              <label className="form-label">Plazo (meses)</label>
-              <input type="number" className="form-control" value={newForm.plazoMeses} onChange={e => setNewForm({...newForm, plazoMeses: e.target.value})}/>
+              <label className="form-label" htmlFor="home-prestamosotorgar-field-4">Plazo (meses)</label>
+              <input id="home-prestamosotorgar-field-4" type="number" className="form-control" value={newForm.plazoMeses} onChange={e => setNewForm({...newForm, plazoMeses: e.target.value})}/>
             </div>
             <div className="col-4">
-              <label className="form-label">Día Pago</label>
-              <input type="number" className="form-control" value={newForm.diaPago} onChange={e => setNewForm({...newForm, diaPago: e.target.value})}/>
+              <label className="form-label" htmlFor="home-prestamosotorgar-field-5">Día Pago</label>
+              <input id="home-prestamosotorgar-field-5" type="number" className="form-control" value={newForm.diaPago} onChange={e => setNewForm({...newForm, diaPago: e.target.value})}/>
             </div>
             <div className="col-4">
-              <label className="form-label">Desembolso</label>
-              <input type="date" className="form-control" value={newForm.fechaDesembolso} onChange={e => setNewForm({...newForm, fechaDesembolso: e.target.value})}/>
+              <label className="form-label" htmlFor="home-prestamosotorgar-field-6">Desembolso</label>
+              <input id="home-prestamosotorgar-field-6" type="date" className="form-control" value={newForm.fechaDesembolso} onChange={e => setNewForm({...newForm, fechaDesembolso: e.target.value})}/>
             </div>
           </div>
           <div className="d-grid">
@@ -503,7 +503,7 @@
         </Modal>
 
         {/* --- MODAL DETALLE (FICHA) --- */}
-        <div className="modal fade" id="modalDetail" tabIndex="-1" aria-hidden="true">
+        <div className="modal fade" id="modalDetail" tabIndex="-1" aria-hidden="true" aria-label="Ficha del préstamo">
           <div className="modal-dialog modal-xl modal-dialog-scrollable">
             <div className="modal-content">
               <div className="modal-header d-print-none">
@@ -575,7 +575,7 @@
                     </ul>
 
                     {/* Tabla Cuotas */}
-                    {detailTab === "cuotas" ? <div className="table-responsive">
+                    {detailTab === "cuotas" ? <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive">
                       <table className="table table-sm table-striped border">
                         <thead className="table-light">
                           <tr>
@@ -610,7 +610,7 @@
                           ))}
                         </tbody>
                       </table>
-                    </div> : <div className="table-responsive">
+                    </div> : <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive">
                       {!detail ? <p role="status">Cargando pagos…</p> : !detail.pagos?.length ? <p>Aún no hay pagos registrados.</p> :
                         <table className="table table-sm table-striped border">
                           <caption>Historial de pagos del préstamo</caption>
@@ -678,8 +678,8 @@
               onChange={e => updatePaymentPreview({ date: e.target.value })} />
           </div>
           <div className="mb-3">
-            <label className="form-label small text-muted">Nota / Referencia</label>
-            <input 
+            <label className="form-label small text-muted" htmlFor="home-prestamosotorgar-field-7">Nota / Referencia</label>
+            <input id="home-prestamosotorgar-field-7"
               className="form-control" 
               placeholder="Ej. Transferencia #1234" 
               value={payForm.notes} 

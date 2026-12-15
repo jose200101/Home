@@ -102,10 +102,10 @@
                     return <button key={decision} type="button"
                       className={decision === "accept" ? "home-btn" : "home-btn home-btn-light"}
                       aria-label={action + ": " + title}
-                      onClick={() => onOpen("AGREEMENT_RESPOND", { ...fields, decision })}>{action}</button>;
+                      onClick={(event) => onOpen(event, "AGREEMENT_RESPOND", { ...fields, decision })}>{action}</button>;
                   })}
                   {canCancel && <button type="button" className="home-btn home-btn-light"
-                    onClick={() => onOpen("AGREEMENT_CANCEL", fields)}>Cancelar propuesta</button>}
+                    onClick={(event) => onOpen(event, "AGREEMENT_CANCEL", fields)}>Cancelar propuesta</button>}
                 </div>
               </div>
             </article>
@@ -121,7 +121,7 @@
       <section className="home-panel">
         <div className="home-section-head">
           <h2>Servicios recurrentes</h2>
-          {data.admin && <button type="button" className="home-btn" onClick={() => onOpen("EXPENSE_SERVICE")}>
+          {data.admin && <button type="button" className="home-btn" onClick={(event) => onOpen(event, "EXPENSE_SERVICE")}>
             Proponer servicio
           </button>}
         </div>
@@ -134,10 +134,10 @@
             ...homeAgreementFormValues(agreement, current), name: title, provider: details?.provider || "",
             amount: current.amountCents ? (current.amountCents / 100).toFixed(2) : "",
           };
-          function invoice() {
-            if (resource) onOpen("EXPENSE_INVOICE", { resourceId, version: current.version,
+          function invoice(event) {
+            if (resource) onOpen(event, "EXPENSE_INVOICE", { resourceId, version: current.version,
               name: title, ...(form.amount && { amount: form.amount, fixedTotal: true }) });
-            else onOpen("CHARGE", { ...form, templateId: resourceId, approvedTerms: true, fixedTotal: !!form.amount });
+            else onOpen(event, "CHARGE", { ...form, templateId: resourceId, approvedTerms: true, fixedTotal: !!form.amount });
           }
           return (
             <article className="home-list-row" key={resourceId} aria-label={title}>
@@ -160,16 +160,16 @@
                   {canRespond && ["accept", "reject"].map(decision => (
                     <button type="button" key={decision} className={decision === "accept" ? "home-btn" : "home-btn home-btn-light"}
                       aria-label={(decision === "accept" ? "Aceptar reparto" : "Rechazar reparto") + ": " + title}
-                      onClick={() => onOpen("AGREEMENT_RESPOND", { resourceId, version: current.version, decision, name: title })}>
+                      onClick={(event) => onOpen(event, "AGREEMENT_RESPOND", { resourceId, version: current.version, decision, name: title })}>
                       {decision === "accept" ? "Aceptar reparto" : "Rechazar reparto"}
                     </button>
                   ))}
                   {canCancel && <button type="button" className="home-btn home-btn-light"
-                    onClick={() => onOpen("AGREEMENT_CANCEL", { resourceId, version: current.version, name: title })}>
+                    onClick={(event) => onOpen(event, "AGREEMENT_CANCEL", { resourceId, version: current.version, name: title })}>
                     Cancelar propuesta
                   </button>}
                   {canRevise && <button type="button" className="home-btn home-btn-light"
-                    onClick={() => onOpen(resource ? "EXPENSE_SERVICE" : "AGREEMENT_PROPOSE", form)}>
+                    onClick={(event) => onOpen(event, resource ? "EXPENSE_SERVICE" : "AGREEMENT_PROPOSE", form)}>
                     Proponer cambios
                   </button>}
                   {canInvoice && <button type="button" className="home-btn" onClick={invoice}>Registrar factura</button>}

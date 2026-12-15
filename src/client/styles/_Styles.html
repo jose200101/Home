@@ -40,6 +40,8 @@
     --home-dialog-shadow: #173c3645;
     --home-on-bright: #153229;
     --home-primary-rgb: 32, 91, 73;
+    --home-body-rgb: 23, 60, 54;
+    --home-bg-rgb: 245, 247, 242;
   }
   :root[data-bs-theme="dark"] {
     color-scheme: dark;
@@ -71,11 +73,16 @@
     --home-backdrop: #060c09a6;
     --home-dialog-shadow: #0008;
     --home-primary-rgb: 121, 201, 165;
+    --home-body-rgb: 230, 240, 235;
+    --home-bg-rgb: 16, 26, 23;
   }
   :root, :root[data-bs-theme="dark"] {
     --bs-body-font-family: var(--home-font);
     --bs-body-color: var(--home-ink);
     --bs-body-bg: var(--home-background);
+    --bs-body-bg-rgb: var(--home-bg-rgb);
+    --bs-body-color-rgb: var(--home-body-rgb);
+    --bs-emphasis-color-rgb: var(--home-body-rgb);
     --bs-secondary-color: var(--home-muted);
     --bs-secondary-bg: var(--home-surface);
     --bs-tertiary-bg: var(--home-surface-alt);
@@ -162,7 +169,7 @@
   }
   [data-bs-theme="dark"] .text-dark:not(.bg-warning,.bg-info) { color: var(--home-ink) !important; }
   :is(.badge,.alert):is(.bg-warning,.bg-info) { color: var(--home-on-bright) !important; }
-  .btn-primary {
+  :is(.btn-primary,.home-legacy .btn-dark) {
     --bs-btn-color: var(--home-on-green);
     --bs-btn-bg: var(--home-green);
     --bs-btn-border-color: var(--home-green);
@@ -173,8 +180,42 @@
     --bs-btn-active-bg: var(--home-green-hover);
     --bs-btn-active-border-color: var(--home-green-hover);
   }
+  :is(.btn-outline-primary,.btn-outline-dark,.btn-outline-secondary,.btn-outline-success,.btn-outline-danger) {
+    --action-ink: var(--home-green);
+    --bs-btn-color: var(--action-ink);
+    --bs-btn-border-color: var(--home-control-line);
+    --bs-btn-hover-color: var(--action-ink);
+    --bs-btn-hover-bg: var(--home-soft);
+    --bs-btn-hover-border-color: var(--action-ink);
+    --bs-btn-active-color: var(--action-ink);
+    --bs-btn-active-bg: var(--home-soft);
+    --bs-btn-active-border-color: var(--action-ink);
+  }
+  .btn-outline-dark, .btn-outline-secondary { --action-ink: var(--home-ink); }
+  .btn-outline-danger { --action-ink: var(--home-danger); }
+  .btn-outline-success { --action-ink: var(--home-success); }
   .form-control, .form-select, .input-group-text { border-color: var(--home-control-line); }
   .form-check-input:checked { background-color: var(--home-green); border-color: var(--home-green); }
+  [data-bs-theme="dark"] .form-check-input[type="checkbox"]:checked { --bs-form-check-bg-image: none; }
+  [data-bs-theme="dark"] .form-check-input[type="checkbox"]:checked::after {
+    content: "";
+    display: block;
+    width: 35%;
+    height: 67%;
+    margin: 6% auto 0;
+    border: solid var(--home-on-green);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  .modal-dialog-scrollable { height: calc(var(--home-viewport-height, 100dvh) - var(--bs-modal-margin) * 2); }
+  .modal-header { gap: .5rem; flex-wrap: wrap; }
+  .modal-header .btn-close { box-sizing: border-box; width: 44px; height: 44px; padding: 0; }
+  :is(.home-legacy,.modal) .table-responsive > .table { min-width: max-content; }
+  :is(.home-legacy,.modal) .table-responsive { overscroll-behavior-inline: contain; }
+  :is(.home-legacy,.modal,.auth-wrap) :is(button,a,input,select,textarea,[tabindex]):focus-visible {
+    outline: 2px solid var(--home-focus);
+    outline-offset: 2px;
+  }
   @media (max-width: 760px) {
     .home-theme-select select, .auth-wrap input, .modal input:not([type=checkbox]), .modal select, .modal textarea {
       font-size: 1rem;
@@ -209,6 +250,7 @@
   .home-legacy .btn, .home-legacy .form-control, .home-legacy .form-select {
     min-height: var(--home-touch);
   }
+  :is(.home-legacy,.modal) .btn:has(> i:only-child) { min-inline-size: var(--home-touch); }
 
   .wbs-section-pills .nav-link{
     border-radius: 999px;

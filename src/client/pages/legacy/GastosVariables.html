@@ -455,8 +455,8 @@
         <div className="wbs-card p-3 mt-3">
           <div className="row g-2 align-items-end">
             <div className="col-12 col-md-2">
-              <label className="form-label small text-muted mb-1">Tipo</label>
-              <select className="form-select" value={fTipo} onChange={e => setFTipo(e.target.value)}>
+              <label className="form-label small text-muted mb-1" htmlFor="home-gastosvariables-field-1">Tipo</label>
+              <select id="home-gastosvariables-field-1" className="form-select" value={fTipo} onChange={e => setFTipo(e.target.value)}>
                 <option value="">Todos</option>
                 {tiposDetectados
                   .filter(t => t !== "Otro")
@@ -466,8 +466,8 @@
             </div>
 
             <div className="col-12 col-md-2">
-              <label className="form-label small text-muted mb-1">Deudor</label>
-              <select className="form-select" value={fDeudorId} onChange={e => setFDeudorId(e.target.value)}>
+              <label className="form-label small text-muted mb-1" htmlFor="home-gastosvariables-field-2">Deudor</label>
+              <select id="home-gastosvariables-field-2" className="form-select" value={fDeudorId} onChange={e => setFDeudorId(e.target.value)}>
                 <option value="">Todos</option>
                 {(personas || []).map(p => (
                   <option key={p.id} value={p.id}>{p.nombre || p.id}</option>
@@ -476,8 +476,8 @@
             </div>
 
             <div className="col-12 col-md-2">
-              <label className="form-label small text-muted mb-1">Acreedor</label>
-              <select className="form-select" value={fAcreedorId} onChange={e => setFAcreedorId(e.target.value)}>
+              <label className="form-label small text-muted mb-1" htmlFor="home-gastosvariables-field-3">Acreedor</label>
+              <select id="home-gastosvariables-field-3" className="form-select" value={fAcreedorId} onChange={e => setFAcreedorId(e.target.value)}>
                 <option value="">Todos</option>
                 {(personas || []).map(p => (
                   <option key={p.id} value={p.id}>{p.nombre || p.id}</option>
@@ -486,8 +486,8 @@
             </div>
 
             <div className="col-12 col-md-2">
-              <label className="form-label small text-muted mb-1">Estado</label>
-              <select className="form-select" value={fEstado} onChange={e => setFEstado(e.target.value)}>
+              <label className="form-label small text-muted mb-1" htmlFor="home-gastosvariables-field-4">Estado</label>
+              <select id="home-gastosvariables-field-4" className="form-select" value={fEstado} onChange={e => setFEstado(e.target.value)}>
                 <option value="">Todos</option>
                 <option value="Pendiente">Pendiente</option>
                 <option value="Parcial">Parcial</option>
@@ -496,18 +496,18 @@
             </div>
 
             <div className="col-6 col-md-2">
-              <label className="form-label small text-muted mb-1">Desde</label>
-              <input type="date" className="form-control" value={fFrom} onChange={e => setFFrom(e.target.value)} />
+              <label className="form-label small text-muted mb-1" htmlFor="home-gastosvariables-field-5">Desde</label>
+              <input id="home-gastosvariables-field-5" type="date" className="form-control" value={fFrom} onChange={e => setFFrom(e.target.value)} />
             </div>
 
             <div className="col-6 col-md-2">
-              <label className="form-label small text-muted mb-1">Hasta</label>
-              <input type="date" className="form-control" value={fTo} onChange={e => setFTo(e.target.value)} />
+              <label className="form-label small text-muted mb-1" htmlFor="home-gastosvariables-field-6">Hasta</label>
+              <input id="home-gastosvariables-field-6" type="date" className="form-control" value={fTo} onChange={e => setFTo(e.target.value)} />
             </div>
 
             <div className="col-12 col-md-6">
-              <label className="form-label small text-muted mb-1">Buscar</label>
-              <input
+              <label className="form-label small text-muted mb-1" htmlFor="home-gastosvariables-field-7">Buscar</label>
+              <input id="home-gastosvariables-field-7"
                 className="form-control"
                 value={q}
                 onChange={e => setQ(e.target.value)}
@@ -553,7 +553,7 @@
 
         {/* Main table (desktop) */}
         <div className="wbs-card mt-3 d-none d-lg-block">
-          <div className="table-responsive">
+          <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive">
             <table className="table table-hover wbs-table mb-0 align-middle">
               <thead>
                 <tr>
@@ -593,7 +593,6 @@
                       <td>{_gvDate(r.fecha)}</td>
                       <td>
                         <span className="fw-semibold">{r.tipo || "—"}</span>
-                        <div className="text-muted small">#{_gvSafeIdLabel(r.id)}</div>
                       </td>
                       <td>
                         <div className="fw-semibold">{r.descripcion || "—"}</div>
@@ -635,7 +634,7 @@
                   <div className="d-flex justify-content-between gap-2">
                     <div>
                       <div className="fw-bold">{r.tipo || "—"}</div>
-                      <div className="text-muted small">{_gvDate(r.fecha)} • #{_gvSafeIdLabel(r.id)}</div>
+                      <div className="text-muted small">{_gvDate(r.fecha)}</div>
                     </div>
                     <div>{_gvEstadoBadge(r.estado)}</div>
                   </div>
@@ -687,7 +686,7 @@
         </div>
 
         {/* Modal Form (Nuevo/Editar) */}
-        <div className="modal fade" id="gvModalForm" tabIndex="-1" aria-hidden="true">
+        <div className="modal fade" id="gvModalForm" tabIndex="-1" aria-hidden="true" aria-label="Formulario de gasto variable">
           <div className="modal-dialog modal-dialog-centered">
             <div className="modal-content">
               <form onSubmit={onSave}>
@@ -700,14 +699,15 @@
                       Deudor → Acreedor
                     </div>
                   </div>
-                  <button type="button" className="btn-close" onClick={() => bsModalHide("gvModalForm")} aria-label="Close"></button>
+                  <HomeThemeSelect />
+                  <button type="button" className="btn-close" onClick={() => bsModalHide("gvModalForm")} aria-label="Cerrar diálogo"></button>
                 </div>
 
                 <div className="modal-body">
                   <div className="row g-2">
                     <div className="col-12">
-                      <label className="form-label">Tipo</label>
-                      <select
+                      <label className="form-label" htmlFor="home-gastosvariables-field-8">Tipo</label>
+                      <select id="home-gastosvariables-field-8"
                         className="form-select"
                         value={form.tipo}
                         onChange={e => setForm(prev => ({ ...prev, tipo: e.target.value }))}
@@ -725,8 +725,8 @@
                     </div>
 
                     <div className="col-12 col-md-6">
-                      <label className="form-label">Fecha</label>
-                      <input
+                      <label className="form-label" htmlFor="home-gastosvariables-field-9">Fecha</label>
+                      <input id="home-gastosvariables-field-9"
                         type="date"
                         className="form-control"
                         value={form.fecha}
@@ -749,8 +749,8 @@
                     </div>
 
                     <div className="col-12 col-md-6">
-                      <label className="form-label">Deudor (quien debe)</label>
-                      <select
+                      <label className="form-label" htmlFor="home-gastosvariables-field-10">Deudor (quien debe)</label>
+                      <select id="home-gastosvariables-field-10"
                         className="form-select"
                         value={form.deudorId}
                         onChange={e => setForm(prev => ({ ...prev, deudorId: e.target.value }))}
@@ -765,8 +765,8 @@
                     </div>
 
                     <div className="col-12 col-md-6">
-                      <label className="form-label">Acreedor (a quien se le debe)</label>
-                      <select
+                      <label className="form-label" htmlFor="home-gastosvariables-field-11">Acreedor (a quien se le debe)</label>
+                      <select id="home-gastosvariables-field-11"
                         className="form-select"
                         value={form.acreedorId}
                         onChange={e => setForm(prev => ({ ...prev, acreedorId: e.target.value }))}
@@ -781,8 +781,8 @@
                     </div>
 
                     <div className="col-12">
-                      <label className="form-label">Descripción</label>
-                      <textarea
+                      <label className="form-label" htmlFor="home-gastosvariables-field-12">Descripción</label>
+                      <textarea id="home-gastosvariables-field-12"
                         className="form-control"
                         rows="3"
                         placeholder="Ej. Compra en Amazon de accesorios..."
@@ -825,19 +825,20 @@
         </div>
 
         {/* Modal Detail */}
-        <div className="modal fade" id="gvModalDetail" tabIndex="-1" aria-hidden="true">
+        <div className="modal fade" id="gvModalDetail" tabIndex="-1" aria-hidden="true" aria-label="Detalle del gasto variable">
           <div className="modal-dialog modal-dialog-centered modal-lg">
             <div className="modal-content">
               <div className="modal-header">
                 <div>
                   <div className="modal-title fw-bold">
-                    Detalle de gasto #{_gvSafeIdLabel(selected?.id)}
+                    Detalle de gasto
                   </div>
                   <div className="text-muted small">
                     {selected ? `${selected.deudorNombre || "—"} → ${selected.acreedorNombre || "—"}` : "—"}
                   </div>
                 </div>
-                <button type="button" className="btn-close" onClick={() => bsModalHide("gvModalDetail")} aria-label="Close"></button>
+                <HomeThemeSelect />
+                <button type="button" className="btn-close" onClick={() => bsModalHide("gvModalDetail")} aria-label="Cerrar diálogo"></button>
               </div>
 
               <div className="modal-body">
@@ -901,8 +902,8 @@
 
                       <div className="row g-2 mt-2 align-items-end">
                         <div className="col-12 col-md-3">
-                          <label className="form-label small text-muted mb-1">Fecha de pago</label>
-                          <input
+                          <label className="form-label small text-muted mb-1" htmlFor="home-gastosvariables-field-13">Fecha de pago</label>
+                          <input id="home-gastosvariables-field-13"
                             type="date"
                             className="form-control"
                             value={pago.fechaPago}
@@ -924,8 +925,8 @@
                           </div>
                         </div>
                         <div className="col-12 col-md-4">
-                          <label className="form-label small text-muted mb-1">Nota (opcional)</label>
-                          <input
+                          <label className="form-label small text-muted mb-1" htmlFor="home-gastosvariables-field-14">Nota (opcional)</label>
+                          <input id="home-gastosvariables-field-14"
                             className="form-control"
                             value={pago.nota}
                             onChange={e => setPago(prev => ({ ...prev, nota: e.target.value }))}
@@ -954,7 +955,7 @@
                         </div>
                       </div>
 
-                      <div className="table-responsive mt-3">
+                      <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive mt-3">
                         <table className="table table-sm align-middle mb-0">
                           <thead>
                             <tr>

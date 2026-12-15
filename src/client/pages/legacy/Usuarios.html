@@ -81,11 +81,6 @@
     }
   }
 
-  function shortId(id) {
-    const s = String(id || "");
-    return s.length > 8 ? s.slice(0, 8) + "…" : (s || "—");
-  }
-
   function UsuariosView({ user }) {
     const [loading, setLoading] = React.useState(false);
     const [saving, setSaving] = React.useState(false);
@@ -257,6 +252,7 @@
               <div className="col-12 col-md-4">
                 <select
                   className="form-select"
+                  aria-label="Estado del usuario"
                   value={filters.estado}
                   onChange={(e) => setFilters(prev => ({ ...prev, estado: e.target.value }))}
                 >
@@ -278,11 +274,10 @@
         <div className="card border-0 shadow-sm">
           <div className="card-body">
             <div className="text-muted tiny mb-2">{filtered.length} registro(s)</div>
-            <div className="table-responsive">
+            <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive">
               <table className="table table-sm align-middle mb-0">
                 <thead>
                   <tr>
-                    <th style={{ width: 120 }}>ID</th>
                     <th>Persona</th>
                     <th>Usuario</th>
                     <th style={{ width: 150 }}>Rol</th>
@@ -293,8 +288,7 @@
                 <tbody>
                   {filtered.map(u => (
                     <tr key={String(u.id || Math.random())}>
-                      <td className="fw-bold" title={u.id || ""}>{shortId(u.id)}</td>
-                      <td>{u.nombre_persona || "—"}</td>
+                      <td className="fw-semibold">{u.nombre_persona || "—"}</td>
                       <td>{u.nombre_usuario || "—"}</td>
                       <td>{u.rol || "—"}</td>
                       <td>
@@ -321,7 +315,7 @@
                   ))}
                   {filtered.length === 0 && (
                     <tr>
-                      <td colSpan="6" className="text-center text-muted py-4">
+                      <td colSpan="5" className="text-center text-muted py-4">
                         {loading ? "Cargando..." : "Sin registros"}
                       </td>
                     </tr>
@@ -333,7 +327,7 @@
         </div>
 
         {/* Modal Usuario */}
-        <div className="modal fade" id="modalUsuario" tabIndex="-1" aria-hidden="true">
+        <div className="modal fade" id="modalUsuario" tabIndex="-1" aria-hidden="true" aria-label="Usuario">
           <div className="modal-dialog modal-dialog-centered">
             <div className="modal-content">
               <form onSubmit={onSave}>
@@ -347,14 +341,15 @@
 
                   {formMode === "edit" && (
                     <div className="mb-3">
-                      <label className="form-label">ID</label>
-                      <input className="form-control" value={form.id} disabled />
+                      <label className="form-label" htmlFor="home-usuarios-field-1">ID</label>
+                      <input id="home-usuarios-field-1" className="form-control" value={form.id} disabled />
                     </div>
                   )}
 
                   <div className="mb-3">
-                    <label className="form-label"><span className="req">*</span> Persona</label>
+                    <label className="form-label" htmlFor="home-user-person"><span className="req">*</span> Persona</label>
                     <select
+                      id="home-user-person"
                       className="form-select"
                       value={form.nombre_persona}
                       onChange={(e) => setForm(prev => ({ ...prev, nombre_persona: e.target.value }))}
@@ -373,8 +368,9 @@
                   </div>
 
                   <div className="mb-3">
-                    <label className="form-label"><span className="req">*</span> Usuario</label>
+                    <label className="form-label" htmlFor="home-user-name"><span className="req">*</span> Usuario</label>
                     <input
+                      id="home-user-name"
                       className="form-control"
                       value={form.nombre_usuario}
                       onChange={(e) => setForm(prev => ({ ...prev, nombre_usuario: e.target.value }))}
@@ -386,8 +382,9 @@
 
                   <div className="row g-2">
                     <div className="col-12 col-md-6">
-                      <label className="form-label"><span className="req">*</span> Rol</label>
+                      <label className="form-label" htmlFor="home-user-role"><span className="req">*</span> Rol</label>
                       <select
+                        id="home-user-role"
                         className="form-select"
                         value={form.rol}
                         onChange={(e) => setForm(prev => ({ ...prev, rol: e.target.value }))}
@@ -401,8 +398,8 @@
                       </select>
                     </div>
                     <div className="col-12 col-md-6">
-                      <label className="form-label">Estado</label>
-                      <select
+                      <label className="form-label" htmlFor="home-usuarios-field-2">Estado</label>
+                      <select id="home-usuarios-field-2"
                         className="form-select"
                         value={form.estado}
                         onChange={(e) => setForm(prev => ({ ...prev, estado: e.target.value }))}
