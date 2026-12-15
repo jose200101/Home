@@ -203,6 +203,7 @@ test("replay mixto de esquemas 1–5 conserva gastos, abonos y saldo de préstam
     date: "2026-11-01",
     due: "2026-11-30",
   });
+  f.h.context.homeSetProviderPayer("token-admin", charge.id, f.ana.id, "");
   f.h.execute(
     "EXPENSE_PAY",
     {
@@ -210,6 +211,7 @@ test("replay mixto de esquemas 1–5 conserva gastos, abonos y saldo de préstam
       amount: "123.45",
       date: "2026-11-10",
       payerId: f.ana.id,
+      confirmedOwnPayment: true,
     },
     "ana",
   );

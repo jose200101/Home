@@ -6,6 +6,7 @@ function createHarness() {
   let sequence = 0,
     locked = false;
   const sheets = new Map();
+  const properties = new Map([["SPREADSHEET_ID", "fixture-spreadsheet"]]);
   const users = [
     {
       id: "admin",
@@ -38,27 +39,33 @@ function createHarness() {
   ];
   function sheet(name) {
     const rows = [];
+    let maxColumns = 26;
+    function write(row, column, values) {
+      values.forEach((cells, offset) => {
+        const target = rows[row - 1 + offset] ||= [];
+        cells.forEach((value, index) => { target[column - 1 + index] = value; });
+      });
+    }
+    const range = (r, c, n, m) => Array.from({ length: n }, (_, i) =>
+      Array.from({ length: m }, (_, j) => rows[r - 1 + i]?.[c - 1 + j] ?? ""));
     return {
       name,
       rows,
       getName: () => name,
       getLastRow: () => rows.length,
       getLastColumn: () => rows[0]?.length || 0,
+      getMaxColumns: () => maxColumns,
+      insertColumnsAfter: (_, count) => { maxColumns += count; },
       getDataRange: () => ({
         getValues: () => structuredClone(rows),
         getDisplayValues: () => rows.map(row => row.map(String)),
       }),
       getRange: (r, c, n = 1, m = 1) => ({
-        getDisplayValues: () =>
-          rows
-            .slice(r - 1, r - 1 + n)
-            .map((row) => row.slice(c - 1, c - 1 + m).map(String)),
-        getValues: () => structuredClone(rows.slice(r - 1, r - 1 + n)
-          .map(row => row.slice(c - 1, c - 1 + m))),
+        getDisplayValues: () => range(r, c, n, m).map(row => row.map(String)),
+        getValues: () => structuredClone(range(r, c, n, m)),
         getFormulas: () => Array.from({ length: n }, () => Array(m).fill("")),
-        setValues: values => values.forEach((row, i) => {
-          rows[r - 1 + i].splice(c - 1, m, ...row);
-        }),
+        setValues: values => write(r, c, values),
+        setValue: value => write(r, c, [[value]]),
       }),
       appendRow: (row) => rows.push(structuredClone(row)),
       deleteRow: row => rows.splice(row - 1, 1),
@@ -109,6 +116,12 @@ function createHarness() {
       }),
     },
     SpreadsheetApp: { flush: () => {} },
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: key => properties.get(key) ?? null,
+      getProperties: () => Object.fromEntries(properties),
+      setProperty: (key, value) => properties.set(key, value),
+      deleteProperty: key => properties.delete(key),
+    }) },
   });
   for (const name of ["domain/AgreementRules.js", "AgreementEvents.js", "ExpenseEvents.js", "ReimbursementEvents.js", "LoanEvents.js", "CorrectionEvents.js", "CreditEvents.js", "HomeLedger.js", "HomeAccess.js"])
     vm.runInContext(

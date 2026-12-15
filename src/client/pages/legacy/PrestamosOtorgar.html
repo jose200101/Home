@@ -1,4 +1,70 @@
+<script>
+  function homeGrantedLoanRate(percentage) {
+    const value = Number(percentage);
+    if (!Number.isFinite(value) || value < 0) throw new Error("La tasa mensual debe ser un porcentaje válido.");
+    return value / 100;
+  }
+
+  function homeLegacyPaymentNow() {
+    return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Tegucigalpa",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .format(new Date()).replace(" ", "T");
+  }
+
+  function homeLegacyPaymentStorage(userId, loanId) {
+    if (!userId || !loanId) throw new Error("No se pudo identificar el préstamo y la cuenta.");
+    const key = "HOME_PENDING_LOAN_PAYMENT:" + JSON.stringify([userId, loanId]);
+    return {
+      read: () => JSON.parse(sessionStorage.getItem(key) || "[]"),
+      write: (entries) => entries.length ? sessionStorage.setItem(key, JSON.stringify(entries)) : sessionStorage.removeItem(key),
+    };
+  }
+
+  function homeLegacyPaymentKey(payload) {
+    return JSON.stringify([Number(payload.monto), String(payload.fechaPago || payload.fechaHora || "").trim(),
+      String(payload.metodo || "EFECTIVO").trim(), String(payload.referencia || "").trim(), String(payload.nota || "").trim()]);
+  }
+
+  function homeLegacyPaymentRecovery(userId, loanId, payments) {
+    const storage = homeLegacyPaymentStorage(userId, loanId);
+    const entries = storage.read();
+    const confirmedIds = new Set(payments.map(payment => payment.idPago));
+    const pending = entries.filter(entry => !confirmedIds.has("op-" + entry.operationId));
+    const confirmed = entries.length !== pending.length;
+    if (confirmed) storage.write(pending);
+    return { pending: pending.at(-1), confirmed };
+  }
+
+  async function homeSaveLegacyPayment(userId, payload) {
+    const storage = homeLegacyPaymentStorage(userId, payload.idPrestamo);
+    const entries = storage.read();
+    const key = homeLegacyPaymentKey(payload);
+    let entry = entries.find(item => homeLegacyPaymentKey(item.payload) === key);
+    if (!entry) {
+      entry = { operationId: homeRequestId(), payload };
+      storage.write([...entries, entry]);
+    }
+    const result = await gasCall("registrarPagoPrestamo", { ...entry.payload, operationId: entry.operationId });
+    if (!result?.ok) throw new Error(result?.message || "No se pudo registrar el pago.");
+    storage.write(storage.read().filter(item => item.operationId !== entry.operationId));
+    return result;
+  }
+</script>
+
 <script type="text/babel">
+  function HomeLegacyPaymentRecoveryNotice({ recovery, busy, onRetry }) {
+    const payload = recovery?.pending?.payload;
+    return <>
+      {recovery?.confirmed && <p role="status" className="alert alert-success">HOME confirmó que el abono anterior ya estaba registrado.</p>}
+      {payload && <div className="alert alert-warning">
+        <p>Abono sin confirmar de {new Intl.NumberFormat("es-HN", { style: "currency", currency: "HNL" }).format(payload.monto)}
+          {" · "}{String(payload.fechaPago || payload.fechaHora).slice(0, 10)}. Si corresponde al mismo pago, reinténtalo aquí.</p>
+        <button type="button" className="btn btn-outline-dark" disabled={busy}
+          onClick={() => onRetry(payload)}>Reintentar el mismo abono</button>
+      </div>}
+    </>;
+  }
+
   const { useState, useEffect, useMemo, useRef } = React;
 
   // --- HELPERS DE FORMATO ---
@@ -10,7 +76,7 @@
   const formatDate = (iso) => {
     if (!iso) return "—";
     // Asume YYYY-MM-DD
-    const [y, m, d] = iso.split("-");
+    const [y, m, d] = iso.slice(0, 10).split("-");
     return `${d}/${m}/${y}`;
   };
 
@@ -73,12 +139,18 @@
     // Modales y Selección
     const [selLoan, setSelLoan] = useState(null); // Préstamo seleccionado (resumen de lista)
     const [detail, setDetail] = useState(null);   // Detalle completo traído del backend
+    const [detailTab, setDetailTab] = useState("cuotas");
+    const [disbursement, setDisbursement] = useState(null);
+    const [disbursementError, setDisbursementError] = useState("");
+    const disbursing = useRef(false);
+    const canDisburse = detail?.prestamo?.idPrestamo === selLoan?.idPrestamo &&
+      ["borrador", "solicitado"].includes(String(detail?.prestamo?.estado || "").toLowerCase());
     
     // Formulario Nuevo
     const [newForm, setNewForm] = useState({
       idPersona: "", 
       montoPrincipal: "", 
-      tasaMensual: 5, 
+      tasaMensualPct: 5,
       plazoMeses: 12, 
       diaPago: 1,
       fechaDesembolso: new Date().toISOString().slice(0,10)
@@ -88,11 +160,14 @@
     const [payForm, setPayForm] = useState({
       mode: "PROXIMA_CUOTA", // PROXIMA_CUOTA | MONTO_LIBRE | LIQUIDAR_HOY
       amount: 0,
-      date: new Date().toISOString().slice(0,10),
+      date: homeLegacyPaymentNow().slice(0,10),
       notes: "",
       preview: null // Para mostrar desglose antes de confirmar
     });
     const [payLoading, setPayLoading] = useState(false);
+    const [paymentRecovery, setPaymentRecovery] = useState(null);
+    const submittingPayment = useRef(false);
+    const paymentPreview = useRef(0);
 
     // --- CARGA INICIAL ---
     useEffect(() => {
@@ -103,11 +178,13 @@
     const loadLoans = async () => {
       setLoading(true);
       try {
-        // Traemos todos los activos/finalizados
-        const res = await gasCall("listarPrestamos", { estado: "" }); 
-        if (Array.isArray(res)) {
-          setLoans(res);
-        }
+        // El RPC filtra por origen; los desembolsos trasladan una solicitud a otorgados.
+        const [solicitados, otorgados] = await Promise.all([
+          gasCall("listarPrestamos", { origen: "SOLICITADO" }),
+          gasCall("listarPrestamos", { origen: "OTORGADO" }),
+        ]);
+        setLoans([...solicitados, ...otorgados].sort((a, b) =>
+          (b.fechaDesembolso || "").localeCompare(a.fechaDesembolso || "")));
       } catch (e) { console.error(e); }
       setLoading(false);
     };
@@ -127,7 +204,11 @@
     // --- FUNCIONES DETALLE ---
     const openDetail = async (loan) => {
       setSelLoan(loan);
+      setPaymentRecovery(null);
       setDetail(null);
+      setDetailTab("cuotas");
+      setDisbursement(null);
+      setDisbursementError("");
       // Abrir modal inmediatamente
       const modalEl = document.getElementById('modalDetail');
       if(window.bootstrap) {
@@ -139,16 +220,47 @@
       try {
         const res = await gasCall("obtenerDetallePrestamo", loan.idPrestamo);
         setDetail(res);
+        setPaymentRecovery(homeLegacyPaymentRecovery(user.id, loan.idPrestamo, res.pagos || []));
       } catch(e) { alert("Error cargando detalle"); }
     };
+
+    async function saveDisbursement(event) {
+      event.preventDefault();
+      if (!canDisburse || disbursing.current) return;
+      disbursing.current = true;
+      const idPrestamo = selLoan.idPrestamo;
+      const expectedStatus = detail.prestamo.estado;
+      const form = new FormData(event.currentTarget);
+      setDisbursement(null);
+      setDetail(null);
+      try {
+        await gasCall("registrarDesembolso", {
+          idPrestamo, expectedStatus, fechaDesembolso: form.get("fecha"),
+          metodoDesembolso: form.get("metodo"), refDesembolso: form.get("referencia"),
+          notaDesembolso: form.get("nota"), actualizadoPor: user.nombre_usuario,
+        });
+        await loadLoans();
+      } catch (err) {
+        setDisbursementError(err.message || String(err));
+      } finally {
+        try {
+          setDetail(await gasCall("obtenerDetallePrestamo", idPrestamo));
+        } catch (err) {
+          setDisbursementError(err.message || String(err));
+        }
+        disbursing.current = false;
+      }
+    }
 
     // --- FUNCIONES NUEVO PRÉSTAMO ---
     const handleCreate = async () => {
       if(!newForm.idPersona || !newForm.montoPrincipal) return alert("Faltan datos obligatorios.");
       setLoading(true);
       try {
+        const { tasaMensualPct, ...loanFields } = newForm;
         await gasCall("guardarPrestamo", {
-          ...newForm,
+          ...loanFields,
+          tasaMensual: homeGrantedLoanRate(tasaMensualPct),
           origen: "OTORGADO",
           estado: "Activo", // Crear directamente activo
           creadoPor: user.nombre_usuario
@@ -167,9 +279,11 @@
     // --- FUNCIONES PAGO ---
     const openPayModal = async (mode) => {
       if (!selLoan) return;
+      const date = homeLegacyPaymentNow().slice(0, 10);
+      const sequence = ++paymentPreview.current;
       
       setPayLoading(true);
-      setPayForm(prev => ({ ...prev, mode, amount: 0, preview: null }));
+      setPayForm({ mode, amount: 0, date, notes: "", preview: null });
       
       // Abrir modal pago
       const modalEl = document.getElementById('modalPay');
@@ -183,10 +297,10 @@
         const res = await gasCall("getPagoSugerido", {
           idPrestamo: selLoan.idPrestamo,
           modo: mode,
-          fechaPago: payForm.date
+          fechaPago: date
         });
         
-        if (res.ok) {
+        if (res.ok && sequence === paymentPreview.current) {
           setPayForm(prev => ({
             ...prev,
             amount: res.montoSugerido,
@@ -198,48 +312,53 @@
     };
 
     // Recalcular preview cuando cambia monto manual
-    const handlePayAmountChange = async (val) => {
-      const newAmount = val;
-      setPayForm(prev => ({ ...prev, amount: newAmount }));
-      
-      // Debounce simple o llamada directa si no es muy frecuente
+    const updatePaymentPreview = async (changes) => {
+      const { amount, date, mode } = { ...payForm, ...changes };
+      const sequence = ++paymentPreview.current;
+      setPayForm(prev => ({ ...prev, ...changes, preview: null }));
+      if (!date) return;
       try {
         const res = await gasCall("getPagoSugerido", {
           idPrestamo: selLoan.idPrestamo,
-          modo: "MONTO_LIBRE",
-          monto: newAmount,
-          fechaPago: payForm.date
+          modo: mode,
+          monto: amount,
+          fechaPago: date
         });
-        if (res.ok) {
-          setPayForm(prev => ({ ...prev, preview: res.preview }));
+        if (res.ok && sequence === paymentPreview.current) {
+          setPayForm(prev => ({ ...prev, ...(mode !== "MONTO_LIBRE" && { amount: res.montoSugerido }), preview: res.preview }));
         }
       } catch(e) {}
     };
 
-    const handleConfirmPay = async () => {
-      if (payForm.amount <= 0) return alert("Monto debe ser mayor a 0");
+    const handleConfirmPay = async (recovered) => {
+      if (submittingPayment.current) return;
+      if (!recovered && (payForm.amount <= 0 || !payForm.date)) return alert("Escribe un importe positivo y la fecha del pago.");
+      submittingPayment.current = true;
       setPayLoading(true);
       try {
-        await gasCall("registrarPagoPrestamo", {
+        await homeSaveLegacyPayment(user.id, recovered || {
           idPrestamo: selLoan.idPrestamo,
-          monto: payForm.amount,
-          fechaHora: new Date().toISOString(), // Fecha real transacción
+          monto: Number(payForm.amount),
+          fechaPago: payForm.date,
           metodo: "Efectivo", // TODO: Selector
           nota: payForm.notes
         });
         
         // Cerrar modal pago
         const el = document.getElementById('modalPay');
-        const modal = window.bootstrap.Modal.getInstance(el);
-        modal.hide();
+        window.bootstrap.Modal.getInstance(el)?.hide();
 
         // Recargar detalle y lista
         const res = await gasCall("obtenerDetallePrestamo", selLoan.idPrestamo);
         setDetail(res);
+        setPaymentRecovery(homeLegacyPaymentRecovery(user.id, selLoan.idPrestamo, res.pagos || []));
         loadLoans();
         
-      } catch(e) { alert("Error al pagar: " + e); }
-      setPayLoading(false);
+      } catch(e) { alert("Error al pagar: " + (e?.message || e)); }
+      finally {
+        submittingPayment.current = false;
+        setPayLoading(false);
+      }
     };
 
     // --- IMPRESIÓN ---
@@ -347,7 +466,7 @@
             </div>
             <div className="col-6">
               <label className="form-label">Tasa Mensual (%)</label>
-              <input type="number" className="form-control" value={newForm.tasaMensual} onChange={e => setNewForm({...newForm, tasaMensual: e.target.value})}/>
+              <input type="number" min="0" step="any" className="form-control" value={newForm.tasaMensualPct} onChange={e => setNewForm({...newForm, tasaMensualPct: e.target.value})}/>
             </div>
           </div>
           <div className="row g-2 mb-3">
@@ -404,7 +523,11 @@
                       <div className="flex-grow-1">
                         <div className="small fw-bold text-muted">ACCIONES RÁPIDAS</div>
                       </div>
-                      <button className="btn btn-success" onClick={() => openPayModal("PROXIMA_CUOTA")}>
+                      {canDisburse && <button type="button" className="btn btn-primary"
+                        onClick={() => { setDisbursement(new Date().toISOString().slice(0, 10)); setDisbursementError(""); }}>
+                        Registrar desembolso
+                      </button>}
+                      {detail?.prestamo && !canDisburse && <><button className="btn btn-success" onClick={() => openPayModal("PROXIMA_CUOTA")}>
                         <i className="bi bi-cash-coin me-2"></i>Pagar Próxima
                       </button>
                       <button className="btn btn-outline-dark" onClick={() => openPayModal("MONTO_LIBRE")}>
@@ -412,17 +535,34 @@
                       </button>
                       <button className="btn btn-outline-danger" onClick={() => openPayModal("LIQUIDAR_HOY")}>
                         <i className="bi bi-check-circle me-2"></i>Liquidar Total
-                      </button>
+                      </button></>}
                     </div>
+                    {disbursement && canDisburse && (
+                      <form className="home-form d-print-none mb-4" onSubmit={saveDisbursement}>
+                        <HomeField label="Fecha de desembolso"><input name="fecha" type="date" required defaultValue={disbursement} /></HomeField>
+                        <HomeField label="Método"><input name="metodo" /></HomeField>
+                        <HomeField label="Referencia"><input name="referencia" /></HomeField>
+                        <HomeField label="Nota"><input name="nota" /></HomeField>
+                        <p>Confirma que ya entregaste el dinero. El préstamo anterior quedará activo.</p>
+                        <button className="home-btn" type="submit">Confirmar desembolso</button>
+                        <button className="home-btn home-btn-light" type="button" onClick={() => setDisbursement(null)}>Cancelar</button>
+                      </form>
+                    )}
+                    {disbursementError && <p role="alert">{disbursementError}</p>}
+                    <HomeLegacyPaymentRecoveryNotice recovery={paymentRecovery} busy={payLoading} onRetry={handleConfirmPay} />
 
                     {/* Contenido Tabs */}
                     <ul className="nav nav-tabs mb-3 d-print-none">
-                      <li className="nav-item"><button className="nav-link active">Amortización</button></li>
-                      <li className="nav-item"><button className="nav-link">Pagos</button></li>
+                      <li className="nav-item"><button type="button" aria-pressed={detailTab === "cuotas"}
+                        className={"nav-link" + (detailTab === "cuotas" ? " active" : "")}
+                        onClick={() => setDetailTab("cuotas")}>Amortización</button></li>
+                      <li className="nav-item"><button type="button" aria-pressed={detailTab === "pagos"}
+                        className={"nav-link" + (detailTab === "pagos" ? " active" : "")}
+                        onClick={() => setDetailTab("pagos")}>Pagos</button></li>
                     </ul>
 
                     {/* Tabla Cuotas */}
-                    <div className="table-responsive">
+                    {detailTab === "cuotas" ? <div className="table-responsive">
                       <table className="table table-sm table-striped border">
                         <thead className="table-light">
                           <tr>
@@ -457,7 +597,18 @@
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </div> : <div className="table-responsive">
+                      {!detail ? <p role="status">Cargando pagos…</p> : !detail.pagos?.length ? <p>Aún no hay pagos registrados.</p> :
+                        <table className="table table-sm table-striped border">
+                          <caption>Historial de pagos del préstamo</caption>
+                          <thead><tr><th scope="col">Fecha de pago</th><th scope="col">Registrado</th><th scope="col">Importe</th>
+                            <th scope="col">Método</th><th scope="col">Referencia</th></tr></thead>
+                          <tbody>{detail.pagos.map(p => <tr key={p.idPago}>
+                            <td>{formatDate(p.fechaHora)}</td><td>{formatDate(p.fechaRegistro)}</td><td>{money(p.monto)}</td>
+                            <td>{p.metodo || "—"}</td><td>{p.referencia || "—"}</td>
+                          </tr>)}</tbody>
+                        </table>}
+                    </div>}
                   </>
                 )}
               </div>
@@ -475,7 +626,9 @@
                 type="number" 
                 className="form-control text-center fw-bold fs-2 border-0" 
                 value={payForm.amount} 
-                onChange={(e) => handlePayAmountChange(e.target.value)}
+                aria-label="Monto a pagar"
+                disabled={payLoading}
+                onChange={(e) => updatePaymentPreview({ amount: e.target.value, mode: "MONTO_LIBRE" })}
               />
             </div>
             <div className="border-bottom w-50 mx-auto"></div>
@@ -506,17 +659,24 @@
           )}
 
           <div className="mb-3">
+            <label htmlFor="home-granted-loan-payment-date" className="form-label small text-muted">Fecha efectiva del pago</label>
+            <input id="home-granted-loan-payment-date" type="date" className="form-control"
+              value={payForm.date} max={homeLegacyPaymentNow().slice(0, 10)} disabled={payLoading}
+              onChange={e => updatePaymentPreview({ date: e.target.value })} />
+          </div>
+          <div className="mb-3">
             <label className="form-label small text-muted">Nota / Referencia</label>
             <input 
               className="form-control" 
               placeholder="Ej. Transferencia #1234" 
               value={payForm.notes} 
+              disabled={payLoading}
               onChange={e => setPayForm({...payForm, notes: e.target.value})}
             />
           </div>
 
           <div className="d-grid">
-            <button className="btn btn-success btn-lg" onClick={handleConfirmPay} disabled={payLoading}>
+            <button className="btn btn-success btn-lg" onClick={() => handleConfirmPay()} disabled={payLoading}>
               {payLoading ? "Procesando..." : "Confirmar Pago"}
             </button>
           </div>

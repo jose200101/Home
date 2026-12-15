@@ -36,6 +36,23 @@ function _prNowIso_() {
   return Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm:ss");
 }
 
+function _prPaymentLocalTime_(date) {
+  return Utilities.formatDate(date, "America/Tegucigalpa", "yyyy-MM-dd'T'HH:mm:ss");
+}
+
+function _prPaymentDate_(value, today, disbursement) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d)(?:\.\d{1,3})?)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/.exec(value);
+  const date = match && _prDateFromIso_(value);
+  if (!date || date.getFullYear() !== Number(match[1]) || date.getMonth() + 1 !== Number(match[2]) ||
+      date.getDate() !== Number(match[3])) throw new Error("Fecha de pago inválida.");
+  const local = match[7] ? _prPaymentLocalTime_(new Date(value))
+    : value.slice(0, 10) + "T" + (match[4] || "00") + ":" + (match[5] || "00") + ":" + (match[6] || "00");
+  const day = local.slice(0, 10);
+  if (day > today || (disbursement && day < disbursement))
+    throw new Error("La fecha de pago debe estar entre el desembolso y hoy en Honduras.");
+  return local;
+}
+
 function _prRound2_(n) {
   const x = Number(n || 0);
   return Math.round((isNaN(x) ? 0 : x) * 100) / 100;
@@ -354,6 +371,7 @@ function _prReadPagosByPrestamo_(idPrestamo) {
       idPago: String(_prGet_(r, read.idx, "idPago") || "").trim(),
       idPrestamo: pid,
       fechaHora: String(_prGet_(r, read.idx, "fechaHora") || "").trim(),
+      fechaRegistro: String(_prGet_(r, read.idx, "fechaRegistro") || "").trim(),
       monto: _prNum_(_prGet_(r, read.idx, "monto")),
       metodo: String(_prGet_(r, read.idx, "metodo") || "").trim(),
       referencia: String(_prGet_(r, read.idx, "referencia") || "").trim(),
@@ -477,11 +495,12 @@ function _prApplyPayment_(cuotasState, prestamo, montoPago, fechaPagoDateOnly) {
 /**
  * Replay de pagos históricos para reconstruir estado de cuotas (sin guardar en Sheets)
  */
-function _prReplayPagos_(cuotasBase, prestamo, pagosAsc) {
+function _prReplayPagos_(cuotasBase, prestamo, pagosAsc, onPayment) {
   const cuotasState = JSON.parse(JSON.stringify(cuotasBase));
   pagosAsc.forEach(p => {
-    const dt = _prDateOnly_(new Date(String(p.fechaHora || "").replace("T", " "))) || _prDateOnly_(new Date());
-    _prApplyPayment_(cuotasState, prestamo, p.monto, dt);
+    const dt = _prDateFromIso_(p.fechaHora) || _prDateOnly_(new Date());
+    const result = _prApplyPayment_(cuotasState, prestamo, p.monto, dt);
+    if (onPayment) onPayment(p, result);
   });
   return cuotasState;
 }
@@ -1014,14 +1033,6 @@ function getPagoSugeridoPrestamo_(payload) {
   };
   const modo = modoMap[modoRaw] || "PROXIMA_CUOTA";
 
-  // fecha asOf (si viene)
-  let asOf = _prDateOnly_(new Date());
-  const fp = String(payload.fechaPago || payload.fechaHora || "").trim();
-  if (fp) {
-    const dt = new Date(fp);
-    if (!isNaN(dt.getTime())) asOf = _prDateOnly_(dt);
-  }
-
   // cargar préstamo
   const sh = obtenerSheet_(_prSheetName_("SH_PRESTAMOS", "PRESTAMOS"));
   const main = _prRead_(sh);
@@ -1040,7 +1051,11 @@ function getPagoSugeridoPrestamo_(payload) {
     diaPago: parseInt(String(_prGet_(rr, main.idx, "diaPago") || ""), 10) || 1
   };
 
-  const pagosAsc = _prReadPagosByPrestamo_(idPrestamo);
+  const now = _prPaymentLocalTime_(new Date());
+  const fp = String(payload.fechaPago || payload.fechaHora || now).trim();
+  const effective = _prPaymentDate_(fp, now.slice(0, 10), prestamo.fechaDesembolso);
+  const asOf = _prDateFromIso_(effective);
+  const pagosAsc = _prReadPagosByPrestamo_(idPrestamo).filter(pago => pago.fechaHora.slice(0, 10) <= effective.slice(0, 10));
   const base = _prBuildCuotasBaseFromPrestamo_(prestamo);
   const cuotasState = _prReplayPagos_(base.cuotas, prestamo, pagosAsc);
   const calc = _prComputeAlDia_(cuotasState, prestamo, asOf);
@@ -1090,10 +1105,13 @@ function getPagoSugeridoPrestamo_(payload) {
 
 function registrarPagoPrestamoLegacy_(payload) {
   payload = payload || {};
-  _prEnsureSchema_();
 
   const idPrestamo = String(payload.idPrestamo || "").trim();
   if (!idPrestamo) throw new Error("idPrestamo requerido");
+  const operationId = String(payload.operationId || "").trim();
+  if (!/^[a-zA-Z0-9_-]{12,100}$/.test(operationId))
+    throw new Error("Se requiere un identificador válido para la operación de pago.");
+  const idPago = "op-" + operationId;
 
   const monto = _prRound2_(Math.max(0, _prNum_(payload.monto || payload.amount)));
   if (monto <= 0) throw new Error("Monto inválido");
@@ -1101,11 +1119,29 @@ function registrarPagoPrestamoLegacy_(payload) {
   const metodo = String(payload.metodo || "EFECTIVO").trim();
   const referencia = String(payload.referencia || "").trim();
   const nota = String(payload.nota || "").trim();
+  const declared = String(payload.fechaPago || payload.fechaHora || "").trim();
+  const request = "sha256:" + Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,
+    JSON.stringify([idPrestamo, monto, declared, metodo, referencia, nota]), Utilities.Charset.UTF_8)
+    .map(byte => (byte & 255).toString(16).padStart(2, "0")).join("");
 
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
 
   try {
+    _prEnsureSchema_();
+    const shPagos = obtenerSheet_(_prSheetName_("SH_PRESTAMOS_PAGOS", "Prestamos_Pagos"));
+    const readPagos = _prRead_(shPagos);
+    const existing = readPagos.rows.find(row => _prGet_(row, readPagos.idx, "idPago") === idPago);
+    if (existing) {
+      const get = key => _prGet_(existing, readPagos.idx, key);
+      if (get("solicitudPago") !== request)
+        throw new Error("El identificador de operación ya pertenece a un pago diferente.");
+      return { ok: true, duplicate: true, idPago, idPrestamo, aplicadoA: get("aplicadoA"), preview: {
+        moratorioCobrado: _prNum_(get("moratorioCobrado")), interesCobrado: _prNum_(get("interesCobrado")),
+        capitalCobrado: _prNum_(get("capitalCobrado")), saldoFavor: _prNum_(get("saldoFavor"))
+      } };
+    }
+
     // cargar préstamo
     const sh = obtenerSheet_(_prSheetName_("SH_PRESTAMOS", "PRESTAMOS"));
     const main = _prRead_(sh);
@@ -1125,16 +1161,32 @@ function registrarPagoPrestamoLegacy_(payload) {
       estado: String(_prGet_(rr, main.idx, "estado") || "").trim() || "Activo"
     };
 
-    // estado actual por replay (antes del nuevo pago)
+    const fechaRegistro = _prPaymentLocalTime_(new Date());
+    const today = fechaRegistro.slice(0, 10);
+    const fechaHora = _prPaymentDate_(declared || fechaRegistro, today, prestamo.fechaDesembolso);
+    const asOf = _prDateFromIso_(fechaHora);
     const pagosAsc = _prReadPagosByPrestamo_(idPrestamo);
     const base = _prBuildCuotasBaseFromPrestamo_(prestamo);
-    const cuotasState = _prReplayPagos_(base.cuotas, prestamo, pagosAsc);
-
-    const fechaHora = _prNowIso_();
-    const asOf = _prDateOnly_(new Date());
+    const excessBefore = new Map();
+    const cuotasActuales = _prReplayPagos_(base.cuotas, prestamo, pagosAsc,
+      (payment, result) => excessBefore.set(payment.idPago, result.saldoFavor));
+    const todayDate = _prDateFromIso_(today);
+    const available = _prComputeAlDia_(cuotasActuales, prestamo, todayDate).resumen.totalPendiente;
+    if (available <= 0)
+      throw new Error("El préstamo ya no tiene saldo pendiente.");
+    if (monto > available) throw new Error("El importe supera el saldo disponible del préstamo.");
+    const preceding = pagosAsc.filter(pago => pago.fechaHora <= fechaHora);
+    const cuotasState = _prReplayPagos_(base.cuotas, prestamo, preceding);
 
     // aplicar pago real
     const res = _prApplyPayment_(cuotasState, prestamo, monto, asOf);
+    if (res.saldoFavor > 0) throw new Error("El importe supera el saldo disponible en la fecha del pago.");
+
+    const allPayments = [...pagosAsc, { fechaHora, monto, idPago }].sort((a, b) => a.fechaHora.localeCompare(b.fechaHora));
+    const current = _prReplayPagos_(base.cuotas, prestamo, allPayments, (payment, result) => {
+      if (payment.idPago !== idPago && result.saldoFavor > excessBefore.get(payment.idPago))
+        throw new Error("El importe supera el saldo disponible considerando pagos posteriores.");
+    });
 
     // construir aplicadoA
     let aplicadoA = "";
@@ -1146,11 +1198,16 @@ function registrarPagoPrestamoLegacy_(payload) {
       aplicadoA = "Saldo a favor";
     }
 
-    // guardar pago en ledger
-    const shPagos = obtenerSheet_(_prSheetName_("SH_PRESTAMOS_PAGOS", "Prestamos_Pagos"));
-    const readPagos = _prRead_(shPagos);
     const headers = readPagos.headers;
     const idx = readPagos.idx;
+    for (const name of ["fechaRegistro", "solicitudPago"]) {
+      if (idx[name] !== undefined) continue;
+      idx[name] = headers.length;
+      headers.push(name);
+      const max = shPagos.getMaxColumns();
+      if (headers.length > max) shPagos.insertColumnsAfter(max, headers.length - max);
+      shPagos.getRange(1, headers.length).setValue(name);
+    }
 
     const row = new Array(headers.length).fill("");
     const set = (name, val) => {
@@ -1159,10 +1216,11 @@ function registrarPagoPrestamoLegacy_(payload) {
       row[i] = val;
     };
 
-    const idPago = Utilities.getUuid();
     set("idPago", idPago);
     set("idPrestamo", idPrestamo);
     set("fechaHora", fechaHora);
+    set("fechaRegistro", fechaRegistro);
+    set("solicitudPago", request);
     set("monto", monto);
     set("metodo", metodo);
     set("referencia", referencia);
@@ -1174,9 +1232,10 @@ function registrarPagoPrestamoLegacy_(payload) {
     set("saldoFavor", res.saldoFavor);
 
     shPagos.appendRow(row);
+    SpreadsheetApp.flush();
 
     // calcular estado del préstamo y actualizar si procede
-    const calcHoy = _prComputeAlDia_(cuotasState, prestamo, asOf);
+    const calcHoy = _prComputeAlDia_(current, prestamo, todayDate);
     const estadoSistema = _prLoanEstadoAuto_(calcHoy.resumen.totalPendiente);
 
     try {
@@ -1230,6 +1289,11 @@ function registrarDesembolsoPrestamo_(payload) {
     const main = _prRead_(sh);
     const rowIndex = _prFindRowIndexById_(main.rows, main.idx, idPrestamo);
     if (rowIndex < 0) throw new Error("Préstamo no encontrado");
+    if (payload.expectedStatus !== undefined) {
+      const current = String(_prGet_(main.rows[rowIndex], main.idx, "estado") || "").trim().toLowerCase() || "borrador";
+      if (!["borrador", "solicitado"].includes(current) || current !== String(payload.expectedStatus).trim().toLowerCase())
+        throw new Error("El estado del préstamo cambió. Actualiza la ficha antes de registrar el desembolso.");
+    }
 
     const nowIso = _prNowIso_();
     const fechaIso = _prIso_(payload.fechaDesembolso || new Date());

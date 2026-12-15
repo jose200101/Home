@@ -74,6 +74,8 @@ module.exports = [
     "src/client/pages/home/HomeCuentas.html",
     "Frontend/views/HomeCuentas.html"
   ],
+  ["src/client/pages/home/HomePurchases.html", "Frontend/views/HomePurchases.html"],
+  ["src/client/pages/home/HomeServices.html", "Frontend/views/HomeServices.html"],
   [
     "src/client/pages/home/HomeDashboard.html",
     "Frontend/views/HomeDashboard.html"

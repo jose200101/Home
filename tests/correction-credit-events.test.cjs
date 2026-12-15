@@ -47,12 +47,15 @@ function fixture() {
       date: "2026-11-01",
       due: "2026-11-30",
     }).id;
-    if (paid)
+    if (paid) {
+      if (payer.id !== debtor.id)
+        h.context.homeSetProviderPayer("token-admin", invoice, payer.id, "");
       h.execute(
         "EXPENSE_PAY",
-        { chargeId: invoice, payerId: payer.id, date: "2026-11-10", amount },
+        { chargeId: invoice, payerId: payer.id, date: "2026-11-10", amount, confirmedOwnPayment: true },
         payer.userId,
       );
+    }
     return {
       invoice,
       obligation: state().obligations.find((o) => o.sourceId === invoice)?.id,

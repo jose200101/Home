@@ -20,6 +20,89 @@ function homeExpenseResource_(state, id) {
   return state.expenseResources.find((resource) => resource.resourceId === id);
 }
 
+function homeProviderInvoiceOpen_(charge) {
+  return charge?.expenseKind === "recurring" && !charge.payerId;
+}
+
+function homeProviderGrantPrefix_(spreadsheetId) {
+  return "HOME_PROVIDER_PAYER_" + homeAgreementId_(spreadsheetId) + ":";
+}
+
+function homeProviderGrant_(raw) {
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (_) { return null; }
+}
+
+function homeProviderGrantMatches_(grant, member) {
+  return !!member && grant?.personId === member.id && grant.userId === member.userId;
+}
+
+function homeProviderPaymentAllowed_(charge, member, grant) {
+  return !!member && (charge.shares.some(share => share.personId === member.id) ||
+    homeProviderGrantMatches_(grant, member));
+}
+
+/** Vista de consulta estrictamente limitada a una factura abierta. */
+function homeProviderPaymentsVisible_(state, result, session, member) {
+  const open = state.charges.filter(homeProviderInvoiceOpen_);
+  if (!open.length || (!session.admin && !member)) return;
+  const all = PropertiesService.getScriptProperties().getProperties();
+  const prefix = homeProviderGrantPrefix_(all.SPREADSHEET_ID);
+  const grants = new Map(open.map(charge => [charge.id, homeProviderGrant_(all[prefix + charge.id])]));
+  const visibleIds = new Set(result.charges.map(charge => charge.id));
+  result.charges = result.charges.map(charge => {
+    if (!grants.has(charge.id)) return charge;
+    const grant = grants.get(charge.id);
+    return { ...charge, canPayProvider: homeProviderPaymentAllowed_(charge, member, grant),
+      ...(session.admin && { providerPayerId: grant?.personId || "" }) };
+  });
+  if (session.admin) return;
+  for (const charge of open) {
+    if (visibleIds.has(charge.id) || !homeProviderGrantMatches_(grants.get(charge.id), member)) continue;
+    const { id, name, provider, period, date, due, cents } = charge;
+    result.charges.push({ id, name, provider, period, date, due, cents,
+      expenseKind: "recurring", providerStatus: "unpaid", shares: [], canPayProvider: true, paymentOnly: true });
+  }
+}
+
+/** Una autorización administrativa por factura; se puede retirar antes del pago. */
+function homeSetProviderPayer(token, chargeId, personId, expectedPersonId) {
+  if (!homeSession_(token).admin) throw new Error("Esta operación requiere administrador.");
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const session = homeSession_(token);
+    if (!session.admin) throw new Error("Esta operación requiere administrador.");
+    const state = homeProject_(homeRead_());
+    const charge = state.charges.find(invoice => invoice.id === chargeId);
+    if (!homeProviderInvoiceOpen_(charge)) throw new Error("La factura no está pendiente de pago.");
+    if (typeof personId !== "string" || typeof expectedPersonId !== "string")
+      throw new Error("Selecciona una autorización válida.");
+    const props = PropertiesService.getScriptProperties();
+    const key = homeProviderGrantPrefix_(props.getProperty("SPREADSHEET_ID")) + charge.id;
+    const current = homeProviderGrant_(props.getProperty(key));
+    let next = null;
+    if (personId) {
+      const person = homePerson_(state, personId, true);
+      const users = _readUsers_().filter(user => String(user.id) === person.userId);
+      if (users.length !== 1 || String(users[0].estado).trim().toLowerCase() !== "activo")
+        throw new Error("El integrante requiere una cuenta activa vinculada.");
+      if (charge.shares.some(share => share.personId === personId))
+        throw new Error("Este integrante ya participa en la factura.");
+      next = { personId, userId: person.userId };
+    }
+    if (current?.personId !== next?.personId || current?.userId !== next?.userId) {
+      if ((current?.personId || "") !== expectedPersonId)
+        throw new Error("La autorización cambió. Actualiza la factura.");
+      if (next) props.setProperty(key, JSON.stringify(next));
+      else props.deleteProperty(key);
+    }
+    return { ok: true, state: homeVisible_(state, session) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function homeExpenseProposal_(state, p, session, kind) {
   const resourceId = homeAgreementId_(p.resourceId);
   const previous = homeExpenseResource_(state, resourceId);
@@ -136,14 +219,22 @@ function homeExpenseCommand_(request, state, events, session) {
     return homeExpenseProposal_(state, p, session, "occasional");
 
   if (type === "EXPENSE_PAY") {
-    const charge = state.charges.find(
-      (item) => item.id === p.chargeId && item.expenseKind === "recurring",
-    );
-    if (!charge || charge.payerId)
-      throw new Error("La factura no está pendiente de pago.");
     const member = homeAgreementMember_(state, session, true);
     if (!member || member.id !== p.payerId)
       throw new Error("Solo puedes registrar un pago que realizaste tú.");
+    const charge = state.charges.find(
+      (item) => item.id === p.chargeId,
+    );
+    const unavailable = "La factura no está pendiente de pago o no tienes autorización.";
+    if (!homeProviderInvoiceOpen_(charge)) throw new Error(unavailable);
+    if (!homeProviderPaymentAllowed_(charge, member, null)) {
+      const props = PropertiesService.getScriptProperties();
+      const key = homeProviderGrantPrefix_(props.getProperty("SPREADSHEET_ID")) + charge.id;
+      if (!homeProviderPaymentAllowed_(charge, member, homeProviderGrant_(props.getProperty(key))))
+        throw new Error(unavailable);
+      if (p.confirmedOwnPayment !== true)
+        throw new Error("Confirma que tú realizaste el pago al proveedor.");
+    }
     const date = homeDate_(p.date);
     if (date < charge.date || date > homeToday_())
       throw new Error("Revisa la fecha del pago.");

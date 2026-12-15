@@ -271,9 +271,10 @@ test("porcentajes y montos exactos conservan centavos y permiten un pagador exte
   );
   ["ana", "luis"].forEach((user) => f.response("porcentaje", user));
   const chargeId = f.invoice("porcentaje", { amount: "100.01" }).id;
+  f.h.context.homeSetProviderPayer("token-admin", chargeId, f.maria.id, "");
   f.h.execute(
     "EXPENSE_PAY",
-    { chargeId, payerId: f.maria.id, amount: "100.01", date: "2026-11-15" },
+    { chargeId, payerId: f.maria.id, amount: "100.01", date: "2026-11-15", confirmedOwnPayment: true },
     "maria",
   );
   assert.deepEqual(
@@ -295,6 +296,70 @@ test("porcentajes y montos exactos conservan centavos y permiten un pagador exte
     Array.from(invoice.shares, (s) => s.cents),
     [5001, 5000],
   );
+});
+
+test("la autorización de pago externo es revocable y solo revela la factura exacta", () => {
+  const f = fixture();
+  const { h, ana, luis, maria } = f;
+  f.service("autorizacion", f.people(ana, luis));
+  f.response("autorizacion", "ana");
+  f.response("autorizacion", "luis");
+  const first = f.invoice("autorizacion", { amount: "100.01" }).id;
+  const second = f.invoice("autorizacion", { period: "2026-10" }).id;
+  const pay = { chargeId: first, payerId: maria.id, amount: "100.01", date: "2026-11-15", confirmedOwnPayment: true };
+  const grant = (personId, expected = "", token = "token-admin") =>
+    h.context.homeSetProviderPayer(token, first, personId, expected);
+  const before = f.rows.length;
+  assert.throws(() => grant(maria.id, "", "token-maria"), /requiere administrador/);
+  assert.throws(() => grant(ana.id), /ya participa/);
+  f.denied(() => h.execute("EXPENSE_PAY", pay, "maria"), /no tienes autorización/);
+  grant(maria.id);
+  assert.equal(grant(maria.id).ok, true);
+  assert.equal(f.rows.length, before);
+  assert.equal(f.state("ana").charges.find(c => c.id === first).providerPayerId, undefined);
+  const view = f.state("maria");
+  assert.equal(view.charges.length, 1);
+  assert.equal(view.charges[0].id, first);
+  assert.equal(view.charges[0].canPayProvider, true);
+  assert.deepEqual(Array.from(view.charges[0].shares), []);
+  assert.equal(view.charges[0].resourceId, undefined);
+  assert.equal(view.agreements.length, 0);
+  assert.equal(view.obligations.length, 0);
+  const props = h.context.PropertiesService.getScriptProperties();
+  props.setProperty("SPREADSHEET_ID", "different-fixture");
+  assert.equal(f.state("maria").charges.length, 0);
+  props.setProperty("SPREADSHEET_ID", "fixture-spreadsheet");
+  h.users.push({ id: "teresa", nombreCompleto: "Teresa", rol: "Integrante", estado: "Activo" });
+  h.execute("PERSON", { id: maria.id, name: "María", userId: "teresa" });
+  assert.equal(f.state("teresa").charges.length, 0);
+  f.denied(() => h.execute("EXPENSE_PAY", pay, "teresa"), /no tienes autorización/);
+  h.execute("PERSON", { id: maria.id, name: "María", userId: "maria" });
+  f.denied(() => h.execute("EXPENSE_PAY", { ...pay, chargeId: second }, "maria"), /no tienes autorización/);
+  f.denied(() => h.execute("EXPENSE_PAY", pay, "luis"), /realizaste tú/);
+  f.denied(() => h.execute("EXPENSE_PAY", { ...pay, confirmedOwnPayment: false }, "maria"), /Confirma que tú/);
+  f.denied(() => h.execute("EXPENSE_PAY", { ...pay, amount: "100.00" }, "maria"), /importe completo/);
+  assert.throws(() => grant(""), /autorización cambió/);
+  grant("", maria.id);
+  assert.equal(f.state("maria").charges.length, 0);
+  f.denied(() => h.execute("EXPENSE_PAY", pay, "maria"), /no tienes autorización/);
+  grant(maria.id);
+  h.execute("PERSON", { id: maria.id, name: "María", active: false, userId: "maria" });
+  assert.equal(f.state("maria").charges.length, 0);
+  f.denied(() => h.execute("EXPENSE_PAY", pay, "maria"), /realizaste tú/);
+  h.execute("PERSON", { id: maria.id, name: "María", active: true, userId: "maria" });
+  const operation = "external-provider-payment-01";
+  const paid = h.execute("EXPENSE_PAY", pay, "maria", operation);
+  assert.equal(h.execute("EXPENSE_PAY", pay, "maria", operation).duplicate, true);
+  f.denied(() => h.execute("EXPENSE_PAY", pay, "maria"), /pendiente de pago/);
+  assert.equal(paid.state.charges[0].paymentOnly, undefined);
+  const admin = f.state("admin");
+  const charge = admin.charges.find(c => c.id === first);
+  assert.deepEqual(Array.from(charge.shares, s => s.personId), [ana.id, luis.id]);
+  assert.equal(charge.payerId, maria.id);
+  assert.equal(props.getProperty("HOME_PROVIDER_PAYER_fixture-spreadsheet:" + first), null);
+  assert.equal(admin.obligations.length, 2);
+  assert.ok(admin.obligations.every(o => o.creditorId === maria.id && o.debtorId !== maria.id));
+  assert.throws(() => grant(maria.id), /pendiente de pago/);
 });
 
 test("mezcla esquemas 1–3 y protecciones de recursos sin modificar eventos anteriores", () => {

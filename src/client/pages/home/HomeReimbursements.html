@@ -229,10 +229,11 @@
       [o.name, name(o.creditorId), o.period || o.date, o.due && "vence " + o.due, homeMoney(o.available)].filter(Boolean).join(", "));
     const paymentLabels = homeDistinctLabels(entries, (p) =>
       [allObligations.find((o) => o.id === p.obligationId)?.name || "Abono", name(p.debtorId), p.date, homeMoney(p.cents)].join(", "));
-    if (tab !== "history" && !balances.length && !entries.length && !notice && !action) return null;
     return (
       <section className="home-panel home-reimbursements">
         <h2 tabIndex={-1} ref={heading}>{tab === "history" ? "Historial de reembolsos" : "Reembolsos entre integrantes"}</h2>
+        {tab !== "history" && !balances.length && !entries.length &&
+          <p>Los abonos aparecen cuando hay una obligación entre integrantes, por un gasto pagado o un préstamo aceptado.</p>}
         {notice && <HomeNotice onDismiss={() => setNotice("")}>{notice}</HomeNotice>}
         {balances.map((o) => (
           <article className="home-list-row" key={o.id} aria-label={o.name}>

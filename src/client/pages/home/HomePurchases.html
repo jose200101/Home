@@ -1,0 +1,171 @@
+<script>
+  function homeExpenseDecimal(raw, max, label) {
+    const value = String(raw || "").trim().replace(",", ".");
+    const [whole, fraction = ""] = value.split(".");
+    const units = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+    if (!/^\d+(\.\d{1,2})?$/.test(value) || !Number.isSafeInteger(units) || units < 1 || units > max)
+      throw new Error(label + " debe ser positivo y tener hasta dos decimales.");
+    return { value, units };
+  }
+
+  function homeExpenseParticipants(form, total) {
+    const { mode } = form;
+    if (!["equal", "percent", "amount"].includes(mode))
+      throw new Error("Selecciona un tipo de reparto.");
+    if (!form.participants.length || form.participants.length > 100)
+      throw new Error("Selecciona entre 1 y 100 participantes.");
+
+    let sum = 0;
+    const participants = form.participants.map(({ personId, value }) => {
+      if (mode === "equal") return { personId };
+      const part = mode === "percent"
+        ? homeExpenseDecimal(value, 10000, "Cada porcentaje")
+        : homeExpenseDecimal(value, total.units, "Cada aporte");
+      sum += part.units;
+      return { personId, value: part.value };
+    });
+    if (mode === "percent" && sum !== 10000) throw new Error("Los porcentajes deben sumar 100 %.");
+    if (mode === "amount" && sum !== total.units) throw new Error("Los aportes deben sumar exactamente el monto de la compra.");
+    return participants;
+  }
+
+  function homePurchasePayload(form, payerId, resourceId, today) {
+    const { date, mode } = form;
+    const name = (form.name || "").trim(), provider = (form.provider || "").trim();
+    if (!payerId) throw new Error("Vincula tu cuenta a un integrante activo.");
+    if (!name || name.length > 160 || provider.length > 160)
+      throw new Error("Escribe una descripción y usa hasta 160 caracteres por campo.");
+    const day = new Date(date + "T12:00:00Z");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(day.getTime()) ||
+        day.toISOString().slice(0, 10) !== date || date > today)
+      throw new Error("Selecciona una fecha válida que no sea posterior a hoy.");
+    const total = homeExpenseDecimal(form.amount, 10000000000, "El monto");
+    if (form.reuseResourceId) return { resourceId, expectedVersion: 0, name, provider,
+      amount: total.value, date, payerId, reuseResourceId: form.reuseResourceId };
+    return { resourceId: form.resourceId || resourceId, expectedVersion: form.expectedVersion || 0,
+      name, provider, amount: total.value, date, payerId, mode, participants: homeExpenseParticipants(form, total) };
+  }
+
+  function homeAgreementFormValues(agreement, version) {
+    return {
+      resourceId: agreement.resourceId, expectedVersion: agreement.latestVersion,
+      mode: version.mode,
+      participants: version.participants.map(({ personId, basis, cents }) => ({
+        personId, value: version.mode === "percent" ? (basis / 100).toFixed(2)
+          : version.mode === "amount" ? (cents / 100).toFixed(2) : "",
+      })),
+    };
+  }
+
+  function homePurchaseRows(data, personId, period) {
+    const agreements = new Map(data.agreements.map(agreement => [agreement.resourceId, agreement]));
+    return data.expenseResources.filter(resource => resource.kind === "occasional").flatMap(resource => {
+      const agreement = agreements.get(resource.resourceId);
+      const version = agreement?.pending || agreement?.active || agreement?.history.at(-1);
+      const details = resource.versions.find(entry => entry.version === version?.version);
+      if (!details || (period && details.date.slice(0, 7) !== period)) return [];
+      if (personId && personId !== version.payerId &&
+          !version.participants.some(participant => participant.personId === personId)) return [];
+      const canRespond = version.status === "pending" && version.participants.some(
+        participant => participant.personId === data.me && participant.decision === "pending",
+      );
+      return [{ resourceId: resource.resourceId, version, details, canRespond, agreement }];
+    }).reverse();
+  }
+</script>
+
+<script type="text/babel">
+  const homePurchaseStatus = {
+    pending: ["Pendiente", "warning"],
+    approved: ["Aprobado", "success"],
+    rejected: ["Rechazado", "danger"],
+    cancelled: ["Cancelado", "neutral"],
+    replaced: ["Sustituido", "neutral"],
+  };
+
+  function HomePurchases({ data, personId, period, name, onOpen }) {
+    const purchases = homePurchaseRows(data, personId, period);
+    const pending = purchases.filter(row => row.version.status === "pending");
+    const resolved = purchases.filter(row => row.version.status !== "pending");
+
+    function card({ resourceId, version, details, canRespond, agreement }) {
+      const [label, tone] = homePurchaseStatus[version.status] || ["Cerrado", "neutral"];
+      const own = !!data.me && data.me === details.payerId &&
+        (version.createdByMe || (data.admin && data.people.some(p => p.id === data.me && p.userId === version.createdBy)));
+      return (
+        <article className="home-list-row" key={resourceId} aria-label={details.name}>
+          <div>
+            <strong>{details.name}</strong>
+            <small>{details.provider && details.provider + " · "}<time dateTime={details.date}>{details.date}</time></small>
+            <small>Pagó {name(details.payerId)} · {homeMode[version.mode]}</small>
+            <ul>
+              {version.participants.map(participant => (
+                <li key={participant.personId}>
+                  {name(participant.personId)}
+                  {version.mode === "percent" && " · " + (participant.basis / 100).toFixed(2) + " %"}
+                  {version.mode === "amount" && " · " + homeMoney(participant.cents)}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="home-right">
+            <strong>{homeMoney(details.cents)}</strong>
+            <HomeBadge tone={tone}>{label}</HomeBadge>
+            {version.status === "pending" && version.participants.some(p => p.personId === data.me && p.decision === "accepted") &&
+              <small>Ya aceptaste. Faltan otras respuestas.</small>}
+            {canRespond && <div className="home-actions">
+              {["accept", "reject"].map(decision => (
+                <button type="button" key={decision}
+                  className={decision === "accept" ? "home-btn" : "home-btn home-btn-light"}
+                  aria-label={(decision === "accept" ? "Aceptar" : "Rechazar") + ": " + details.name}
+                  onClick={() => onOpen("EXPENSE_RESPOND", { resourceId, version: version.version, decision, name: details.name })}>
+                  {decision === "accept" ? "Aceptar" : "Rechazar"}
+                </button>
+              ))}
+            </div>}
+            {agreement.pending === version && (version.createdByMe || data.admin) && (
+              <button type="button" className="home-btn home-btn-light"
+                onClick={() => onOpen("AGREEMENT_CANCEL", { resourceId, version: version.version, name: details.name })}>
+                Cancelar propuesta
+              </button>
+            )}
+            {own && !agreement.active && ["rejected", "cancelled"].includes(version.status) && (
+              <button type="button" className="home-btn home-btn-light"
+                onClick={() => onOpen("EXPENSE_PURCHASE", {
+                  ...homeAgreementFormValues(agreement, version),
+                  name: details.name, provider: details.provider, date: details.date,
+                  amount: (details.cents / 100).toFixed(2),
+                })}>
+                Revisar reparto
+              </button>
+            )}
+            {data.me && version.status === "approved" && agreement.canActivate && (
+              <button type="button" className="home-btn home-btn-light"
+                onClick={() => onOpen("EXPENSE_PURCHASE", {
+                  reuseResourceId: resourceId, reuseName: details.name,
+                  ...(version.mode === "amount" && { fixedTotal: true, amount: (details.cents / 100).toFixed(2) }),
+                })}>
+                Usar el mismo reparto
+              </button>
+            )}
+          </div>
+        </article>
+      );
+    }
+
+    return (
+      <section className="home-panel">
+        <div className="home-section-head">
+          <h2>Compras ocasionales</h2>
+          {data.me && <button type="button" className="home-btn" onClick={() => onOpen("EXPENSE_PURCHASE")}>
+            Registrar compra ocasional
+          </button>}
+        </div>
+        <h3>Propuestas pendientes</h3>
+        <p>El reparto genera obligaciones cuando todas las personas seleccionadas aceptan.</p>
+        {pending.length ? pending.map(card) : <p>No hay compras pendientes para esta selección.</p>}
+        {resolved.length > 0 && <><h3>Propuestas resueltas</h3>{resolved.map(card)}</>}
+      </section>
+    );
+  }
+</script>

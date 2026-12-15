@@ -394,6 +394,7 @@ function homeVisible_(state, session) {
     }));
     result.plan = []; // Un neteo global podría revelar deudas de terceros.
   } else result.plan = homePlan_(state.obligations.filter((item) => !homeUsesParticipantPayments_(item)));
+  homeProviderPaymentsVisible_(state, result, session, me);
   result.loans = homeLoansVisible_(state, session, result.loans);
   homeReimbursementsVisible_(state, result, session);
   homeCreditsVisible_(state, result, session);
@@ -678,6 +679,9 @@ function homeExecute(token, request) {
           "La operación original ya está registrada. Actualiza las cuentas antes de registrar datos diferentes.",
         );
       const state = homeProject_(events);
+      if (request.type === "EXPENSE_PAY" &&
+          homeAgreementMember_(state, session, true)?.id !== previous.data.payerId)
+        throw new Error("Solo puedes registrar un pago que realizaste tú.");
       if (reimbursement)
         homeReimbursementAccess_(state, session, previous.type === "REIMBURSEMENT_DECLARE"
           ? previous.data.debtorId : previous.data.creditorId);
@@ -730,6 +734,15 @@ function homeExecute(token, request) {
     // Una sola escritura es la fuente de verdad de la operación.
     sh.appendRow([event.id, event.at, event.actor, event.type, json]);
     SpreadsheetApp.flush();
+    if (request.type === "EXPENSE_PAY") {
+      // El evento ya consumió el permiso. La limpieza no condiciona el éxito del pago.
+      try {
+        const props = PropertiesService.getScriptProperties();
+        props.deleteProperty(homeProviderGrantPrefix_(props.getProperty("SPREADSHEET_ID")) + data.chargeId);
+      } catch (_) {
+        console.warn("No se pudo limpiar un permiso de pago ya consumido.");
+      }
+    }
     return {
       ok: true,
       id: event.id,
