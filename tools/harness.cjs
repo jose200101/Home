@@ -6,6 +6,7 @@ function createHarness() {
   let sequence = 0,
     locked = false;
   const sheets = new Map();
+  const properties = new Map([["SPREADSHEET_ID", "fixture-spreadsheet"]]);
   const users = [
     {
       id: "admin",
@@ -112,6 +113,12 @@ function createHarness() {
       }),
     },
     SpreadsheetApp: { flush: () => {} },
+    PropertiesService: { getScriptProperties: () => ({
+      getProperty: key => properties.get(key) ?? null,
+      getProperties: () => Object.fromEntries(properties),
+      setProperty: (key, value) => properties.set(key, value),
+      deleteProperty: key => properties.delete(key),
+    }) },
   });
   for (const name of ["domain/AgreementRules.js", "AgreementEvents.js", "ExpenseEvents.js", "ReimbursementEvents.js", "LoanEvents.js", "CorrectionEvents.js", "CreditEvents.js", "HomeLedger.js", "HomeAccess.js"])
     vm.runInContext(

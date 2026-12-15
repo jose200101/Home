@@ -12,7 +12,7 @@ const DEMO_PASSWORD = "HOME-ficticia-para-pruebas";
 
 function createAuthHarness(harness = createHarness()) {
   const c = harness.context;
-  const cache = new Map(), properties = new Map();
+  const cache = new Map();
   let now = Date.now();
   c.Date = class extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
@@ -29,10 +29,6 @@ function createAuthHarness(harness = createHarness()) {
     get: key => cache.get(key) ?? null,
     put: (key, value) => cache.set(key, value),
     remove: key => cache.delete(key),
-  }) };
-  c.PropertiesService = { getScriptProperties: () => ({
-    getProperty: key => properties.get(key) ?? null,
-    setProperty: (key, value) => properties.set(key, value),
   }) };
   c.env_ = () => ({ SH_REGISTRO_USUARIOS: "USUARIOS" });
   c.obtenerSheet_ = name => harness.db.getSheetByName(name);

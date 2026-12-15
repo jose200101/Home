@@ -104,6 +104,7 @@ const server = http.createServer(async (req, res) => {
         [
           "homeGetState",
           "homeExecute",
+          "homeSetProviderPayer",
           "homeMigrationPreview",
           "validateToken",
           "homeStart", "login", "logout", "homeChangePassword",

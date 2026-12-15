@@ -20,6 +20,7 @@
     EXPENSE_RESPOND: "Respuesta al gasto",
     EXPENSE_INVOICE: "Factura registrada",
     EXPENSE_PAY: "Factura pagada al proveedor",
+    PROVIDER_PAYER_ACCESS: "Autorización de pago actualizada",
     REIMBURSEMENT_DECLARE: "Reembolso registrado",
     REIMBURSEMENT_DECIDE: "Respuesta al reembolso",
     LOAN_REQUEST: "Solicitud de préstamo",
@@ -255,11 +256,9 @@
       setBusy(true);
       setFormError("");
       try {
-        const res = await homeRpc("homeExecute", token, request || {
-          id: requestId,
-          type: modal,
-          payload: form,
-        });
+        const res = modal === "PROVIDER_PAYER_ACCESS"
+          ? await homeRpc("homeSetProviderPayer", token, form.chargeId, form.payerId, form.previousPersonId)
+          : await homeRpc("homeExecute", token, request || { id: requestId, type: modal, payload: form });
         setData(res.state);
         setNotice(homeLabels[modal] + ".");
         setModal(null);
@@ -284,6 +283,9 @@
       }));
     }
     const allObs = data?.obligations || [];
+    const visibleCharges = (data?.charges || []).filter(charge =>
+      (!period || charge.period === period) && (!personId || charge.paymentOnly ||
+        charge.payerId === personId || charge.shares.some(share => share.personId === personId)));
     const obs = allObs.filter(
       (o) =>
         (!personId || o.debtorId === personId || o.creditorId === personId) &&
@@ -620,18 +622,9 @@
                     Los participantes de cada factura quedan guardados con su
                     aporte.
                   </p>
-                  {!data.charges.some(c => (!period || c.period === period) &&
-                    (!personId || c.payerId === personId || c.shares.some(s => s.personId === personId))) &&
+                  {!visibleCharges.length &&
                     <p>No hay facturas para esta selección. Las facturas recurrentes requieren un reparto aprobado.</p>}
-                  {data.charges
-                    .filter(
-                      (c) =>
-                        (!period || c.period === period) &&
-                        (!personId ||
-                          c.shares.some((s) => s.personId === personId) ||
-                          c.payerId === personId),
-                    )
-                    .map((c) => (
+                  {visibleCharges.map((c) => (
                       <article className="home-charge" key={c.id}>
                         <div className="home-section-head">
                           <div>
@@ -647,9 +640,12 @@
                                   ? "Pendiente de pago al proveedor"
                                   : "Ver estado de aportes abajo"}
                             </small>
+                            {c.provider && <small>Proveedor: {c.provider}</small>}
                           </div>
                           <strong>{homeMoney(c.cents)}</strong>
                         </div>
+                        {c.paymentOnly && <p>Autorización para registrar tu pago de esta factura. Tu cuenta no forma parte del reparto.</p>}
+                        {data.admin && c.providerPayerId && <p>Pagador adicional autorizado: {name(c.providerPayerId)}</p>}
                         <div className="home-share-list">
                           {c.shares
                             .filter((s) => data.admin || s.personId === data.me)
@@ -661,7 +657,15 @@
                             ))}
                         </div>
                         <div className="home-actions">
-                          {c.expenseKind === "recurring" && !c.payerId && data.me && (
+                          {data.admin && c.expenseKind === "recurring" && !c.payerId && (
+                            <button type="button" className="home-btn home-btn-light"
+                              onClick={() => open("PROVIDER_PAYER_ACCESS", { chargeId: c.id, name: c.name,
+                                payerId: c.providerPayerId || "", previousPersonId: c.providerPayerId || "",
+                                shareIds: c.shares.map(s => s.personId) })}>
+                              {c.providerPayerId ? "Editar autorización de pago" : "Autorizar pagador adicional"}
+                            </button>
+                          )}
+                          {c.canPayProvider && (
                             <button type="button" className="home-btn"
                               onClick={() => open("EXPENSE_PAY", { chargeId: c.id, name: c.name,
                                 amount: (c.cents / 100).toFixed(2), minDate: c.date })}>
@@ -1110,6 +1114,7 @@
                 AGREEMENT_PROPOSE: "Proponer reparto con aceptación",
                 EXPENSE_INVOICE: "Registrar factura del servicio",
                 EXPENSE_PAY: "Registrar mi pago al proveedor",
+                PROVIDER_PAYER_ACCESS: "Autorizar pagador adicional",
                 PERSON: form.id ? "Editar integrante" : "Agregar integrante",
                 TEMPLATE: form.id ? "Editar gasto" : "Crear gasto",
                 CHARGE: "Registrar factura",
@@ -1197,6 +1202,26 @@
                     <HomeField label="Fecha del pago al proveedor">
                       <input type="date" required min={form.minDate} max={today} value={form.date}
                         onChange={e => change("date", e.target.value)} />
+                    </HomeField>
+                    <label className="home-check">
+                      <input type="checkbox" required checked={!!form.confirmedOwnPayment}
+                        onChange={e => change("confirmedOwnPayment", e.target.checked)} />
+                      Confirmo que pagué el total de esta factura al proveedor.
+                    </label>
+                  </>
+                )}
+                {modal === "PROVIDER_PAYER_ACCESS" && (
+                  <>
+                    <p>{form.name}. Esta autorización permite consultar esta factura y registrar un pago propio por el total. El reparto se conserva.</p>
+                    <HomeField label="Pagador adicional">
+                      <select value={form.payerId} onChange={e => change("payerId", e.target.value)}>
+                        <option value="">Sin pagador adicional</option>
+                        {activePeople.filter(p => p.userId && !form.shareIds.includes(p.id)).map(p => (
+                          <option key={p.id} value={p.id}>{p.name}</option>
+                        ))}
+                        {form.previousPersonId && !activePeople.some(p => p.id === form.previousPersonId && p.userId) &&
+                          <option value={form.previousPersonId} disabled>{name(form.previousPersonId)} (vínculo inactivo)</option>}
+                      </select>
                     </HomeField>
                   </>
                 )}

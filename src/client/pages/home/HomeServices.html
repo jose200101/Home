@@ -14,7 +14,8 @@
           (type === "EXPENSE_INVOICE" && due < date))
         throw new Error("Revisa las fechas de la factura o del pago.");
       return type === "EXPENSE_INVOICE" ? { resourceId, version, period, amount, date, due }
-        : { chargeId: form.chargeId, payerId: me, amount, date };
+        : { chargeId: form.chargeId, payerId: me, amount, date,
+          ...(form.confirmedOwnPayment && { confirmedOwnPayment: true }) };
     }
     if (type === "EXPENSE_SERVICE" || type === "AGREEMENT_PROPOSE") {
       const total = mode === "amount" ? homeExpenseDecimal(form.amount, 10000000000, "El total fijo") : null;
