@@ -1,5 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
 const { createAuthHarness, DEMO_PASSWORD } = require("../tools/auth-harness.cjs");
 
 function fixture() {
@@ -11,6 +13,21 @@ function fixture() {
   const auth = user => ({ homeToken: c.login(user, DEMO_PASSWORD).token });
   return { c, db, admin: auth("admin"), member: auth("ana") };
 }
+
+test("Otorgar convierte su porcentaje visible a tasa decimal antes de guardar", () => {
+  const { c, admin } = fixture();
+  const html = fs.readFileSync(require.resolve("../dist/Frontend/views/PrestamosOtorgar.html"), "utf8");
+  const helper = html.match(/function homeGrantedLoanRate\(.*?\n  }/s)?.[0] || "function homeGrantedLoanRate(value) { return Number(value); }";
+  const rate = vm.runInNewContext(helper + "\nhomeGrantedLoanRate");
+  assert.match(html, /tasaMensual: homeGrantedLoanRate\(tasaMensualPct\)/);
+  for (const [percent, months, expected] of [[5, 1, 145.95], [0, 1, 139], [2.5, 1, 142.48], [5, 3, 51.04], [0, 3, 46.33]]) {
+    const loan = c.guardarPrestamo({ idPersona: "ana", montoPrincipal: 139, plazoMeses: months,
+      tasaMensual: rate(percent), fechaDesembolso: "2026-11-01", diaPago: 15 }, admin);
+    const detail = c.obtenerDetallePrestamo(loan.idPrestamo, admin);
+    assert.equal(detail.prestamo.tasaMensual, percent / 100);
+    assert.equal(detail.cuotas[0].cuota, expected);
+  }
+});
 
 test("los RPC históricos administran desembolso, pagos y lectura sin tocar HOME_EVENTOS", () => {
   const { c, db, admin, member } = fixture();

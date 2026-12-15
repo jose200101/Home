@@ -1,3 +1,11 @@
+<script>
+  function homeGrantedLoanRate(percentage) {
+    const value = Number(percentage);
+    if (!Number.isFinite(value) || value < 0) throw new Error("La tasa mensual debe ser un porcentaje válido.");
+    return value / 100;
+  }
+</script>
+
 <script type="text/babel">
   const { useState, useEffect, useMemo, useRef } = React;
 
@@ -84,7 +92,7 @@
     const [newForm, setNewForm] = useState({
       idPersona: "", 
       montoPrincipal: "", 
-      tasaMensual: 5, 
+      tasaMensualPct: 5,
       plazoMeses: 12, 
       diaPago: 1,
       fechaDesembolso: new Date().toISOString().slice(0,10)
@@ -186,8 +194,10 @@
       if(!newForm.idPersona || !newForm.montoPrincipal) return alert("Faltan datos obligatorios.");
       setLoading(true);
       try {
+        const { tasaMensualPct, ...loanFields } = newForm;
         await gasCall("guardarPrestamo", {
-          ...newForm,
+          ...loanFields,
+          tasaMensual: homeGrantedLoanRate(tasaMensualPct),
           origen: "OTORGADO",
           estado: "Activo", // Crear directamente activo
           creadoPor: user.nombre_usuario
@@ -386,7 +396,7 @@
             </div>
             <div className="col-6">
               <label className="form-label">Tasa Mensual (%)</label>
-              <input type="number" className="form-control" value={newForm.tasaMensual} onChange={e => setNewForm({...newForm, tasaMensual: e.target.value})}/>
+              <input type="number" min="0" step="any" className="form-control" value={newForm.tasaMensualPct} onChange={e => setNewForm({...newForm, tasaMensualPct: e.target.value})}/>
             </div>
           </div>
           <div className="row g-2 mb-3">
