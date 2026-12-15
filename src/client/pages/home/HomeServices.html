@@ -52,9 +52,69 @@
       }];
     });
   }
+
+  function homeHistoricalAgreementRows(data, personId) {
+    const represented = new Set(data.expenseResources.map(resource => resource.resourceId));
+    return data.agreements.flatMap(agreement => {
+      if (agreement.kind !== "occasional" || represented.has(agreement.resourceId)) return [];
+      const current = agreement.pending || agreement.active || agreement.history.at(-1);
+      if (!current || (personId && current.payerId !== personId &&
+          !current.participants.some(p => p.personId === personId))) return [];
+      const mine = agreement.pending?.participants.find(p => p.personId === data.me);
+      return [{ agreement, current,
+        canRespond: Boolean(data.me && agreement.pending?.status === "pending" && mine?.decision === "pending"),
+        canCancel: Boolean(agreement.pending && (data.admin || agreement.pending.createdByMe)),
+      }];
+    });
+  }
 </script>
 
 <script type="text/babel">
+  function HomeHistoricalAgreements({ data, personId, name, onOpen }) {
+    const rows = homeHistoricalAgreementRows(data, personId);
+    if (!rows.length) return null;
+    return (
+      <section className="home-panel">
+        <h2>Acuerdos de compras anteriores</h2>
+        <p>Los acuerdos de esta sección conservan el reparto anterior y sus decisiones. Responder no registra una compra ni genera obligaciones.</p>
+        {rows.map(({ agreement, current, canRespond, canCancel }) => {
+          const { resourceId } = agreement;
+          const title = "Acuerdo anterior · " + resourceId;
+          const fields = { resourceId, version: current.version, name: title, historicalPurchase: true };
+          const [label, tone] = homePurchaseStatus[current.status] || ["Cerrado", "neutral"];
+          return (
+            <article key={resourceId} className="home-list-row" aria-label={title}>
+              <div>
+                <strong>{title}</strong>
+                <small>Pagó {name(current.payerId)} · {homeMode[current.mode]} · Versión {current.version}</small>
+                <ul>{current.participants.map(p => <li key={p.personId}>
+                  {name(p.personId)}
+                  {current.mode === "percent" && " · " + (p.basis / 100).toFixed(2) + " %"}
+                  {current.mode === "amount" && " · " + homeMoney(p.cents)}
+                </li>)}</ul>
+              </div>
+              <div className="home-right">
+                <strong>{homeMoney(current.amountCents)}</strong>
+                <HomeBadge tone={tone}>{label}</HomeBadge>
+                <div className="home-actions">
+                  {canRespond && ["accept", "reject"].map(decision => {
+                    const action = decision === "accept" ? "Aceptar reparto" : "Rechazar reparto";
+                    return <button key={decision} type="button"
+                      className={decision === "accept" ? "home-btn" : "home-btn home-btn-light"}
+                      aria-label={action + ": " + title}
+                      onClick={() => onOpen("AGREEMENT_RESPOND", { ...fields, decision })}>{action}</button>;
+                  })}
+                  {canCancel && <button type="button" className="home-btn home-btn-light"
+                    onClick={() => onOpen("AGREEMENT_CANCEL", fields)}>Cancelar propuesta</button>}
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </section>
+    );
+  }
+
   function HomeServices({ data, personId, name, onOpen }) {
     const rows = homeServiceRows(data, personId);
     return (

@@ -512,6 +512,7 @@
               <>
                 <HomeServices data={data} personId={personId} name={name} onOpen={open} />
                 <HomePurchases data={data} personId={personId} period={period} name={name} onOpen={open} />
+                <HomeHistoricalAgreements data={data} personId={personId} name={name} onOpen={open} />
               </>
             )}
             {["charges", "debts", "history"].includes(tab) && (
@@ -1170,7 +1171,10 @@
                     : "La propuesta quedará rechazada y no generará obligaciones."}</p>
                 )}
                 {modal === "AGREEMENT_RESPOND" && (
-                  <p>{form.name}. {form.decision === "accept"
+                  <p>{form.name}. {form.historicalPurchase
+                    ? (form.decision === "accept" ? "Se registrará tu aceptación de este reparto anterior."
+                      : "La propuesta de reparto anterior quedará rechazada.")
+                    : form.decision === "accept"
                     ? "La facturación se habilitará cuando todos acepten el reparto."
                     : "La propuesta quedará rechazada. No se podrán emitir facturas con este reparto."}</p>
                 )}
