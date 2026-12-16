@@ -766,6 +766,9 @@
       calc(4.75rem + env(safe-area-inset-bottom)) max(var(--home-space), env(safe-area-inset-left));
   }
   .home-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -776,6 +779,8 @@
     background: var(--home-surface);
     border-bottom: 1px solid var(--home-line);
   }
+  .home-topbar .home-theme-select { margin-inline-start: auto; flex-shrink: 0; }
+  html:has(.home-layout) { scroll-padding-top: calc(60px + env(safe-area-inset-top)); }
   .home-topbar-brand, .home-brand {
     display: flex;
     align-items: center;
