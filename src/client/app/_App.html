@@ -1,5 +1,4 @@
 <script type="text/babel">
-  const { useEffect, useState, useRef } = React;
 
   function HomeThemeSelect() {
     const preference = React.useSyncExternalStore(homeTheme.subscribe, homeTheme.getSnapshot);
@@ -36,10 +35,10 @@
   }
 
   function LoginView({ onLoggedIn, notice }) {
-    const [username, setUsername] = useState("");
-    const [password, setPassword] = useState("");
-    const [showPass, setShowPass] = useState(false);
-    const [loading, setLoading] = useState(false);
+    const [username, setUsername] = React.useState("");
+    const [password, setPassword] = React.useState("");
+    const [showPass, setShowPass] = React.useState(false);
+    const [loading, setLoading] = React.useState(false);
     const [error, setError] = useHomeError();
 
     async function handleSubmit(e) {
@@ -168,9 +167,9 @@
   }
 
   function HomePasswordForm({ token, required, onClose, onChanged }) {
-    const [busy, setBusy] = useState(false);
+    const [busy, setBusy] = React.useState(false);
     const [error, setError] = useHomeError();
-    const sending = useRef(false);
+    const sending = React.useRef(false);
 
     async function submit(event) {
       event.preventDefault();
@@ -248,20 +247,20 @@
 
   function ProtectedApp({ user, token, initial, onLogout, onPasswordChanged }) {
     const admin = ["admin", "administrador", "propietario", "super_admin"].includes(String(user?.rol || "").trim().toLowerCase());
-    const [page, setPage] = useState("summary");
-    const [firstState, setFirstState] = useState(initial);
-    const [more, setMore] = useState(false);
-    const [passwordDialog, setPasswordDialog] = useState(false);
-    const [logoutError, setLogoutError] = useState("");
-    const [legacyTab, setLegacyTab] = useState({});
-    const main = useRef(null);
-    const moreButton = useRef(null);
-    const moveFocus = useRef(false);
+    const [page, setPage] = React.useState("summary");
+    const [firstState, setFirstState] = React.useState(initial);
+    const [more, setMore] = React.useState(false);
+    const [passwordDialog, setPasswordDialog] = React.useState(false);
+    const [logoutError, setLogoutError] = React.useState("");
+    const [legacyTab, setLegacyTab] = React.useState({});
+    const main = React.useRef(null);
+    const moreButton = React.useRef(null);
+    const moveFocus = React.useRef(false);
     const legacy = admin && legacyPages.find((item) => item.id === page);
     const visiblePages = homePages.filter((item) => !item.admin || admin);
     const currentLegacyTab = legacyTab[page] || 0;
     const LegacyView = legacy ? legacy.views[currentLegacyTab][1] : null;
-    useEffect(() => { setFirstState(null); }, []);
+    React.useEffect(() => { setFirstState(null); }, []);
 
     function navigate(id) {
       setMore(false);
@@ -270,7 +269,7 @@
       setPage(id);
     }
 
-    useEffect(() => {
+    React.useEffect(() => {
       if (!moveFocus.current) return;
       moveFocus.current = false;
       window.scrollTo(0, 0);
@@ -363,11 +362,11 @@
   }
 
   function App() {
-    const [booting, setBooting] = useState(true);
-    const [user, setUser] = useState(null);
-    const [token, setToken] = useState("");
-    const [initial, setInitial] = useState(null);
-    const [notice, setNotice] = useState("");
+    const [booting, setBooting] = React.useState(true);
+    const [user, setUser] = React.useState(null);
+    const [token, setToken] = React.useState("");
+    const [initial, setInitial] = React.useState(null);
+    const [notice, setNotice] = React.useState("");
 
     function closeLocal(message = "") {
       sessionStorage.removeItem("HOME_SESSION");
@@ -404,7 +403,7 @@
       closeLocal(message);
     }
 
-    useEffect(() => {
+    React.useEffect(() => {
       window.addEventListener("home-session-expired", expireSession);
       boot();
       return () => window.removeEventListener("home-session-expired", expireSession);

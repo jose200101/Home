@@ -29,10 +29,32 @@ for (const [source, destination] of manifest) {
 const config = checkBaseManifest();
 if (config.runtimeVersion !== "V8") throw new Error("Apps Script debe utilizar V8.");
 
+const { transformSync } = require("esbuild");
 fs.rmSync(outputRoot, { recursive: true, force: true });
 for (const [source, destination] of manifest) {
   const to = path.join(outputRoot, destination);
   fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.copyFileSync(safePath(source), to);
+  if (!destination.startsWith("Frontend/")) {
+    fs.copyFileSync(safePath(source), to);
+    continue;
+  }
+  const html = fs.readFileSync(safePath(source), "utf8");
+  const compile = (code, loader) => transformSync(code, {
+    loader, sourcefile: source, target: "es2020",
+    minifyWhitespace: true, minifySyntax: true, legalComments: "inline",
+  }).code.trim();
+  const output = html
+    .replace(/<script type="text\/babel">([\s\S]*?)<\/script>/g, (_, jsx) =>
+      "<script>\n" + compile(jsx, "jsx") + "\n</script>")
+    .replace(/<style>([\s\S]*?)<\/style>/g, (_, css) =>
+      "<style>\n" + compile(css, "css") + "\n</style>");
+  fs.writeFileSync(to, output);
 }
-console.log(`HOME_BUILD_OK: ${manifest.length} archivos en dist/`);
+
+// React UMD is pinned by the lockfile and runs within the Apps Script document.
+const react = ["react", "react-dom"].map(name => {
+  const root = path.dirname(require.resolve(name + "/package.json"));
+  return fs.readFileSync(path.join(root, "umd", name + ".production.min.js"), "utf8");
+}).join("\n;\n");
+fs.writeFileSync(path.join(outputRoot, "Frontend/_ReactProduction.html"), "<script>\n" + react + "\n</script>\n");
+console.log(`HOME_BUILD_OK: ${manifest.length + 1} archivos en dist/`);

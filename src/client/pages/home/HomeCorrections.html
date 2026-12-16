@@ -90,7 +90,7 @@
       sending.current = true;
       setBusy(true);
       try {
-        const result = await homeRpc("homeExecute", token, envelope.current);
+        const result = await homeRpc("homeExecute", token, envelope.current, "compact");
         const updated = kind === "accept" && result.state.corrections.find((entry) => entry.id === correction.id);
         onResult(result.state, updated?.status === "accepted" ? "Corrección aprobada y aplicada." : copy.notice);
       } catch (err) {

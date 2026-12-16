@@ -155,7 +155,7 @@ test("super_admin administra cuentas y operaciones del hogar sin delegar poderes
 
 test("el control de navegación de React y el servidor coinciden para roles existentes y super_admin", () => {
   const c = createHarness().context;
-  const html = fs.readFileSync(path.join(__dirname, "../dist/Frontend/_App.html"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "../src/client/app/_App.html"), "utf8");
   const adminCheck = html.match(/function ProtectedApp\([^\n]*\)\s*\{\s*const admin = ([^;]+);/);
   assert.ok(adminCheck, "Debe comprobarse el rol dentro de ProtectedApp");
   const isReactAdmin = vm.runInNewContext(`user => (${adminCheck[1]})`);

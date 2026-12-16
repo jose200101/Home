@@ -463,25 +463,43 @@
     padding: 0;
     width: min(640px, calc(100vw - 24px));
     max-height: 90vh;
-    max-height: calc(var(--home-viewport-height, 100dvh) - 1.5rem);
-    overflow: hidden;
-    overscroll-behavior: contain;
+    max-height: calc(min(100dvh, var(--home-viewport-height, 100dvh)) - 1.5rem);
+    overflow: clip;
     color: var(--home-ink);
     background: var(--home-surface);
     box-shadow: 0 24px 90px var(--home-dialog-shadow);
+  }
+  .home-dialog[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
   }
   .home-dialog::backdrop {
     background: var(--home-backdrop);
   }
   .home-dialog-content {
-    max-height: calc(90vh - 2px);
-    max-height: calc(var(--home-viewport-height, 100dvh) - 1.5rem - 2px);
+    min-height: 0;
+    min-width: 0;
     overflow: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: .75rem;
   }
   @media (max-width: 600px) {
-    .home-dialog { margin-block: max(.75rem, env(safe-area-inset-top)) auto; }
-    .home-dialog-head { flex-wrap: wrap; }
+    .home-dialog {
+      inset: 0 0 auto;
+      margin: 0;
+      width: 100%;
+      height: 100vh;
+      height: min(100dvh, var(--home-viewport-height, 100dvh));
+      max-width: none;
+      max-height: none;
+      border: 0;
+      border-radius: 0;
+    }
+    .home-dialog-head {
+      flex-wrap: wrap;
+      padding-block-start: max(.5rem, env(safe-area-inset-top));
+    }
+    .home-dialog-content { padding-block-end: env(safe-area-inset-bottom); }
     .home-dialog-tools { margin-inline-start: auto; }
   }
   @media (max-width: 899px) {
@@ -929,6 +947,7 @@
     .home-obligations .home-badge { margin: 0; }
     .home-form input, .home-form select, .home-filters input, .home-filters select { font-size: 1rem; }
   }
+  @media (max-width: 600px) { .home-dialog[open] { animation: none; } }
   @media (prefers-reduced-motion: reduce) {
     .home-shell, .home-panel, .home-stat, .home-dialog[open], .home-success, .spinner-border { animation: none; }
     .home-btn, .home-link, .home-icon-btn, .home-nav-item { transition: none; }

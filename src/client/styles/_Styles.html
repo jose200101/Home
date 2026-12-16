@@ -211,6 +211,31 @@
     transform: rotate(45deg);
   }
   .modal-dialog-scrollable { height: calc(var(--home-viewport-height, 100dvh) - var(--bs-modal-margin) * 2); }
+  @media (max-width: 600px) {
+    .modal.show {
+      height: 100vh;
+      height: min(100dvh, var(--home-viewport-height, 100dvh));
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+      scroll-padding-block: .75rem;
+    }
+    .modal.show .modal-dialog {
+      height: auto;
+      min-height: 100%;
+      max-width: none;
+      width: 100%;
+      margin: 0;
+    }
+    .modal.show .modal-content {
+      min-height: min(100dvh, var(--home-viewport-height, 100dvh));
+      max-height: none;
+      overflow: visible;
+      border: 0;
+      border-radius: 0;
+      padding-block-end: env(safe-area-inset-bottom);
+    }
+    .modal.show .modal-body { overflow: visible; }
+  }
   .modal-header { gap: .5rem; flex-wrap: wrap; }
   .modal-header .btn-close { box-sizing: border-box; width: 44px; height: 44px; padding: 0; }
   :is(.home-legacy,.modal) .table-responsive > .table { min-width: max-content; }

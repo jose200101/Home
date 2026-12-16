@@ -82,24 +82,22 @@
           if (!busy) onClose();
         }}
       >
-        <div className="home-dialog-content">
-          <div className="home-dialog-head">
-            <h2 id={titleId}>{title}</h2>
-            <div className="home-dialog-tools">
-              <HomeThemeSelect />
-              <button
-                type="button"
-                className="home-icon-btn"
-                aria-label="Cerrar"
-                disabled={busy}
-                onClick={onClose}
-              >
-                ×
-              </button>
-            </div>
+        <div className="home-dialog-head">
+          <h2 id={titleId}>{title}</h2>
+          <div className="home-dialog-tools">
+            <HomeThemeSelect />
+            <button
+              type="button"
+              className="home-icon-btn"
+              aria-label="Cerrar"
+              disabled={busy}
+              onClick={onClose}
+            >
+              ×
+            </button>
           </div>
-          {children}
         </div>
+        <div className="home-dialog-content">{children}</div>
       </dialog>
     );
   }
@@ -198,7 +196,7 @@
       setLoading(true);
       setError("");
       try {
-        const state = await homeRpc("homeGetState", token);
+        const state = await homeRpc("homeGetState", token, "compact");
         setData(state);
       } catch (e) {
         setError(e.message || String(e));
@@ -264,7 +262,7 @@
       if (inboxRead.current) return inboxRead.current;
       const previous = currentData.current;
       setInboxLoading(true);
-      inboxRead.current = homeRpc("homeGetState", token).then(state => {
+      inboxRead.current = homeRpc("homeGetState", token, "compact").then(state => {
         if (currentData.current !== previous) return currentData.current;
         const fresh = new Set(homeInboxRows(state).filter(row => row.scope === "personal").map(row => row.key));
         if (homeInboxRows(previous).some(row => row.scope === "personal" && !fresh.has(row.key))) {
@@ -331,8 +329,8 @@
       setFormError("");
       try {
         const res = modal === "PROVIDER_PAYER_ACCESS"
-          ? await homeRpc("homeSetProviderPayer", token, form.chargeId, form.payerId, form.previousPersonId)
-          : await homeRpc("homeExecute", token, pendingRequest.current);
+          ? await homeRpc("homeSetProviderPayer", token, form.chargeId, form.payerId, form.previousPersonId, "compact")
+          : await homeRpc("homeExecute", token, pendingRequest.current, "compact");
         setData(res.state);
         setNotice(homeLabels[modal] + ".");
         setModal(null);
@@ -1052,7 +1050,7 @@
               <HomeCredits data={data} token={token} name={name} onState={setData} />
             )}
             {tab === "history" && (
-              <HomeHistory data={data} inboxRows={inboxRows} name={name} onReview={reviewInbox}
+              <HomeHistory token={token} data={data} inboxRows={inboxRows} name={name} onReview={reviewInbox}
                 onVoid={(event, entry) => open(event, "VOID", { targetId: entry.id, name: "Pago de " + homeMoney(entry.cents) })} />
             )}
             {tab === "settings" && data.admin && (

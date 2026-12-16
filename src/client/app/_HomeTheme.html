@@ -42,8 +42,24 @@
   // Mobile browsers may resize only the visual viewport when opening the keyboard.
   if (window.visualViewport) {
     const viewport = window.visualViewport;
-    const setHeight = () => document.documentElement.style.setProperty("--home-viewport-height", viewport.height + "px");
-    viewport.addEventListener("resize", setHeight);
-    setHeight();
+    const root = document.documentElement;
+    let scheduled = false;
+    let lastHeight;
+    const updateHeight = () => {
+      scheduled = false;
+      // Pinch zoom has its own viewport; resizing the dialog then would reflow under the gesture.
+      if (Math.abs(viewport.scale - 1) > .01) return;
+      const height = Math.floor(Math.min(viewport.height, window.innerHeight));
+      if (height > 0 && height !== lastHeight) {
+        lastHeight = height;
+        root.style.setProperty("--home-viewport-height", height + "px");
+      }
+    };
+    viewport.addEventListener("resize", () => {
+      if (scheduled) return;
+      scheduled = true;
+      window.requestAnimationFrame(updateHeight);
+    });
+    updateHeight();
   }
 </script>

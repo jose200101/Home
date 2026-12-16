@@ -25,10 +25,10 @@ function homeActor_(user) {
   };
 }
 
-function homeRead_() {
-  const sh = conexion_().getSheetByName(HOME_SHEET_);
-  if (!sh || sh.getLastRow() < 1) return [];
-  const rows = sh.getDataRange().getValues();
+function homeRead_(sh = conexion_().getSheetByName(HOME_SHEET_)) {
+  const lastRow = sh ? sh.getLastRow() : 0;
+  if (!lastRow) return [];
+  const rows = sh.getRange(1, 1, lastRow, HOME_HEADERS_.length).getValues();
   if (HOME_HEADERS_.some((h, i) => rows[0][i] !== h))
     throw new Error(
       "Esquema HOME_EVENTOS no reconocido. No se escribió ningún movimiento.",
@@ -189,6 +189,9 @@ function homeProject_(events) {
     obligations = {},
     payments = {},
     loans = Object.create(null);
+  const replay = {
+    charges: new Map(), agreements: new Map(), resources: new Map(),
+  };
   const adjustments = {
     obligations,
     corrections: Object.create(null),
@@ -224,11 +227,11 @@ function homeProject_(events) {
       return;
     }
     if (homeIsExpenseType_(e.type)) {
-      homeExpenseReplay_(state, obligations, e, d);
+      homeExpenseReplay_(state, obligations, e, d, replay);
       return;
     }
     if (homeIsAgreementType_(e.type)) {
-      homeAgreementReplay_(state.agreements, e);
+      homeAgreementReplay_(replay.agreements, e);
       return;
     }
     if (e.type === "INIT") {
@@ -239,7 +242,7 @@ function homeProject_(events) {
     if (e.type === "TEMPLATE") templates[d.id] = Object.assign({}, d);
     if (e.type === "CHARGE") {
       const charge = Object.assign({ id: e.id }, d);
-      state.charges.push(charge);
+      homeReplayCharge_(state.charges, replay.charges, charge);
       homeAddChargeObligations_(obligations, charge);
     }
     if (e.type === "DEBT")
@@ -267,17 +270,15 @@ function homeProject_(events) {
     if (e.type === "REJECT" && payments[d.paymentId] && !homeUsesParticipantPayments_(payments[d.paymentId]))
       payments[d.paymentId].status = "rejected";
     if (e.type === "FUND") {
-      const charge = state.charges.find((c) => c.id === d.chargeId);
-      if (charge) {
-        charge.payerId = d.payerId;
-        charge.paidDate = d.date;
-      }
-      Object.keys(obligations).forEach((id) => {
-        const ob = obligations[id];
-        if (ob.sourceId === d.chargeId && !ob.creditorId) {
-          if (ob.debtorId === d.payerId) ob.paid += ob.cents - ob.paid;
-          else ob.creditorId = d.payerId;
-        }
+      const charge = replay.charges.get(d.chargeId);
+      if (!charge) return;
+      charge.payerId = d.payerId;
+      charge.paidDate = d.date;
+      charge.shares.forEach((_, index) => {
+        const obligation = obligations[charge.id + ":" + index];
+        if (!obligation || obligation.creditorId) return;
+        if (obligation.debtorId === d.payerId) obligation.paid = obligation.cents;
+        else obligation.creditorId = d.payerId;
       });
     }
   });
@@ -289,6 +290,7 @@ function homeProject_(events) {
     if (p.status === "confirmed") ob.paid += p.cents;
     if (p.status === "pending") ob.reserved += p.cents;
   });
+  state.agreements = [...replay.agreements.values()];
   state.people = Object.keys(people).map((id) => people[id]);
   state.templates = Object.keys(templates).map((id) => templates[id]);
   state.obligations = Object.keys(obligations).map((id) => {
@@ -350,7 +352,7 @@ function homePlan_(obligations) {
   return plan;
 }
 
-function homeVisible_(state, session) {
+function homeVisible_(state, session, format) {
   const me = state.people.find((p) => p.userId === session.id && p.active);
   const result = Object.assign({}, state, {
     admin: session.admin,
@@ -402,17 +404,17 @@ function homeVisible_(state, session) {
   homeCorrectionsVisible_(state, result, session);
   result.creditTotals = homeCreditTotals_(result.credits);
   result.inbox = homeInboxMetadata_(state, result, session);
-  result.activity = homeFinancialActivity_(state, result, session);
+  if (format !== "compact") result.activity = homeFinancialActivity_(state, result, session);
   return result;
 }
 
-function homeGetState(token) {
+function homeGetState(token, format) {
   const session = homeSession_(token);
-  return homeStateForActor_(session);
+  return homeStateForActor_(session, format);
 }
 
-function homeStateForActor_(session) {
-  return homeVisible_(homeProject_(homeRead_()), session);
+function homeStateForActor_(session, format) {
+  return homeVisible_(homeProject_(homeRead_()), session, format);
 }
 
 function homeCommand_(request, state, events, session) {
@@ -656,7 +658,7 @@ function homeCommand_(request, state, events, session) {
   throw new Error("Operación desconocida.");
 }
 
-function homeExecute(token, request) {
+function homeExecute(token, request, format) {
   let session = homeSession_(token);
   const expense = request && homeIsExpenseType_(request.type);
   const agreement = request && homeIsAgreementType_(request.type);
@@ -672,7 +674,9 @@ function homeExecute(token, request) {
   lock.waitLock(20000);
   try {
     if (versioned) session = homeSession_(token);
-    const events = homeRead_();
+    const ss = conexion_();
+    let sh = ss.getSheetByName(HOME_SHEET_);
+    const events = homeRead_(sh);
     const previous = events.find((e) => e.id === request.id);
     if (previous) {
       if (previous.actor !== session.id || previous.type !== request.type)
@@ -700,7 +704,7 @@ function homeExecute(token, request) {
         ok: true,
         duplicate: true,
         id: previous.id,
-        state: homeVisible_(state, session),
+        state: homeVisible_(state, session, format),
       };
     }
     const state = homeProject_(events);
@@ -726,9 +730,7 @@ function homeExecute(token, request) {
       );
     // Verificar la proyección y privacidad nuevas antes de persistir.
     const next = reimbursement || loan || adjustment
-      ? homeVisible_(homeProject_(events.concat([event])), session) : null;
-    const ss = conexion_();
-    let sh = ss.getSheetByName(HOME_SHEET_);
+      ? homeVisible_(homeProject_(events.concat([event])), session, format) : null;
     if (!sh) sh = ss.insertSheet(HOME_SHEET_);
     if (sh.getLastRow() < 1) {
       sh.appendRow(HOME_HEADERS_);
@@ -749,7 +751,7 @@ function homeExecute(token, request) {
     return {
       ok: true,
       id: event.id,
-      state: next || homeVisible_(homeProject_(events.concat([event])), session),
+      state: next || homeVisible_(homeProject_(events.concat([event])), session, format),
     };
   } finally {
     lock.releaseLock();

@@ -65,7 +65,6 @@
     </>;
   }
 
-  const { useState, useEffect, useMemo, useRef } = React;
 
   // --- HELPERS DE FORMATO ---
   const money = (n) => {
@@ -118,12 +117,12 @@
 
   function PrestamosOtorgarView({ user }) {
     // Datos
-    const [loans, setLoans] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const [clients, setClients] = useState([]); 
+    const [loans, setLoans] = React.useState([]);
+    const [loading, setLoading] = React.useState(false);
+    const [clients, setClients] = React.useState([]);
     
     // Stats calculados en cliente
-    const stats = useMemo(() => {
+    const stats = React.useMemo(() => {
       let activos = 0, insoluto = 0, vencido = 0, prox = 0;
       loans.forEach(l => {
         if (l.estado === "Activo") {
@@ -138,17 +137,17 @@
     }, [loans]);
 
     // Modales y Selección
-    const [selLoan, setSelLoan] = useState(null); // Préstamo seleccionado (resumen de lista)
-    const [detail, setDetail] = useState(null);   // Detalle completo traído del backend
-    const [detailTab, setDetailTab] = useState("cuotas");
-    const [disbursement, setDisbursement] = useState(null);
+    const [selLoan, setSelLoan] = React.useState(null); // Préstamo seleccionado (resumen de lista)
+    const [detail, setDetail] = React.useState(null);   // Detalle completo traído del backend
+    const [detailTab, setDetailTab] = React.useState("cuotas");
+    const [disbursement, setDisbursement] = React.useState(null);
     const [disbursementError, setDisbursementError] = useHomeError();
-    const disbursing = useRef(false);
+    const disbursing = React.useRef(false);
     const canDisburse = detail?.prestamo?.idPrestamo === selLoan?.idPrestamo &&
       ["borrador", "solicitado"].includes(String(detail?.prestamo?.estado || "").toLowerCase());
     
     // Formulario Nuevo
-    const [newForm, setNewForm] = useState({
+    const [newForm, setNewForm] = React.useState({
       idPersona: "", 
       montoPrincipal: "", 
       tasaMensualPct: 5,
@@ -158,20 +157,20 @@
     });
 
     // Formulario Pago
-    const [payForm, setPayForm] = useState({
+    const [payForm, setPayForm] = React.useState({
       mode: "PROXIMA_CUOTA", // PROXIMA_CUOTA | MONTO_LIBRE | LIQUIDAR_HOY
       amount: 0,
       date: homeLegacyPaymentNow().slice(0,10),
       notes: "",
       preview: null // Para mostrar desglose antes de confirmar
     });
-    const [payLoading, setPayLoading] = useState(false);
-    const [paymentRecovery, setPaymentRecovery] = useState(null);
-    const submittingPayment = useRef(false);
-    const paymentPreview = useRef(0);
+    const [payLoading, setPayLoading] = React.useState(false);
+    const [paymentRecovery, setPaymentRecovery] = React.useState(null);
+    const submittingPayment = React.useRef(false);
+    const paymentPreview = React.useRef(0);
 
     // --- CARGA INICIAL ---
-    useEffect(() => {
+    React.useEffect(() => {
       loadLoans();
       loadClients();
     }, []);

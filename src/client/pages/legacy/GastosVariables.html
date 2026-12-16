@@ -5,7 +5,6 @@
    * - Detalle + registro de pagos (abonos)
    * Referencia visual: GastosFijosView
    */
-  const { useEffect, useMemo, useState } = React;
 
   function bsModalShow(id) {
     const el = document.getElementById(id);
@@ -122,20 +121,20 @@
 
   function GastosVariablesView({ user }) {
     // data
-    const [loading, setLoading] = useState(false);
-    const [saving, setSaving] = useState(false);
+    const [loading, setLoading] = React.useState(false);
+    const [saving, setSaving] = React.useState(false);
     const [error, setError] = useHomeError();
-    const [items, setItems] = useState([]);
-    const [personas, setPersonas] = useState([]);
+    const [items, setItems] = React.useState([]);
+    const [personas, setPersonas] = React.useState([]);
 
     // filtros
-    const [fTipo, setFTipo] = useState("");
-    const [fDeudorId, setFDeudorId] = useState("");
-    const [fAcreedorId, setFAcreedorId] = useState("");
-    const [fEstado, setFEstado] = useState("");
-    const [fFrom, setFFrom] = useState("");
-    const [fTo, setFTo] = useState("");
-    const [q, setQ] = useState("");
+    const [fTipo, setFTipo] = React.useState("");
+    const [fDeudorId, setFDeudorId] = React.useState("");
+    const [fAcreedorId, setFAcreedorId] = React.useState("");
+    const [fEstado, setFEstado] = React.useState("");
+    const [fFrom, setFFrom] = React.useState("");
+    const [fTo, setFTo] = React.useState("");
+    const [q, setQ] = React.useState("");
 
     // form gasto
     const emptyForm = {
@@ -148,22 +147,22 @@
       descripcion: "",
       monto: "",
     };
-    const [form, setForm] = useState({ ...emptyForm });
+    const [form, setForm] = React.useState({ ...emptyForm });
 
     // detalle
-    const [selected, setSelected] = useState(null);
+    const [selected, setSelected] = React.useState(null);
 
     // pago form
-    const [pago, setPago] = useState({ fechaPago: "", monto: "", nota: "" });
-    const [paying, setPaying] = useState(false);
+    const [pago, setPago] = React.useState({ fechaPago: "", monto: "", nota: "" });
+    const [paying, setPaying] = React.useState(false);
 
-    const personaById = useMemo(() => {
+    const personaById = React.useMemo(() => {
       const map = {};
       (personas || []).forEach(p => { map[String(p.id || "").trim()] = p; });
       return map;
     }, [personas]);
 
-    const tiposBase = useMemo(() => ([
+    const tiposBase = React.useMemo(() => ([
       "Amazon",
       "Envíos",
       "Supermercado",
@@ -171,7 +170,7 @@
       "Otro",
     ]), []);
 
-    const tiposDetectados = useMemo(() => {
+    const tiposDetectados = React.useMemo(() => {
       const s = new Set();
       (items || []).forEach(it => {
         const t = String(it.tipo || "").trim();
@@ -229,7 +228,7 @@
       }
     }
 
-    useEffect(() => {
+    React.useEffect(() => {
       loadPersonas();
       loadData();
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -238,7 +237,7 @@
     // Nota: Los filtros NO aplican automáticamente.
     // El usuario define valores y luego presiona "Filtrar".
 
-    const computed = useMemo(() => {
+    const computed = React.useMemo(() => {
       const list = items || [];
       const total = list.reduce((a, r) => a + Number(r.monto || 0), 0);
       const abonado = list.reduce((a, r) => a + Number(r.abonado || 0), 0);
