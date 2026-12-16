@@ -1,0 +1,863 @@
+{
+  "browserCpuThrottle": 4,
+  "browser": [
+    {
+      "size": 100,
+      "name": "antes",
+      "interactionMs": 14911,
+      "loginDashboardMs": 594,
+      "historyMs": 489,
+      "inputMs": 67,
+      "rafScrollFps": 61.3,
+      "longTasks": 12,
+      "maxTaskMs": 12245,
+      "heapBytes": 29527216,
+      "jsBytes": 5807057,
+      "historyRows": 92,
+      "rpc": [
+        {
+          "rpc": "login",
+          "timing": 94.926,
+          "bytes": 59620
+        }
+      ],
+      "errors": []
+    },
+    {
+      "size": 100,
+      "name": "despues",
+      "interactionMs": 1116,
+      "loginDashboardMs": 492,
+      "historyMs": 529,
+      "inputMs": 50,
+      "rafScrollFps": 60.2,
+      "longTasks": 6,
+      "maxTaskMs": 251,
+      "heapBytes": 7080916,
+      "jsBytes": 607485,
+      "historyRows": 40,
+      "rpc": [
+        {
+          "rpc": "login",
+          "timing": 88.96,
+          "bytes": 59620
+        },
+        {
+          "rpc": "homeGetHistory",
+          "timing": 5.245,
+          "bytes": 11844
+        }
+      ],
+      "errors": []
+    },
+    {
+      "size": 1000,
+      "name": "antes",
+      "interactionMs": 14397,
+      "loginDashboardMs": 658,
+      "historyMs": 2452,
+      "inputMs": 66,
+      "rafScrollFps": 60.2,
+      "longTasks": 12,
+      "maxTaskMs": 11867,
+      "heapBytes": 31582708,
+      "jsBytes": 5807057,
+      "historyRows": 992,
+      "rpc": [
+        {
+          "rpc": "login",
+          "timing": 135.248,
+          "bytes": 628870
+        }
+      ],
+      "errors": []
+    },
+    {
+      "size": 1000,
+      "name": "despues",
+      "interactionMs": 1160,
+      "loginDashboardMs": 562,
+      "historyMs": 593,
+      "inputMs": 50,
+      "rafScrollFps": 60.2,
+      "longTasks": 7,
+      "maxTaskMs": 254,
+      "heapBytes": 6457036,
+      "jsBytes": 607485,
+      "historyRows": 40,
+      "rpc": [
+        {
+          "rpc": "login",
+          "timing": 108.961,
+          "bytes": 628870
+        },
+        {
+          "rpc": "homeGetHistory",
+          "timing": 22.568,
+          "bytes": 11946
+        }
+      ],
+      "errors": []
+    },
+    {
+      "size": 5000,
+      "name": "antes",
+      "interactionMs": 15007,
+      "loginDashboardMs": 1772,
+      "historyMs": 10621,
+      "inputMs": 67,
+      "rafScrollFps": 60.2,
+      "longTasks": 12,
+      "maxTaskMs": 12279,
+      "heapBytes": 96314612,
+      "jsBytes": 5807057,
+      "historyRows": 4992,
+      "rpc": [
+        {
+          "rpc": "login",
+          "timing": 1208.662,
+          "bytes": 3184870
+        }
+      ],
+      "errors": []
+    },
+    {
+      "size": 5000,
+      "name": "despues",
+      "interactionMs": 3423,
+      "loginDashboardMs": 1007,
+      "historyMs": 1111,
+      "inputMs": 67,
+      "rafScrollFps": 60.6,
+      "longTasks": 9,
+      "maxTaskMs": 274,
+      "heapBytes": 11989020,
+      "jsBytes": 607485,
+      "historyRows": 40,
+      "rpc": [
+        {
+          "rpc": "login",
+          "timing": 285.281,
+          "bytes": 3184870
+        },
+        {
+          "rpc": "homeGetHistory",
+          "timing": 108.561,
+          "bytes": 12048
+        }
+      ],
+      "errors": []
+    },
+    {
+      "size": 10000,
+      "name": "antes",
+      "interactionMs": 15923,
+      "loginDashboardMs": 5417,
+      "historyMs": 22730,
+      "inputMs": 67,
+      "rafScrollFps": 61,
+      "longTasks": 14,
+      "maxTaskMs": 18811,
+      "heapBytes": 136222960,
+      "jsBytes": 5807057,
+      "historyRows": 9992,
+      "rpc": [
+        {
+          "rpc": "login",
+          "timing": 4749.762,
+          "bytes": 6379870
+        }
+      ],
+      "errors": []
+    },
+    {
+      "size": 10000,
+      "name": "despues",
+      "interactionMs": 1185,
+      "loginDashboardMs": 1009,
+      "historyMs": 1111,
+      "inputMs": 66,
+      "rafScrollFps": 60.2,
+      "longTasks": 7,
+      "maxTaskMs": 201,
+      "heapBytes": 16929880,
+      "jsBytes": 607485,
+      "historyRows": 40,
+      "rpc": [
+        {
+          "rpc": "login",
+          "timing": 423.997,
+          "bytes": 6379870
+        },
+        {
+          "rpc": "homeGetHistory",
+          "timing": 218.12,
+          "bytes": 12048
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "million": [
+    {
+      "mode": "B",
+      "bytes": 142889,
+      "p50": 33.3,
+      "p95": 33.6,
+      "heap": 3387776,
+      "errors": []
+    },
+    {
+      "mode": "C",
+      "bytes": 160832,
+      "p50": 33.3,
+      "p95": 33.7,
+      "heap": 4526664,
+      "errors": []
+    }
+  ],
+  "touch": [
+    {
+      "name": "antes",
+      "height": 780,
+      "position": {
+        "viewport": 780,
+        "top": 14.949804306030273,
+        "height": 756,
+        "header": 105,
+        "contentClient": 754,
+        "contentScroll": 1084,
+        "bodyScrollable": "auto",
+        "innerModalScrollable": "hidden"
+      },
+      "reached": {
+        "actionVisible": true,
+        "scrollTop": 330,
+        "backgroundScroll": 161,
+        "headerVisible": false
+      },
+      "idleFrameMedian": 16.699999999999818
+    },
+    {
+      "name": "antes",
+      "height": 435,
+      "position": {
+        "viewport": 435,
+        "top": 12,
+        "height": 756,
+        "header": 105,
+        "contentClient": 754,
+        "contentScroll": 1084,
+        "bodyScrollable": "auto",
+        "innerModalScrollable": "hidden"
+      },
+      "reached": {
+        "actionVisible": true,
+        "scrollTop": 675,
+        "backgroundScroll": 161,
+        "headerVisible": false
+      },
+      "idleFrameMedian": 16.600000000000364
+    },
+    {
+      "name": "antes",
+      "height": 340,
+      "position": {
+        "viewport": 340,
+        "top": 12,
+        "height": 316,
+        "header": 105,
+        "contentClient": 314,
+        "contentScroll": 1084,
+        "bodyScrollable": "auto",
+        "innerModalScrollable": "hidden"
+      },
+      "reached": {
+        "actionVisible": true,
+        "scrollTop": 770,
+        "backgroundScroll": 161,
+        "headerVisible": false
+      },
+      "idleFrameMedian": 16.699999999999818
+    },
+    {
+      "name": "despues",
+      "height": 780,
+      "position": {
+        "viewport": 780,
+        "top": 0,
+        "height": 780,
+        "header": 105,
+        "contentClient": 675,
+        "contentScroll": 959,
+        "bodyScrollable": "auto",
+        "innerModalScrollable": "clip"
+      },
+      "reached": {
+        "actionVisible": true,
+        "scrollTop": 284,
+        "backgroundScroll": 161,
+        "headerVisible": true
+      },
+      "idleFrameMedian": 16.700000000000045
+    },
+    {
+      "name": "despues",
+      "height": 435,
+      "position": {
+        "viewport": 435,
+        "top": 0,
+        "height": 435,
+        "header": 105,
+        "contentClient": 330,
+        "contentScroll": 959,
+        "bodyScrollable": "auto",
+        "innerModalScrollable": "clip"
+      },
+      "reached": {
+        "actionVisible": true,
+        "scrollTop": 629,
+        "backgroundScroll": 161,
+        "headerVisible": true
+      },
+      "idleFrameMedian": 16.699999999999818
+    },
+    {
+      "name": "despues",
+      "height": 340,
+      "position": {
+        "viewport": 340,
+        "top": 0,
+        "height": 340,
+        "header": 105,
+        "contentClient": 235,
+        "contentScroll": 959,
+        "bodyScrollable": "auto",
+        "innerModalScrollable": "clip"
+      },
+      "reached": {
+        "actionVisible": true,
+        "scrollTop": 724,
+        "backgroundScroll": 161,
+        "headerVisible": true
+      },
+      "idleFrameMedian": 16.699999999999818
+    }
+  ],
+  "runtime": {
+    "version": 15,
+    "private": true,
+    "form": {
+      "vp": 360,
+      "top": 0,
+      "bottom": 341.75,
+      "formScroll": 912
+    },
+    "draftPreserved": true,
+    "historyPage": true,
+    "pageErrors": 0
+  },
+  "node": {
+    "before": [
+      {
+        "count": 100,
+        "bytes": 78003,
+        "read": {
+          "p50": 0.49,
+          "p95": 0.71
+        },
+        "replay": {
+          "p50": 0.52,
+          "p95": 0.95
+        },
+        "projection": {
+          "p50": 0.48,
+          "p95": 0.95
+        },
+        "serialize": {
+          "p50": 0.43,
+          "p95": 0.77
+        },
+        "total": {
+          "p50": 2.24,
+          "p95": 3
+        }
+      },
+      {
+        "count": 1000,
+        "bytes": 796172,
+        "read": {
+          "p50": 4.35,
+          "p95": 6.36
+        },
+        "replay": {
+          "p50": 25.35,
+          "p95": 29.36
+        },
+        "projection": {
+          "p50": 4.12,
+          "p95": 7.65
+        },
+        "serialize": {
+          "p50": 4.2,
+          "p95": 6.32
+        },
+        "total": {
+          "p50": 38.45,
+          "p95": 47.17
+        }
+      },
+      {
+        "count": 5000,
+        "bytes": 4020141,
+        "read": {
+          "p50": 20.91,
+          "p95": 36.03
+        },
+        "replay": {
+          "p50": 888.6,
+          "p95": 1103.04
+        },
+        "projection": {
+          "p50": 19.16,
+          "p95": 44.59
+        },
+        "serialize": {
+          "p50": 25.07,
+          "p95": 45.86
+        },
+        "total": {
+          "p50": 964.96,
+          "p95": 1216.86
+        }
+      },
+      {
+        "count": 10000,
+        "bytes": 8050141,
+        "read": {
+          "p50": 49.03,
+          "p95": 63.14
+        },
+        "replay": {
+          "p50": 3674.57,
+          "p95": 6307.54
+        },
+        "projection": {
+          "p50": 40.58,
+          "p95": 62.03
+        },
+        "serialize": {
+          "p50": 40.65,
+          "p95": 67.44
+        },
+        "total": {
+          "p50": 3789.82,
+          "p95": 6496.29
+        }
+      }
+    ],
+    "after": [
+      {
+        "count": 100,
+        "bytes": 44577,
+        "read": {
+          "p50": 0.66,
+          "p95": 0.93
+        },
+        "replay": {
+          "p50": 0.33,
+          "p95": 0.58
+        },
+        "projection": {
+          "p50": 0.11,
+          "p95": 0.14
+        },
+        "serialize": {
+          "p50": 0.25,
+          "p95": 0.43
+        },
+        "total": {
+          "p50": 1.33,
+          "p95": 1.85
+        }
+      },
+      {
+        "count": 1000,
+        "bytes": 456756,
+        "read": {
+          "p50": 4.33,
+          "p95": 7.64
+        },
+        "replay": {
+          "p50": 2.54,
+          "p95": 5.12
+        },
+        "projection": {
+          "p50": 0.61,
+          "p95": 1.41
+        },
+        "serialize": {
+          "p50": 2.85,
+          "p95": 4.73
+        },
+        "total": {
+          "p50": 10.74,
+          "p95": 16.86
+        }
+      },
+      {
+        "count": 5000,
+        "bytes": 2310735,
+        "read": {
+          "p50": 19.7,
+          "p95": 25.32
+        },
+        "replay": {
+          "p50": 12.62,
+          "p95": 21.55
+        },
+        "projection": {
+          "p50": 2.91,
+          "p95": 3.89
+        },
+        "serialize": {
+          "p50": 14.78,
+          "p95": 23.96
+        },
+        "total": {
+          "p50": 54.05,
+          "p95": 68.97
+        }
+      },
+      {
+        "count": 10000,
+        "bytes": 4628235,
+        "read": {
+          "p50": 42.83,
+          "p95": 44.69
+        },
+        "replay": {
+          "p50": 29.39,
+          "p95": 39.48
+        },
+        "projection": {
+          "p50": 5.39,
+          "p95": 9.67
+        },
+        "serialize": {
+          "p50": 30.58,
+          "p95": 31.59
+        },
+        "total": {
+          "p50": 106.1,
+          "p95": 115.7
+        }
+      }
+    ]
+  },
+  "appsScript": [
+    {
+      "events": 100,
+      "sameFinancialResult": true,
+      "samplesPerVariant": 5,
+      "metrics": {
+        "A": {
+          "read": {
+            "p50": 314,
+            "p95": 913
+          },
+          "replay": {
+            "p50": 3,
+            "p95": 3
+          },
+          "project": {
+            "p50": 4,
+            "p95": 6
+          },
+          "serialization": {
+            "p50": 1,
+            "p95": 1
+          },
+          "total": {
+            "p50": 322,
+            "p95": 920
+          },
+          "rpc": {
+            "p50": 2114,
+            "p95": 2635
+          },
+          "chars": {
+            "p50": 78478,
+            "p95": 78478
+          }
+        },
+        "B": {
+          "read": {
+            "p50": 139,
+            "p95": 227
+          },
+          "replay": {
+            "p50": 2,
+            "p95": 3
+          },
+          "project": {
+            "p50": 3,
+            "p95": 6
+          },
+          "serialization": {
+            "p50": 1,
+            "p95": 1
+          },
+          "total": {
+            "p50": 144,
+            "p95": 234
+          },
+          "rpc": {
+            "p50": 2303,
+            "p95": 2476
+          },
+          "chars": {
+            "p50": 45119,
+            "p95": 45119
+          }
+        }
+      }
+    },
+    {
+      "events": 1000,
+      "sameFinancialResult": true,
+      "samplesPerVariant": 5,
+      "metrics": {
+        "A": {
+          "read": {
+            "p50": 271,
+            "p95": 400
+          },
+          "replay": {
+            "p50": 34,
+            "p95": 62
+          },
+          "project": {
+            "p50": 10,
+            "p95": 18
+          },
+          "serialization": {
+            "p50": 9,
+            "p95": 14
+          },
+          "total": {
+            "p50": 356,
+            "p95": 459
+          },
+          "rpc": {
+            "p50": 2501,
+            "p95": 2808
+          },
+          "chars": {
+            "p50": 795760,
+            "p95": 795760
+          }
+        },
+        "B": {
+          "read": {
+            "p50": 166,
+            "p95": 249
+          },
+          "replay": {
+            "p50": 7,
+            "p95": 29
+          },
+          "project": {
+            "p50": 3,
+            "p95": 27
+          },
+          "serialization": {
+            "p50": 8,
+            "p95": 34
+          },
+          "total": {
+            "p50": 256,
+            "p95": 275
+          },
+          "rpc": {
+            "p50": 1854,
+            "p95": 2244
+          },
+          "chars": {
+            "p50": 457408,
+            "p95": 457408
+          }
+        }
+      }
+    },
+    {
+      "events": 5000,
+      "sameFinancialResult": true,
+      "samplesPerVariant": 5,
+      "metrics": {
+        "A": {
+          "read": {
+            "p50": 444,
+            "p95": 679
+          },
+          "replay": {
+            "p50": 1197,
+            "p95": 6674
+          },
+          "project": {
+            "p50": 34,
+            "p95": 99
+          },
+          "serialization": {
+            "p50": 56,
+            "p95": 339
+          },
+          "total": {
+            "p50": 1739,
+            "p95": 7791
+          },
+          "rpc": {
+            "p50": 3644,
+            "p95": 12646
+          },
+          "chars": {
+            "p50": 4013242,
+            "p95": 4013242
+          }
+        },
+        "B": {
+          "read": {
+            "p50": 366,
+            "p95": 827
+          },
+          "replay": {
+            "p50": 26,
+            "p95": 37
+          },
+          "project": {
+            "p50": 7,
+            "p95": 11
+          },
+          "serialization": {
+            "p50": 60,
+            "p95": 101
+          },
+          "total": {
+            "p50": 434,
+            "p95": 976
+          },
+          "rpc": {
+            "p50": 2534,
+            "p95": 3121
+          },
+          "chars": {
+            "p50": 2309897,
+            "p95": 2309897
+          }
+        }
+      }
+    },
+    {
+      "events": 10000,
+      "sameFinancialResult": true,
+      "samplesPerVariant": 5,
+      "metrics": {
+        "A": {
+          "read": {
+            "p50": 733,
+            "p95": 856
+          },
+          "replay": {
+            "p50": 6716,
+            "p95": 7285
+          },
+          "project": {
+            "p50": 46,
+            "p95": 69
+          },
+          "serialization": {
+            "p50": 150,
+            "p95": 184
+          },
+          "total": {
+            "p50": 7651,
+            "p95": 8253
+          },
+          "rpc": {
+            "p50": 10012,
+            "p95": 10228
+          },
+          "chars": {
+            "p50": 8040742,
+            "p95": 8040742
+          }
+        },
+        "B": {
+          "read": {
+            "p50": 482,
+            "p95": 668
+          },
+          "replay": {
+            "p50": 54,
+            "p95": 62
+          },
+          "project": {
+            "p50": 14,
+            "p95": 22
+          },
+          "serialization": {
+            "p50": 120,
+            "p95": 180
+          },
+          "total": {
+            "p50": 678,
+            "p95": 925
+          },
+          "rpc": {
+            "p50": 2892,
+            "p95": 3042
+          },
+          "chars": {
+            "p50": 4629897,
+            "p95": 4629897
+          }
+        }
+      }
+    }
+  ],
+  "legacyDialogs": [
+    {
+      "tab": "Fijos",
+      "width": 375,
+      "layout": {
+        "modal": "auto",
+        "body": "visible",
+        "window": 430,
+        "client": 430,
+        "total": 817
+      }
+    },
+    {
+      "tab": "Variables",
+      "width": 375,
+      "layout": {
+        "modal": "auto",
+        "body": "visible",
+        "window": 430,
+        "client": 430,
+        "total": 725
+      }
+    }
+  ],
+  "isolatedClosure": {
+    "baseVersion": 7,
+    "baseFileCount": 47,
+    "temporaryDeployments": 0,
+    "fictitiousWorkbookOwnerOnly": true
+  },
+  "isolatedBaselineWorkbook": {
+    "sheets": 7,
+    "homeEvents": 58,
+    "contentEqual": true
+  }
+}
