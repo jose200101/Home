@@ -200,6 +200,15 @@
   }
   .home-attention-list button:hover { background: var(--home-soft); }
   .home-attention-list button span { text-decoration: underline; text-underline-offset: .15em; }
+  .home-history-dates {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+    gap: .45rem .75rem;
+    margin: .5rem 0;
+  }
+  .home-history-dates dt { font-size: .75rem; color: var(--home-muted); }
+  .home-history-dates dd { margin: 0; font-size: .85rem; }
+  .home-history-row > div:first-child { min-width: 0; flex: 1; }
   .home-panel {
     background: var(--home-surface);
     border: 1px solid var(--home-line);

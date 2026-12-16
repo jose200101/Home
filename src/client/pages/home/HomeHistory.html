@@ -1,0 +1,127 @@
+<script>
+  const homeHistoryCategories = {
+    purchase: "Compra ocasional", service: "Acuerdo de servicio", invoice: "Factura",
+    providerPayment: "Pago al proveedor", loan: "Préstamo", debt: "Deuda", payment: "Abono",
+    correction: "Corrección", credit: "Aplicación de crédito", refund: "Devolución de crédito",
+    audit: "Administración del hogar",
+  };
+  const homeHistoryStatuses = {
+    registered: ["Registro", "neutral"], pending: ["Pendiente", "warning"],
+    accepted: ["Aceptación registrada", "success"], approved: ["Aprobado", "success"],
+    confirmed: ["Confirmado", "success"], rejected: ["Rechazado", "danger"],
+    cancelled: ["Cancelado", "neutral"], voided: ["Anulado", "neutral"],
+  };
+
+  function homeHistoryDay(value, criterion) {
+    if (typeof value !== "string") return "";
+    if (criterion === "activity") return /^\d{4}-\d{2}-\d{2}T/.test(value) ? homeDashboardDate(value) : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
+    const instant = new Date(value + "T12:00:00Z");
+    return !Number.isNaN(instant.getTime()) && instant.toISOString().slice(0, 10) === value ? value : "";
+  }
+
+  function homeHistoryRows(entries, filters) {
+    const { type, status, person, from, to, criterion } = filters;
+    if (from && to && from > to) return [];
+    return entries.filter(entry => {
+      if ((type && type !== entry.category) || (status && status !== entry.status) ||
+          (person && !entry.parties.includes(person))) return false;
+      if (!from && !to) return true;
+      const date = homeHistoryDay(criterion === "effective" ? entry.effectiveDate : entry.at, criterion);
+      return !!date && (!from || date >= from) && (!to || date <= to);
+    });
+  }
+</script>
+
+<script type="text/babel">
+  const homeHistoryEffective = new Intl.DateTimeFormat("es-HN", {
+    timeZone: "America/Tegucigalpa", day: "numeric", month: "short", year: "numeric",
+  });
+
+  function HomeHistory({ data, inboxRows, name, onReview, onVoid }) {
+    const [filters, setFilters] = React.useState({
+      type: "", status: "", person: "", from: "", to: "", criterion: "activity",
+    });
+    const entries = data.activity || [];
+    const rows = homeHistoryRows(entries, filters);
+    const people = new Set(entries.flatMap(entry => entry.parties));
+    const pending = new Map(inboxRows.filter(row => row.scope === "personal").map(row => [row.key, row]));
+    function change(key) {
+      return event => setFilters(previous => ({ ...previous, [key]: event.target.value }));
+    }
+    return (
+      <section className="home-panel" aria-labelledby="home-history-heading">
+        <h2 id="home-history-heading">Historial</h2>
+        <div className="home-filters">
+          <HomeField label="Tipo de operación">
+            <select value={filters.type} onChange={change("type")}>
+              <option value="">Todos los tipos</option>
+              {Object.entries(homeHistoryCategories).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </HomeField>
+          <HomeField label="Estado">
+            <select value={filters.status} onChange={change("status")}>
+              <option value="">Todos los estados</option>
+              {Object.entries(homeHistoryStatuses).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </HomeField>
+          <HomeField label={data.admin ? "Cuenta" : "Integrante relacionado"}>
+            <select value={filters.person} onChange={change("person")}>
+              <option value="">Todos los visibles</option>
+              {data.people.filter(person => data.admin || people.has(person.id)).map(person => (
+                <option key={person.id} value={person.id}>{person.name}</option>
+              ))}
+            </select>
+          </HomeField>
+          <HomeField label="Criterio de fecha" hint="La actividad usa el momento del registro o de la decisión.">
+            <select value={filters.criterion} onChange={change("criterion")}>
+              <option value="activity">Fecha de actividad</option>
+              <option value="effective">Fecha efectiva</option>
+            </select>
+          </HomeField>
+          <HomeField label="Fecha desde"><input type="date" value={filters.from} onChange={change("from")} /></HomeField>
+          <HomeField label="Fecha hasta"><input type="date" value={filters.to} onChange={change("to")} /></HomeField>
+        </div>
+        {filters.from && filters.to && filters.from > filters.to && (
+          <p role="alert">La fecha desde debe ser anterior o igual a la fecha hasta.</p>
+        )}
+        {!rows.length && <p>No hay movimientos para los filtros seleccionados.</p>}
+        {rows.map(entry => {
+          const [status, tone] = homeHistoryStatuses[entry.status];
+          const date = homeHistoryDay(entry.effectiveDate, "effective");
+          const review = !entry.decidedAt && pending.get(entry.requestKey);
+          const title = entry.concept || homeLabels[entry.type] || "Movimiento del hogar";
+          return <article className="home-list-row home-history-row" key={entry.id} aria-label={title}>
+            <div>
+              <strong>{title}</strong>
+              <small>{homeHistoryCategories[entry.category]} · {homeLabels[entry.type] || "Actividad"}</small>
+              {!!entry.parties.length && <small>{entry.parties.map(name).join(" · ")}</small>}
+              {entry.note && entry.note !== entry.concept && <small>{entry.note}</small>}
+              <dl className="home-history-dates">
+                <div><dt>Fecha efectiva</dt><dd>{date ? <time dateTime={date}>{homeHistoryEffective.format(new Date(date + "T12:00:00Z"))}</time> : "No disponible"}</dd></div>
+                <div><dt>Registrada</dt><dd>{homeFormatTimestamp(entry.registeredAt)}</dd></div>
+                <div><dt>Decidida</dt><dd>{homeFormatTimestamp(entry.decidedAt)}</dd></div>
+                <div><dt>Actividad</dt><dd>{homeFormatTimestamp(entry.at)}</dd></div>
+              </dl>
+              {data.admin && <details className="home-record-details">
+                <summary>Referencia del movimiento</summary>
+                <dl>
+                  <dt>Identificador del registro</dt><dd>{entry.id}</dd>
+                  {entry.actorRef && <><dt>Registrado por</dt><dd>{entry.actorName || entry.actorRef}</dd></>}
+                </dl>
+              </details>}
+            </div>
+            <div className="home-right">
+              {Number.isSafeInteger(entry.cents) && <strong>{homeMoney(entry.cents)}</strong>}
+              <HomeBadge tone={tone}>{status}</HomeBadge>
+              {review && <button type="button" className="home-btn home-btn-light"
+                aria-label={"Revisar: " + review.concept}
+                onClick={event => onReview(event, review, review.primary || "accept")}>Revisar</button>}
+              {entry.canVoid && <button type="button" className="home-link home-danger" onClick={event => onVoid(event, entry)}>Revertir</button>}
+            </div>
+          </article>;
+        })}
+      </section>
+    );
+  }
+</script>

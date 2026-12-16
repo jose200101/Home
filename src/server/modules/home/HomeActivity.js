@@ -38,3 +38,139 @@ function homeInboxMetadata_(state, visible, session) {
   }
   return { personId, agreements, registered };
 }
+
+function homeActivityAgreement_(event) {
+  if (["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "EXPENSE_RESPOND"].includes(event.type))
+    return event.data.agreement;
+  return homeIsAgreementType_(event.type) ? event.data : null;
+}
+
+function homeActivityVersionKey_(agreement) {
+  return agreement.resourceId + ":" + agreement.version;
+}
+
+/** La actividad usa exclusivamente referencias que ya pasaron la proyección de permisos. */
+function homeFinancialActivity_(state, visible, session) {
+  const index = values => new Map(values.map(value => [value.id, value]));
+  const events = state.sourceEvents || [];
+  const byEvent = index(events);
+  const obligations = index(visible.obligations);
+  const payments = index(visible.payments);
+  const loans = index(visible.loans);
+  const corrections = index(visible.corrections);
+  const creditOperations = index(visible.creditOperations);
+  const credits = index(visible.credits);
+  const resources = new Map(visible.expenseResources.map(resource => [resource.resourceId, resource]));
+  const charges = index(visible.charges.filter(charge => !charge.paymentOnly));
+  const versions = new Map();
+  for (const agreement of visible.agreements) {
+    for (const version of [...agreement.history, agreement.active, agreement.pending].filter(Boolean)) {
+      versions.set(agreement.resourceId + ":" + version.version, { agreement, version });
+    }
+  }
+  const proposals = new Map();
+  const finalDecisions = new Map();
+  for (const event of events) {
+    const data = homeActivityAgreement_(event);
+    if (!data) continue;
+    const key = homeActivityVersionKey_(data);
+    if (data.command?.type === "PROPOSE") proposals.set(key, event);
+    else finalDecisions.set(key, event.id);
+  }
+  const audit = index(state.audit);
+  const names = new Map(state.people.filter(person => person.userId).map(person => [person.userId, person.name]));
+  return events.flatMap(event => {
+    const d = event.data;
+    const agreementEvent = homeActivityAgreement_(event);
+    const summary = audit.get(event.id);
+    let entry;
+    let decision = "";
+    if (agreementEvent) {
+      const key = homeActivityVersionKey_(agreementEvent);
+      const scope = versions.get(key);
+      if (!scope) return [];
+      const { agreement, version } = scope;
+      const details = resources.get(agreement.resourceId)?.versions.find(item => item.version === version.version);
+      const proposal = proposals.get(key);
+      const command = agreementEvent.command;
+      if (command?.type === "RESPOND") {
+        const own = event.actor === session.id;
+        if (!session.admin && !own) {
+          // Al integrante se le muestra el resultado común, no los votos individuales ajenos.
+          if (finalDecisions.get(key) !== event.id || !["approved", "rejected"].includes(version.status)) return [];
+          decision = version.status === "approved" ? "approved" : "rejected";
+        } else decision = command.decision === "accept" ? "accepted" : "rejected";
+      } else if (command?.type === "CANCEL") decision = "cancelled";
+      entry = {
+        category: agreement.kind === "recurring" ? "service" : "purchase",
+        concept: details?.name || agreement.templateName || (agreement.kind === "recurring" ? "Acuerdo de servicio" : "Acuerdo de compra"),
+        parties: [version.payerId, ...version.participants.map(person => person.personId)],
+        effectiveDate: details?.date, cents: version.amountCents, registeredAt: proposal?.at,
+        requestKey: "agreement:" + key, pending: version.status === "pending",
+      };
+    } else if (["CHARGE", "FUND", "EXPENSE_INVOICE", "EXPENSE_PAY"].includes(event.type)) {
+      const charge = charges.get(d.chargeId || event.id);
+      if (charge) {
+        const paid = event.type === "FUND" || event.type === "EXPENSE_PAY";
+        if (paid) decision = "confirmed";
+        entry = { category: paid ? "providerPayment" : "invoice", concept: charge.name,
+          parties: [charge.payerId, ...charge.shares.map(share => share.personId)],
+          effectiveDate: d.date, cents: d.cents ?? charge.cents, registeredAt: event.at };
+      }
+    } else if (event.type === "DEBT") {
+      const ob = obligations.get(event.id);
+      if (ob) entry = { category: "debt", concept: ob.name, parties: [ob.debtorId, ob.creditorId],
+        effectiveDate: d.date, cents: d.cents, registeredAt: event.at };
+    } else if (["PAYMENT", "CONFIRM", "REJECT", "REIMBURSEMENT_DECLARE", "REIMBURSEMENT_DECIDE"].includes(event.type)) {
+      const payment = payments.get(d.paymentId || event.id);
+      if (payment) {
+        if (event.type === "CONFIRM" || d.decision === "confirm") decision = "confirmed";
+        if (event.type === "REJECT" || d.decision === "reject") decision = "rejected";
+        entry = { category: "payment", concept: obligations.get(payment.obligationId)?.name || "Abono entre integrantes",
+          parties: [payment.debtorId, payment.creditorId], effectiveDate: payment.date, cents: payment.cents,
+          registeredAt: byEvent.get(payment.id)?.at, requestKey: "payment:" + payment.id, pending: payment.status === "pending",
+          canVoid: session.admin && event.type === "PAYMENT" && !payment.expenseKind && !payment.loanId };
+      }
+    } else if (homeIsLoanType_(event.type)) {
+      const loan = loans.get(d.loanId || event.id);
+      if (loan) {
+        if (event.type === "LOAN_DECIDE") decision = { accept: "accepted", reject: "rejected", cancel: "cancelled" }[d.decision];
+        entry = { category: "loan", concept: loan.name, parties: [loan.creditorId, loan.debtorId],
+          effectiveDate: loan.date, cents: loan.cents, registeredAt: byEvent.get(loan.id)?.at,
+          requestKey: "loan:" + loan.id, pending: loan.status === "pending" };
+      }
+    } else if (homeIsCorrectionType_(event.type)) {
+      const correction = corrections.get(d.correctionId || event.id);
+      if (correction) {
+        if (event.type === "CORRECTION_DECIDE") decision = d.decision === "accept" ? "accepted" : "rejected";
+        entry = { category: "correction", concept: obligations.get(correction.obligationId)?.name || "Corrección",
+          parties: [correction.debtorId, correction.creditorId], cents: correction.proposedCents,
+          registeredAt: byEvent.get(correction.id)?.at, requestKey: "correction:" + correction.id,
+          pending: correction.status === "pending" };
+      }
+    } else if (homeIsCreditType_(event.type)) {
+      const operation = creditOperations.get(d.operationId || event.id);
+      if (operation) {
+        if (event.type === "CREDIT_DECIDE") decision = d.decision === "accept" ? "confirmed" : "rejected";
+        const source = credits.get(operation.creditId);
+        entry = { category: operation.kind === "refund" ? "refund" : "credit",
+          concept: obligations.get(operation.obligationId || source?.obligationId)?.name || "Crédito por corrección",
+          parties: [operation.holderId, operation.beneficiaryId], cents: operation.cents,
+          registeredAt: byEvent.get(operation.id)?.at, requestKey: "credit:" + operation.id,
+          pending: operation.status === "pending" };
+      }
+    }
+    if (!entry && session.admin) {
+      entry = { category: "audit", concept: d.name || "", registeredAt: event.at, parties: [] };
+    }
+    if (!entry) return [];
+    return [{
+      ...entry, id: event.id, type: event.type, at: event.at,
+      parties: [...new Set(entry.parties.filter(Boolean))],
+      status: summary?.voided || event.type === "VOID" ? "voided" : decision || (entry.pending ? "pending" : "registered"),
+      decidedAt: decision ? event.at : "",
+      ...((!agreementEvent || session.admin || event.actor === session.id) && { note: summary?.note || "" }),
+      ...(session.admin && { actorName: names.get(event.actor) || "", actorRef: event.actor }),
+    }];
+  }).reverse();
+}

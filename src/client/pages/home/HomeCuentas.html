@@ -179,8 +179,6 @@
     const isPurchase = modal === "EXPENSE_PURCHASE";
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
     const people = React.useMemo(() => new Map((data?.people || []).map(p => [p.id, p.name])), [data?.people]);
-    const actors = React.useMemo(() => new Map((data?.people || []).filter(p => p.userId)
-      .map(p => [p.userId, p.name])), [data?.people]);
     const name = React.useCallback((id) => people.get(id) ||
       (id ? "Integrante archivado" : "Proveedor"), [people]);
     const activePeople = React.useMemo(() => (data?.people || []).filter(p => p.active), [data?.people]);
@@ -373,7 +371,6 @@
       (!personId || p.debtorId === personId || p.creditorId === personId) &&
       (!period || p.date.slice(0, 7) === period),
     );
-    const historicalPayments = filteredPayments.filter((p) => !Object.hasOwn(p, "canDecideReimbursement"));
     const historicalObligations = obs.filter((o) => !o.reimbursement);
     const pendingPayments = (data?.payments || []).filter(
       (p) => p.status === "pending" && !Object.hasOwn(p, "canDecideReimbursement"),
@@ -539,7 +536,7 @@
                 al administrador que la vincule en Integrantes.
               </div>
             )}
-            {["summary", "debts", "history", "charges"].includes(tab) &&
+            {["summary", "debts", "charges"].includes(tab) &&
               (tab !== "summary" || data.admin || data.me) && (
               <div className={tab === "summary" ? "home-filters home-dashboard-filters" : "home-filters"}>
                 {data.admin ? (
@@ -607,13 +604,13 @@
                 <HomeHistoricalAgreements data={data} personId={personId} name={name} onOpen={open} />
               </>
             )}
-            {["charges", "debts", "history"].includes(tab) && (
+            {["charges", "debts"].includes(tab) && (
               <HomeReimbursements
                 key={tab} tab={tab} obligations={obs} allObligations={allObs} payments={filteredPayments}
                 token={token} today={today} name={name} onState={setData}
               />
             )}
-            {["charges", "debts", "history"].includes(tab) && (
+            {["charges", "debts"].includes(tab) && (
               <HomeCorrections key={"corrections-" + tab} tab={tab} data={data} obligations={obs}
                 personId={personId} period={period} token={token} name={name}
                 onState={setData} onCredits={() => setTab("credits")} />
@@ -1055,91 +1052,8 @@
               <HomeCredits data={data} token={token} name={name} onState={setData} />
             )}
             {tab === "history" && (
-              <>
-                <section className="home-panel">
-                  <h2>Historial de pagos directos</h2>
-                  {historicalPayments
-                    .slice()
-                    .reverse()
-                    .map((p) => (
-                      <div className="home-list-row" key={p.id}>
-                        <div>
-                          <strong>
-                            {homeMoney(p.cents)} · {name(p.debtorId)} →{" "}
-                            {name(p.creditorId)}
-                          </strong>
-                          <small>
-                            {p.date}{p.note ? " · " + p.note : ""}
-                          </small>
-                        </div>
-                        <div className="home-actions">
-                          <HomeBadge tone={{ pending: "warning", confirmed: "success", rejected: "danger" }[p.status]}>
-                            {
-                              {
-                                pending: "Pago por confirmar",
-                                confirmed: "Confirmado",
-                                rejected: "Rechazado",
-                              }[p.status]
-                            }
-                          </HomeBadge>
-                          {data.admin && !p.expenseKind && !p.loanId && (
-                            <button
-                              className="home-link home-danger"
-                              onClick={(event) =>
-                                open(event, "VOID", {
-                                  targetId: p.id,
-                                  name: "Pago de " + homeMoney(p.cents),
-                                })
-                              }
-                            >
-                              Revertir
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  {!historicalPayments.length && (
-                    <HomeEmpty icon="bi-clock-history" title="Sin pagos para esta selección">
-                      Los pagos registrados aparecerán aquí.
-                    </HomeEmpty>
-                  )}
-                </section>
-                {data.admin && (
-                  <section className="home-panel">
-                    <h2>Historial de cambios</h2>
-                    <p>
-                      Las correcciones conservan el registro original y su motivo.
-                    </p>
-                    {data.audit
-                      .slice()
-                      .reverse()
-                      .map((e) => (
-                        <div className="home-list-row" key={e.id}>
-                          <div>
-                            <strong>
-                              {homeLabels[e.type] || "Movimiento registrado"}
-                              {e.voided ? " · anulado" : ""}
-                            </strong>
-                            {e.note && <small>{e.note}</small>}
-                            {actors.has(e.actor) && <small>Registrado por {actors.get(e.actor)}</small>}
-                            <details className="home-record-details">
-                              <summary>Referencia del movimiento</summary>
-                              <dl>
-                                <dt>Identificador del registro</dt><dd>{e.id}</dd>
-                                {!actors.has(e.actor) && e.actor && <><dt>Identificador de la cuenta</dt><dd>{e.actor}</dd></>}
-                              </dl>
-                            </details>
-                          </div>
-                          <small>
-                            {new Date(e.at).toLocaleString("es-HN", {
-                              timeZone: "America/Tegucigalpa",
-                            })}
-                          </small>
-                        </div>
-                      ))}
-                  </section>
-                )}
-              </>
+              <HomeHistory data={data} inboxRows={inboxRows} name={name} onReview={reviewInbox}
+                onVoid={(event, entry) => open(event, "VOID", { targetId: entry.id, name: "Pago de " + homeMoney(entry.cents) })} />
             )}
             {tab === "settings" && data.admin && (
               <>

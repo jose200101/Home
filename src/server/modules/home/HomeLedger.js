@@ -402,6 +402,7 @@ function homeVisible_(state, session) {
   homeCorrectionsVisible_(state, result, session);
   result.creditTotals = homeCreditTotals_(result.credits);
   result.inbox = homeInboxMetadata_(state, result, session);
+  result.activity = homeFinancialActivity_(state, result, session);
   return result;
 }
 
