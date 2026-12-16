@@ -62,6 +62,7 @@ module.exports = [
     "src/client/app/_App.html",
     "Frontend/_App.html"
   ],
+  ["src/client/app/_HomeTheme.html", "Frontend/_HomeTheme.html"],
   ["src/client/app/_HomeNotifications.html", "Frontend/_HomeNotifications.html"],
   ["src/client/app/_HomeRpc.html", "Frontend/_HomeRpc.html"],
   [

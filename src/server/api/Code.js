@@ -26,7 +26,7 @@ function doGet() {
   ]);
 
   return tpl.evaluate()
-    .addMetaTag("viewport", "width=device-width, initial-scale=1")
+    .addMetaTag("viewport", "width=device-width, initial-scale=1, viewport-fit=cover")
     .setTitle("Home · Cuentas del hogar");
 }
 

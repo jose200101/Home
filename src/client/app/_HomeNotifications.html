@@ -89,7 +89,7 @@
     return <HomeNotificationTarget.Provider value={setTarget}>
       <div onInvalid={homeNotifyInvalid}>{children}</div>
       {ReactDOM.createPortal(
-        <div className="home-toasts" aria-label="Notificaciones">
+        <div className="home-toasts" role="group" aria-label="Notificaciones">
           {["assertive", "polite"].map(priority => (
             <div aria-live={priority} aria-relevant="additions" key={priority}>
               {items.filter(({ type }) => (type === "error") === (priority === "assertive"))

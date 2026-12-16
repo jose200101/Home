@@ -463,8 +463,8 @@
 
             {filters.modo === "mes" ? (
               <div className="col-12 col-md-3">
-                <label className="form-label small mb-1">Mes</label>
-                <select
+                <label className="form-label small mb-1" htmlFor="home-gastosnetos-field-1">Mes</label>
+                <select id="home-gastosnetos-field-1"
                   className="form-select"
                   value={filters.periodo}
                   onChange={(e) => setFilters(f => ({ ...f, periodo: e.target.value }))}
@@ -477,8 +477,8 @@
             ) : (
               <>
                 <div className="col-6 col-md-2">
-                  <label className="form-label small mb-1">Desde</label>
-                  <input
+                  <label className="form-label small mb-1" htmlFor="home-gastosnetos-field-2">Desde</label>
+                  <input id="home-gastosnetos-field-2"
                     type="date"
                     className="form-control"
                     value={filters.desde}
@@ -486,8 +486,8 @@
                   />
                 </div>
                 <div className="col-6 col-md-2">
-                  <label className="form-label small mb-1">Hasta</label>
-                  <input
+                  <label className="form-label small mb-1" htmlFor="home-gastosnetos-field-3">Hasta</label>
+                  <input id="home-gastosnetos-field-3"
                     type="date"
                     className="form-control"
                     value={filters.hasta}
@@ -498,8 +498,8 @@
             )}
 
             <div className="col-6 col-md-2">
-              <label className="form-label small mb-1">Tipo</label>
-              <select
+              <label className="form-label small mb-1" htmlFor="home-gastosnetos-field-4">Tipo</label>
+              <select id="home-gastosnetos-field-4"
                 className="form-select"
                 value={filters.tipo}
                 onChange={(e) => setFilters(f => ({ ...f, tipo: e.target.value }))}
@@ -511,8 +511,8 @@
             </div>
 
             <div className="col-6 col-md-2">
-              <label className="form-label small mb-1">Persona</label>
-              <select
+              <label className="form-label small mb-1" htmlFor="home-gastosnetos-field-5">Persona</label>
+              <select id="home-gastosnetos-field-5"
                 className="form-select"
                 value={filters.personaId}
                 onChange={(e) => setFilters(f => ({ ...f, personaId: e.target.value }))}
@@ -576,7 +576,7 @@
             </span>
           </div>
 
-          <div className="table-responsive mt-3" style={{ WebkitOverflowScrolling: "touch" }}>
+          <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive mt-3" style={{ WebkitOverflowScrolling: "touch" }}>
             <table className="table table-hover align-middle mb-0">
               <thead>
                 <tr>
@@ -609,7 +609,7 @@
                       <tr key={pid}>
                         <td>
                           <div className="fw-semibold">{String(r.personaNombre || "—")}</div>
-                          <div className="text-muted small">ID: {pid || "—"}{isSynthetic ? " • (sin id en Sheets)" : ""}</div>
+                          {isSynthetic && <div className="text-muted small">Integrante sin registro vinculado</div>}
                         </td>
                         <td className="text-end">{GN.money(r.fijosAsignados)}</td>
                         <td className="text-end">{GN.money(r.fijosPagados)}</td>
@@ -707,7 +707,7 @@
               {planLoading ? (
                 <div className="text-muted mt-3"><SpinnerInline label="Calculando plan" /></div>
               ) : (plan?.transfers?.length ? (
-                <div className="table-responsive mt-3" style={{ WebkitOverflowScrolling: "touch" }}>
+                <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive mt-3" style={{ WebkitOverflowScrolling: "touch" }}>
                   <table className="table table-sm table-hover align-middle mb-0">
                     <thead>
                       <tr>
@@ -757,7 +757,7 @@
         </div>
 
         {/* Modal detalle */}
-        <div className="modal fade" id="gnDetallePersonaModal" tabIndex="-1" aria-hidden="true">
+        <div className="modal fade" id="gnDetallePersonaModal" tabIndex="-1" aria-hidden="true" aria-label="Detalle de gastos netos">
           <div className="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
             <div className="modal-content">
               <div className="modal-header">
@@ -765,7 +765,8 @@
                   <h5 className="modal-title mb-0">Detalle • {selRow?.personaNombre ? String(selRow.personaNombre) : "—"}</h5>
                   {selRow?.personaId ? <div className="text-muted small mt-1">ID: {String(selRow.personaId)}</div> : null}
                 </div>
-                <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                <HomeThemeSelect />
+                <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo"></button>
               </div>
 
               <div className="modal-body">
@@ -851,7 +852,7 @@
 
                         {detalleTab === "fijos" ? (
                           (det.fijos && det.fijos.length) ? (
-                            <div className="table-responsive" style={{ WebkitOverflowScrolling: "touch" }}>
+                            <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive" style={{ WebkitOverflowScrolling: "touch" }}>
                               <table className="table table-sm table-hover align-middle mb-0">
                                 <thead>
                                   <tr>
@@ -887,7 +888,7 @@
 
                         {detalleTab === "variables" ? (
                           (det.variables && det.variables.length) ? (
-                            <div className="table-responsive" style={{ WebkitOverflowScrolling: "touch" }}>
+                            <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive" style={{ WebkitOverflowScrolling: "touch" }}>
                               <table className="table table-sm table-hover align-middle mb-0">
                                 <thead>
                                   <tr>

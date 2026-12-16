@@ -620,8 +620,8 @@
         <div className="wbs-card p-3 mt-3">
           <div className="row g-2 align-items-end">
             <div className="col-12 col-md-3">
-              <label className="form-label small mb-1">Servicio</label>
-              <select
+              <label className="form-label small mb-1" htmlFor="home-gastosfijos-field-1">Servicio</label>
+              <select id="home-gastosfijos-field-1"
                 className="form-select"
                 value={filters.servicio}
                 onChange={(e) => setFilters(f => ({ ...f, servicio: e.target.value }))}
@@ -632,8 +632,8 @@
             </div>
 
             <div className="col-6 col-md-2">
-              <label className="form-label small mb-1">Periodo</label>
-              <select
+              <label className="form-label small mb-1" htmlFor="home-gastosfijos-field-2">Periodo</label>
+              <select id="home-gastosfijos-field-2"
                 className="form-select"
                 value={filters.periodo}
                 onChange={(e) => setFilters(f => ({ ...f, periodo: e.target.value }))}
@@ -644,8 +644,8 @@
             </div>
 
             <div className="col-6 col-md-2">
-              <label className="form-label small mb-1">Estado</label>
-              <select
+              <label className="form-label small mb-1" htmlFor="home-gastosfijos-field-3">Estado</label>
+              <select id="home-gastosfijos-field-3"
                 className="form-select"
                 value={filters.estado}
                 onChange={(e) => setFilters(f => ({ ...f, estado: e.target.value }))}
@@ -659,8 +659,8 @@
             </div>
 
             <div className="col-6 col-lg-2">
-              <label className="form-label small mb-1">Desde</label>
-              <input
+              <label className="form-label small mb-1" htmlFor="home-gastosfijos-field-4">Desde</label>
+              <input id="home-gastosfijos-field-4"
                 type="date"
                 className="form-control"
                 value={filters.venceFrom}
@@ -669,8 +669,8 @@
             </div>
 
             <div className="col-6 col-lg-2">
-              <label className="form-label small mb-1">Hasta</label>
-              <input
+              <label className="form-label small mb-1" htmlFor="home-gastosfijos-field-5">Hasta</label>
+              <input id="home-gastosfijos-field-5"
                 type="date"
                 className="form-control"
                 value={filters.venceTo}
@@ -679,8 +679,8 @@
             </div>
 
             <div className="col-6 col-md-2">
-              <label className="form-label small mb-1">Desde</label>
-              <input
+              <label className="form-label small mb-1" htmlFor="home-gastosfijos-field-6">Desde</label>
+              <input id="home-gastosfijos-field-6"
                 type="date"
                 className="form-control"
                 value={filters.venceFrom}
@@ -689,8 +689,8 @@
             </div>
 
             <div className="col-6 col-md-2">
-              <label className="form-label small mb-1">Hasta</label>
-              <input
+              <label className="form-label small mb-1" htmlFor="home-gastosfijos-field-7">Hasta</label>
+              <input id="home-gastosfijos-field-7"
                 type="date"
                 className="form-control"
                 value={filters.venceTo}
@@ -699,8 +699,8 @@
             </div>
 
             <div className="col-12 col-md-3">
-              <label className="form-label small mb-1">Persona aportante (opcional)</label>
-              <select
+              <label className="form-label small mb-1" htmlFor="home-gastosfijos-field-8">Persona aportante (opcional)</label>
+              <select id="home-gastosfijos-field-8"
                 className="form-select"
                 value={filters.personaId}
                 onChange={(e) => setFilters(f => ({ ...f, personaId: e.target.value }))}
@@ -716,8 +716,8 @@
             </div>
 
             <div className="col-12 col-md-2">
-              <label className="form-label small mb-1">Buscar</label>
-              <input
+              <label className="form-label small mb-1" htmlFor="home-gastosfijos-field-9">Buscar</label>
+              <input id="home-gastosfijos-field-9"
                 className="form-control"
                 placeholder="Proveedor / descripción"
                 value={filters.q}
@@ -751,7 +751,7 @@
 
         {/* Main table (desktop) */}
         <div className="wbs-card mt-3 d-none d-lg-block">
-          <div className="table-responsive">
+          <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive">
             <table className="table table-hover wbs-table mb-0 align-middle">
               <thead>
                 <tr>
@@ -877,6 +877,7 @@
             <div className="modal-content">
               <div className="modal-header">
                 <h5 className="modal-title" id="gfModalFormTitle">{formMode === "edit" ? "Editar gasto fijo" : "Nuevo gasto fijo"}</h5>
+                <HomeThemeSelect />
                 <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo"></button>
               </div>
 
@@ -898,8 +899,9 @@
                     </div>
 
                     <div className="col-6 col-md-3">
-                      <label className="form-label">Periodo <span className="text-danger">*</span></label>
+                      <label className="form-label" htmlFor="gfPeriodo">Período <span className="text-danger">*</span></label>
                       <select
+                        id="gfPeriodo"
                         className="form-select"
                         value={form.periodo}
                         onChange={(e) => setForm(f => ({ ...f, periodo: e.target.value }))}
@@ -909,8 +911,8 @@
                     </div>
 
                     <div className="col-6 col-md-5">
-                      <label className="form-label">Vence</label>
-                      <input
+                      <label className="form-label" htmlFor="home-gastosfijos-field-10">Vence</label>
+                      <input id="home-gastosfijos-field-10"
                         type="date"
                         className="form-control"
                         value={form.vence}
@@ -919,8 +921,9 @@
                     </div>
 
                     <div className="col-12 col-md-6">
-                      <label className="form-label">Proveedor <span className="text-danger">*</span></label>
+                      <label className="form-label" htmlFor="gfProveedor">Proveedor <span className="text-danger">*</span></label>
                       <input
+                        id="gfProveedor"
                         className="form-control"
                         placeholder="Ej. ENEE / Claro / Cablecolor"
                         value={form.proveedor}
@@ -929,8 +932,9 @@
                     </div>
 
                     <div className="col-12 col-md-6">
-                      <label className="form-label">Total factura <span className="text-danger">*</span></label>
+                      <label className="form-label" htmlFor="gfTotalFactura">Total factura <span className="text-danger">*</span></label>
                       <input
+                        id="gfTotalFactura"
                         type="number"
                         step="0.01"
                         className="form-control"
@@ -941,8 +945,8 @@
                     </div>
 
                     <div className="col-12">
-                      <label className="form-label">Descripción</label>
-                      <textarea
+                      <label className="form-label" htmlFor="home-gastosfijos-field-11">Descripción</label>
+                      <textarea id="home-gastosfijos-field-11"
                         className="form-control"
                         rows="2"
                         placeholder="Opcional: número de factura, notas, etc."
@@ -967,7 +971,7 @@
                   {(form.aportes || []).length === 0 ? (
                     <div className="text-muted mt-3">Aún no has agregado aportes.</div>
                   ) : (
-                    <div className="table-responsive mt-3">
+                    <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive mt-3">
                       <table className="table table-sm align-middle">
                         <thead>
                           <tr>
@@ -983,6 +987,7 @@
                               <td>
                                 <select
                                   className="form-select form-select-sm"
+                                  aria-label={`Participante del aporte ${idx + 1}`}
                                   value={a.personaId}
                                   onChange={(e) => {
                                     const personaId = e.target.value;
@@ -1003,6 +1008,7 @@
                                 {!a.personaId ? (
                                   <input
                                     className="form-control form-control-sm mt-2"
+                                    aria-label={`Nombre en el aporte ${idx + 1}`}
                                     placeholder="Nombre de la persona"
                                     value={a.personaNombre}
                                     onChange={(e) => setForm(f => {
@@ -1016,6 +1022,7 @@
                               <td className="text-end">
                                 <input
                                   type="number"
+                                  aria-label={`Monto del aporte ${idx + 1}`}
                                   step="0.01"
                                   className="form-control form-control-sm text-end"
                                   value={a.monto}
@@ -1031,6 +1038,7 @@
                                   <input
                                     className="form-check-input"
                                     type="checkbox"
+                                    aria-label={`Aporte ${idx + 1} pagado`}
                                     checked={!!a.pagado}
                                     onChange={(e) => setForm(f => {
                                       const next = [...(f.aportes || [])];
@@ -1070,6 +1078,7 @@
             <div className="modal-content">
               <div className="modal-header">
                 <h5 className="modal-title" id="gfModalDetailTitle">Detalle del gasto</h5>
+                <HomeThemeSelect />
                 <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo"></button>
               </div>
               <div className="modal-body">
@@ -1117,7 +1126,7 @@
                     {(activeGasto.aportes || []).length === 0 ? (
                       <div className="text-muted mt-3">Este gasto aún no tiene aportes asignados.</div>
                     ) : (
-                      <div className="table-responsive mt-3">
+                      <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive mt-3">
                         <table className="table table-sm align-middle">
                           <thead>
                             <tr>

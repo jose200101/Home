@@ -60,6 +60,8 @@ test("el layout y los breakpoints de HOME tienen alcance independiente", () => {
   ]) {
     assert.ok(topLevel.has(rule), rule + " debe estar en el nivel raíz");
   }
+  assert.match(css, /\.home-obligations tbody tr\s*\{\s*display:\s*grid/);
+  assert.doesNotMatch(css, /\.home-obligations tr\s*\{[^}]*display:\s*grid/);
 });
 
 test("doGet agrega el viewport a HtmlOutput y conserva el título", () => {
@@ -84,6 +86,6 @@ test("doGet agrega el viewport a HtmlOutput y conserva el título", () => {
   };
   vm.runInNewContext(read("dist/Backend/Code.js").toString("utf8"), context);
   assert.equal(context.doGet(), output);
-  assert.deepEqual(meta, [["viewport", "width=device-width, initial-scale=1"]]);
+  assert.deepEqual(meta, [["viewport", "width=device-width, initial-scale=1, viewport-fit=cover"]]);
   assert.equal(output.title, "Home · Cuentas del hogar");
 });

@@ -1,0 +1,49 @@
+<script>
+  const homeTheme = (() => {
+    const storageKey = "HOME_THEME";
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const root = document.documentElement;
+    const listeners = new Set();
+    const valid = value => ["light", "dark", "system"].includes(value) ? value : "system";
+    let preference = "system";
+    try { preference = valid(window.localStorage.getItem(storageKey)); }
+    catch (_) { /* System preference stays available in restricted frames. */ }
+
+    function apply() {
+      root.dataset.bsTheme = preference === "system" ? (media.matches ? "dark" : "light") : preference;
+      root.style.colorScheme = root.dataset.bsTheme;
+    }
+    function update(value) {
+      preference = valid(value);
+      apply();
+      listeners.forEach(listener => listener());
+    }
+    apply();
+    const onSystemChange = () => { if (preference === "system") apply(); };
+    if (media.addEventListener) media.addEventListener("change", onSystemChange);
+    else media.addListener(onSystemChange);
+    window.addEventListener("storage", event => {
+      if (event.key === storageKey) update(event.newValue);
+    });
+    return {
+      getSnapshot: () => preference,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      set(value) {
+        update(value);
+        try { window.localStorage.setItem(storageKey, preference); }
+        catch (_) { /* Keep the selection for the current page. */ }
+      },
+    };
+  })();
+
+  // Mobile browsers may resize only the visual viewport when opening the keyboard.
+  if (window.visualViewport) {
+    const viewport = window.visualViewport;
+    const setHeight = () => document.documentElement.style.setProperty("--home-viewport-height", viewport.height + "px");
+    viewport.addEventListener("resize", setHeight);
+    setHeight();
+  }
+</script>
