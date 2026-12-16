@@ -81,3 +81,58 @@ test("una vinculación registrada antes de adquirir el bloqueo invalida la repre
   assert.equal(rows.some(row=>row[3]==="LOAN_DECIDE"),false);
   assert.equal(h.locked,false);
 });
+
+test("la revisión administrativa presenta importes exactos de compras, acuerdos y préstamos", () => {
+  const h = createHarness(), [ana] = h.seed(), c = h.context;
+  const debtor = h.execute("PERSON", {name:"Sin sesión"}).state.people.at(-1);
+  const other = h.execute("PERSON", {name:"Otro integrante sin sesión"}).state.people.at(-1);
+  const participants = [{personId:debtor.id,value:"50"},{personId:other.id,value:"50"}];
+  h.execute("EXPENSE_PURCHASE", {
+    resourceId:"review-purchase", expectedVersion:0, name:"Revisión de compra", provider:"Tienda de prueba",
+    date:"2026-11-05", mode:"percent", amount:"100.01", payerId:ana.id, participants,
+  }, "ana");
+  h.execute("EXPENSE_SERVICE", {
+    resourceId:"review-service", expectedVersion:0, name:"Revisión de servicio",
+    mode:"percent", participants,
+  });
+  const loan = h.execute("LOAN_REQUEST", {
+    debtorId:debtor.id, name:"Revisión de préstamo", amount:"90.12", date:"2026-11-05",
+  }, "ana");
+  const view = user => c.homeGetState("token-" + user, {view:"inbox"});
+  const admin = view("admin");
+  const reviews = admin.administrativeReviews;
+  assert.equal(admin.administrativePending.filter(row=>row.key==="agreement:review-purchase:1").length,2);
+  assert.equal(Object.keys(reviews).length,3);
+  const purchase = reviews["agreement:review-purchase:1"];
+  assert.equal(purchase.payerId,ana.id);
+  assert.equal(purchase.amountCents,10001);
+  assert.equal(purchase.date,"2026-11-05");
+  assert.equal(purchase.provider,"Tienda de prueba");
+  assert.deepEqual(js(purchase.shares),[
+    {personId:debtor.id,basis:5000,cents:5001},{personId:other.id,basis:5000,cents:5000},
+  ]);
+  assert.match(purchase.effects.accept,/completan las aceptaciones/);
+  const service = reviews["agreement:review-service:1"];
+  assert.equal(service.amountCents,undefined);
+  assert.equal(service.shares[0].basis,5000);
+  assert.equal(service.shares[0].cents,undefined);
+  assert.match(service.effects.accept,/futuras facturas/);
+  const pendingLoan = reviews["loan:"+loan.id];
+  assert.equal(pendingLoan.amountCents,9012);
+  assert.equal(pendingLoan.debtorId,debtor.id);
+  assert.equal(pendingLoan.creditorId,ana.id);
+  assert.equal(pendingLoan.due,null);
+  assert.match(pendingLoan.effects.reject,/sin crear una deuda/);
+  for (const user of ["ana","maria"]) {
+    assert.equal(view(user).administrativePending.length,0);
+    assert.equal(Object.keys(view(user).administrativeReviews).length,0);
+  }
+  // Los importes del cliente no intervienen en la deuda anotada.
+  const request = {
+    id:"review-loan-tamper-01", type:"LOAN_DECIDE", payload:{loanId:loan.id,decision:"accept",amount:"0.01"},
+    representation:{personId:debtor.id,reason:"Validación ficticia",confirmed:true},
+  };
+  assert.equal(c.homeExecute("token-admin",request).ok,true);
+  assert.equal(c.homeExecute("token-admin",request).duplicate,true);
+  assert.equal(c.homeGetState("token-admin","compact").obligations.find(o=>o.loanId===loan.id).pending,9012);
+});

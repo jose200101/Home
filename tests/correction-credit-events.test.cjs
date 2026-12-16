@@ -510,6 +510,7 @@ test("una corrección también ajusta un préstamo sin reescribir el principal d
 test("admin representa abonos, correcciones, devoluciones y aplicaciones sin duplicar saldos", () => {
   const f = fixture(), c = f.h.context;
   f.h.users[0].rol = "admin";
+  const review = (key) => c.homeGetState("token-admin",{view:"inbox"}).administrativeReviews[key];
   const bind = (person, userId) => f.h.execute("PERSON", {id:person.id,name:person.name,userId,active:true});
   function represent(type, payload, personId, id) {
     const request = {id,type,payload,representation:{personId,reason:"Decisión confirmada en persona",confirmed:true}};
@@ -520,22 +521,49 @@ test("admin representa abonos, correcciones, devoluciones y aplicaciones sin dup
   }
   const pay = f.declare("500");
   bind(f.ana,"");
+  const paymentReview = review("payment:"+pay);
+  assert.equal(paymentReview.amountCents,50000);
+  assert.equal(paymentReview.debtorId,f.luis.id);
+  assert.equal(paymentReview.creditorId,f.ana.id);
+  assert.equal(paymentReview.payerId,f.ana.id);
+  assert.equal(paymentReview.due,"2026-11-30");
+  assert.equal(paymentReview.date,"2026-11-15");
+  assert.match(paymentReview.effects.reject,/libera la reserva/);
   represent("REIMBURSEMENT_DECIDE",{paymentId:pay,decision:"confirm"},f.ana.id,"represent-payment-1");
   assert.equal(f.balance().paid,50000);
   bind(f.ana,"ana");
   const correction = f.propose("400").id;
   f.vote(correction,"ana");
   bind(f.luis,"");
+  const correctionReview = review("correction:"+correction);
+  assert.equal(correctionReview.currentCents,60000);
+  assert.equal(correctionReview.balanceCents,10000);
+  assert.equal(correctionReview.proposedCents,40000);
+  assert.equal(correctionReview.debtorId,f.luis.id);
+  assert.match(correctionReview.effects.accept,/excedente.*crédito/);
   represent("CORRECTION_DECIDE",{correctionId:correction,version:1,decision:"accept"},f.luis.id,"represent-correction-1");
   const credit = f.state().credits[0];
   assert.equal(credit.available,10000);
   const refund = f.refund(credit.id,"25");
+  const refundReview = review("credit:"+refund);
+  assert.equal(refundReview.type,"Devolución de crédito");
+  assert.equal(refundReview.amountCents,2500);
+  assert.equal(refundReview.creditBalanceCents,10000);
+  assert.equal(refundReview.beneficiaryId,f.luis.id);
+  assert.match(refundReview.effects.accept,/reduce el saldo del crédito/);
   represent("CREDIT_DECIDE",{operationId:refund,decision:"accept"},f.luis.id,"represent-refund-1");
   assert.equal(f.state().credits[0].available,7500);
   bind(f.luis,"luis");
   const target = f.expense("otro-servicio",f.luis,f.ana,"200");
   const application = f.apply(credit.id,target.obligation,"75");
   bind(f.ana,"");
+  const applicationReview = review("credit:"+application);
+  assert.equal(applicationReview.type,"Aplicación de crédito");
+  assert.equal(applicationReview.amountCents,7500);
+  assert.equal(applicationReview.creditBalanceCents,7500);
+  assert.equal(applicationReview.balanceCents,20000);
+  assert.equal(applicationReview.creditorId,f.ana.id);
+  assert.match(applicationReview.effects.accept,/saldo del crédito y el saldo de la obligación/);
   represent("CREDIT_DECIDE",{operationId:application,decision:"accept"},f.ana.id,"represent-application-1");
   assert.equal(f.state().credits[0].available,0);
   assert.equal(f.balance(target.obligation).pending,12500);

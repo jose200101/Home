@@ -18,11 +18,7 @@ function homeInboxMetadata_(state, visible, session) {
     let myCents;
     if (personId && Number.isSafeInteger(amountCents)) {
       try {
-        const terms = participants.map(person => ({
-          personId: person.personId,
-          value: mode === "percent" ? (person.basis / 100).toFixed(2)
-            : mode === "amount" ? (person.cents / 100).toFixed(2) : "",
-        }));
+        const terms = homeAgreementSplitParticipants_(participants, mode);
         myCents = homeSplit_(amountCents, terms, mode)
           .find(share => share.personId === personId)?.cents;
       } catch (_) {

@@ -30,7 +30,8 @@ function homeModuleState_(data, request) {
   if (view === "summary") return { ...homeSummaryProjection_(data, request), moduleRequest: request };
   if (!data.initialized) return shell;
   if (view === "people" || view === "settings" || view === "history") return shell;
-  if (view === "inbox") return { ...shell, inboxRows: homeInboxRows_(data), administrativePending: homeAdministrativePending_(data) };
+  if (view === "inbox")
+    return { ...shell, inboxRows: homeInboxRows_(data), ...homeAdministrativeInbox_(data) };
 
   const person = data.admin ? selected : data.me;
   const belongs = (a, b) => !person || [a, b].includes(person);

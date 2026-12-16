@@ -267,6 +267,14 @@ function homeAgreementsVisible_(state, session) {
     .filter(Boolean);
 }
 
+function homeAgreementSplitParticipants_(participants, mode) {
+  return participants.map(participant => ({
+    personId: participant.personId,
+    ...(mode === "percent" ? { value: (participant.basis / 100).toFixed(2) } : {}),
+    ...(mode === "amount" ? { value: (participant.cents / 100).toFixed(2) } : {}),
+  }));
+}
+
 /** Contrato interno para facturación futura; no escribe eventos ni crea obligaciones. */
 function homeApprovedAgreement_(state, resourceId, kind) {
   const agreement = state.agreements.find(
@@ -290,15 +298,7 @@ function homeApprovedAgreement_(state, resourceId, kind) {
       ? { amountCents: active.amountCents }
       : {}),
     ...(active.payerId ? { payerId: active.payerId } : {}),
-    participants: active.participants.map((participant) => ({
-      personId: participant.personId,
-      ...(active.mode === "percent"
-        ? { value: (participant.basis / 100).toFixed(2) }
-        : {}),
-      ...(active.mode === "amount"
-        ? { value: (participant.cents / 100).toFixed(2) }
-        : {}),
-    })),
+    participants: homeAgreementSplitParticipants_(active.participants, active.mode),
   };
 }
 

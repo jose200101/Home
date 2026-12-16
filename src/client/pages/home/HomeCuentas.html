@@ -650,6 +650,7 @@
             )}
             {tab === "inbox" && (
               <HomeInbox rows={inboxRows} admin={data.admin} administrative={data.administrativePending || []}
+                administrativeReviews={data.administrativeReviews || {}}
                 token={token} format={viewRequest} onState={applyResult} name={name} onReview={reviewInbox}
                 onRefresh={refreshInbox} refreshing={inboxLoading} />
             )}

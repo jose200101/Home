@@ -58,23 +58,78 @@
     </details>;
   }
 
-  function HomeAdministrativeDecision({ row, token, format, onClose, onState }) {
+  function HomeAdministrativeReview({ review, row, choices, name }) {
+    const formatMoney = value => Number.isSafeInteger(value) ? homeMoney(value) : "No disponible";
+    const formatDay = value => homeHistoryDay(value, "effective")
+      ? homeHistoryEffective.format(new Date(value + "T12:00:00Z")) : "No disponible";
+    const share = review.shares?.find(item => item.personId === row.personId);
+    const representedCents = review.shares ? share?.cents : review.proposedCents ?? review.amountCents;
+    const variableService = review.type === "Acuerdo de servicio recurrente" && review.amountCents == null;
+    const amount = value => variableService ? "Se define al facturar" : formatMoney(value);
+    const fields = [
+      ["Tipo de solicitud", review.type],
+      ["Integrante representado", row.name],
+      ...(review.proposedCents === undefined ? [["Importe total", amount(review.amountCents)]] : []),
+      [review.proposedCents === undefined ? "Importe correspondiente al integrante" : "Importe propuesto para el integrante",
+        amount(representedCents)],
+      ["Acreedor", review.creditorId && name(review.creditorId)],
+      ["Deudor", review.debtorId && name(review.debtorId)],
+      ["Pagador", review.payerId && name(review.payerId)],
+      ["Proveedor", review.provider],
+      ["Fecha", review.date && formatDay(review.date)],
+      ["Vencimiento", review.due === null ? "Sin vencimiento" : review.due && formatDay(review.due)],
+      ["Registrada", review.registeredAt && homeFormatTimestamp(review.registeredAt)],
+      ["Saldo actual de la obligación", Number.isSafeInteger(review.balanceCents) && homeMoney(review.balanceCents)],
+      ["Importe vigente de la obligación", Number.isSafeInteger(review.currentCents) && homeMoney(review.currentCents)],
+      ["Importe total propuesto", Number.isSafeInteger(review.proposedCents) && homeMoney(review.proposedCents)],
+      ["Saldo del crédito", Number.isSafeInteger(review.creditBalanceCents) && homeMoney(review.creditBalanceCents)],
+      ["Responsable del crédito", review.holderId && name(review.holderId)],
+      ["Beneficiario del crédito", review.beneficiaryId && name(review.beneficiaryId)],
+    ];
+    return <section className="home-info" aria-label="Resumen financiero de la solicitud">
+      <h3>{review.concept}</h3>
+      <dl className="home-history-dates">{fields.filter(([, value]) => value).map(([label, value]) =>
+        <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      {review.shares && <>
+        <h4>Distribución · {homeMode[review.mode]}</h4>
+        <ul>{review.shares.map(item => <li key={item.personId}>
+          {name(item.personId)}
+          {item.personId === row.personId && " (representado)"}
+          {Number.isSafeInteger(item.basis) && " · " + (item.basis / 100).toFixed(2) + " %"}
+          {Number.isSafeInteger(item.cents) && " · " + homeMoney(item.cents)}
+        </li>)}</ul>
+      </>}
+      <h4>Efecto financiero</h4>
+      <dl className="home-history-dates">
+        {choices.filter(value => review.effects[value]).map(value => <div key={value}>
+          <dt>{homeDecisionLabels[value]}</dt><dd>{review.effects[value]}</dd>
+        </div>)}
+      </dl>
+    </section>;
+  }
+
+  function HomeAdministrativeDecision({ row, currentRow, review, token, format, name, onClose, onState }) {
     const [decision, choose] = React.useState(row.decisions[0]);
     const [reason, setReason] = React.useState("");
-    const [confirmed, confirm] = React.useState(false);
+    const [confirmation, confirm] = React.useState(null);
     const [busy, setBusy] = React.useState(false);
     const [error, setError] = useHomeError();
     const envelope = React.useRef(null);
     const sending = React.useRef(false);
+    const choices = currentRow?.decisions || row.decisions;
+    const selected = choices.includes(decision) ? decision : choices[0];
+    const reviewKey = JSON.stringify(review);
+    const confirmed = confirmation?.reviewKey === reviewKey && confirmation?.decision === selected;
+    const canSend = !!envelope.current || (!!currentRow && !!review?.effects[selected] && confirmed && !!reason.trim());
     async function save(event) {
       event.preventDefault();
-      if (sending.current || !confirmed || !reason.trim()) return;
+      if (sending.current || !canSend) return;
       sending.current = true;
       setBusy(true);
       setError("");
-      const type = row.command === "CONFIRM" && decision === "reject" ? "REJECT" : row.command;
+      const type = row.command === "CONFIRM" && selected === "reject" ? "REJECT" : row.command;
       envelope.current ||= { id: homeRequestId(), type,
-        payload: { ...row.payload, decision, reason: reason.trim() },
+        payload: { ...row.payload, decision: selected, reason: reason.trim() },
         representation: { personId: row.personId, confirmed: true, reason: reason.trim() } };
       try {
         const result = await homeRpc("homeExecute", token, envelope.current, format);
@@ -87,20 +142,22 @@
     }
     return <HomeDialog title="Registrar decisión en representación" trigger={row.trigger} busy={busy} onClose={onClose}>
       <form className="home-form" onSubmit={save}>
-        <p>{row.label} · {row.name}</p>
-        <fieldset disabled={busy || !!envelope.current}>
-          <HomeField label="Decisión"><select value={decision} onChange={event => choose(event.target.value)}>
-            {row.decisions.map(value => <option key={value} value={value}>{homeDecisionLabels[value]}</option>)}
+        {review && currentRow ? <HomeAdministrativeReview review={review} row={row} choices={choices} name={name} />
+          : <HomeNotice>La solicitud ya no está disponible para representación. Actualiza los pendientes.</HomeNotice>}
+        <fieldset disabled={busy || !!envelope.current || !currentRow || !review}>
+          <HomeField label="Decisión"><select value={selected} onChange={event => { choose(event.target.value); confirm(null); }}>
+            {choices.map(value => <option key={value} value={value}>{homeDecisionLabels[value]}</option>)}
           </select></HomeField>
           <HomeField label="Motivo obligatorio"><textarea required maxLength={500} value={reason}
             onChange={event => setReason(event.target.value)} /></HomeField>
-          <label><input type="checkbox" required checked={confirmed} onChange={event => confirm(event.target.checked)} />
-            {" "}Confirmo que registro esta decisión en representación de {row.name}.</label>
+          <label><input type="checkbox" required checked={confirmed}
+            onChange={event => confirm(event.target.checked ? { reviewKey, decision: selected } : null)} />
+            {" "}Revisé los datos y confirmo esta decisión en representación de {row.name}.</label>
         </fieldset>
         {error && <HomeNotice>{error}</HomeNotice>}
         <div className="home-actions">
           <button type="button" className="home-btn home-btn-light" disabled={busy} onClick={onClose}>Cancelar</button>
-          <button type="submit" className="home-btn" disabled={busy || !confirmed || !reason.trim()}>
+          <button type="submit" className="home-btn" disabled={busy || !canSend}>
             {busy ? "Registrando…" : envelope.current ? "Reintentar la misma decisión" : "Registrar decisión"}
           </button>
         </div>
@@ -108,10 +165,11 @@
     </HomeDialog>;
   }
 
-  function HomeInbox({ rows, admin, administrative, token, format, onState, name, onReview, onRefresh, refreshing }) {
+  function HomeInbox({ rows, admin, administrative, administrativeReviews, token, format, onState, name, onReview, onRefresh, refreshing }) {
     const personal = rows.filter(row => row.scope === "personal");
     const [scope, setScope] = React.useState("personal");
     const [action, setAction] = React.useState(null);
+    const currentAction = action && administrative.find(row => row.key === action.key && row.personId === action.personId);
     const visible = scope === "general" ? rows : rows.filter(row => row.scope === scope);
     return <section className="home-panel" aria-label="Solicitudes pendientes">
       <div className="home-section-head">
@@ -132,12 +190,14 @@
       {scope === "administrative" && <>
         {!administrative.length && <p>No hay decisiones pendientes de integrantes sin cuenta vinculada.</p>}
         {administrative.map(row => <article className="home-list-row" key={row.key + ":" + row.personId}>
-          <div><strong>{row.label}</strong><small>{row.name}</small>
+          <div><strong>{row.label}</strong>
+            <small>{administrativeReviews[row.key]?.type} · {row.name}</small>
             <HomeDecisionDetails token={token} requestKey={row.key} /></div>
           <button type="button" className="home-btn home-btn-light" onClick={event =>
             setAction({ ...row, trigger: event.currentTarget })}>Revisar representación</button>
         </article>)}
-        {action && <HomeAdministrativeDecision row={action} token={token} format={format}
+        {action && <HomeAdministrativeDecision row={action} currentRow={currentAction}
+          review={administrativeReviews[action.key]} name={name} token={token} format={format}
           onState={onState} onClose={() => setAction(null)} />}
       </>}
       {scope !== "administrative" && !visible.length && <p>No hay solicitudes en esta vista.</p>}
