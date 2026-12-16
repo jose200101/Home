@@ -96,7 +96,7 @@ function _getSpreadsheet_() {
 
 
 
-function homeUsersTable_() {
+function homeUsersSnapshot_() {
   const ss = _getSpreadsheet_();
   const name = env_().SH_REGISTRO_USUARIOS || CONFIG.SHEET_NAME;
   const sh = ss.getSheetByName(name) || _getSheetByNameInsensitive_(ss, name);
@@ -112,12 +112,35 @@ function homeUsersTable_() {
     estado: _pickIdx_(idx, ["estado"]),
   };
   if (Object.values(cols).some(col => col < 0)) throw new Error("Faltan encabezados en la hoja de usuarios.");
-  const users = rows.map((row, offset) => {
-    const user = { row: offset + 2 };
-    for (const [key, col] of Object.entries(cols)) user[key] = String(row[col] ?? "").trim();
-    return user;
-  }).filter(user => user.id || user.nombre_usuario);
-  return { sh, cols, users, width: header.length };
+  return { sh, cols, rows, width: header.length };
+}
+
+function homeUserRow_(row, index, cols) {
+  const user = { row: index + 2 };
+  for (const [key, col] of Object.entries(cols)) user[key] = String(row[col] ?? "").trim();
+  return user;
+}
+
+function homeUsersTable_() {
+  const { sh, cols, rows, width } = homeUsersSnapshot_();
+  const users = rows.map((row, index) => homeUserRow_(row, index, cols))
+    .filter(user => user.id || user.nombre_usuario);
+  return { sh, cols, users, width };
+}
+
+// Keep a single Sheets snapshot for each lookup. Only the matching row is hydrated.
+function homeLookupUser_(field, key) {
+  if (!key) return null;
+  const { rows, cols } = homeUsersSnapshot_();
+  const col = cols[field];
+  let match = -1;
+  for (let i = 0; i < rows.length; i++) {
+    const value = String(rows[i][col] ?? "").trim();
+    if ((field === "nombre_usuario" ? value.toLowerCase() : value) !== key) continue;
+    if (match !== -1) return null;
+    match = i;
+  }
+  return match < 0 ? null : homeUserRow_(rows[match], match, cols);
 }
 
 function _readUsers_() {

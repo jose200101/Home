@@ -44,8 +44,8 @@ function homeReadSession_(token, currentUsers) {
   let ticket;
   try { ticket = JSON.parse(raw); } catch (_) { return null; }
   if (!ticket?.id || !Number.isFinite(ticket.expires) || ticket.expires <= Date.now()) return null;
-  const users = (currentUsers || _readUsers_()).filter(row => row.id === ticket.id);
-  const user = users.length === 1 ? users[0] : null;
+  const user = currentUsers ? homeUniqueAccount_(currentUsers, ticket.id)
+    : homeLookupUser_("id", ticket.id);
   const credential = homeCredential_(user?.contrasenia);
   if (!homeUserActive_(user) || !credential || credential.revision !== ticket.revision ||
       (credential.temporaryUntil && credential.temporaryUntil <= Date.now())) return null;
@@ -122,13 +122,20 @@ function login(username, password) {
   if (!name || typeof password !== "string" || password.length > 72) return rejected;
   const reservation = homeLoginBudget_(name);
   if (reservation === null) return rejected;
-  const users = _readUsers_().filter(row => row.nombre_usuario.trim().toLowerCase() === name);
-  const user = users.length === 1 ? users[0] : null;
+  const user = homeLookupUser_("nombre_usuario", name);
   const credential = homeCredential_(user?.contrasenia);
   const usable = homeUserActive_(user) && credential &&
     (!credential.temporaryUntil || credential.temporaryUntil > Date.now());
   if (!homeVerifyPassword_(password, usable ? credential : null)) return rejected;
-  const issued = homeIssueSession_(user, credential);
+  const issued = homeWithAuthLock_(() => {
+    const fresh = homeLookupUser_("nombre_usuario", name);
+    const current = homeCredential_(fresh?.contrasenia);
+    // A reset, disablement or rename while bcrypt was running invalidates the attempt.
+    if (!homeUserActive_(fresh) || fresh.id !== user.id ||
+        fresh.contrasenia !== user.contrasenia || !current ||
+        (current.temporaryUntil && current.temporaryUntil <= Date.now())) return rejected;
+    return homeIssueSession_(fresh, current);
+  });
   if (issued.ok) {
     homeLoginBudget_(name, reservation);
     if (!issued.user.mustChangePassword) Object.assign(issued, homeStartState_(issued.user));

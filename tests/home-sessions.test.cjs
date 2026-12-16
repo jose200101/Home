@@ -168,3 +168,36 @@ test("el control de navegación de React y el servidor coinciden para roles exis
     assert.equal(isReactAdmin({ rol: role }), false, role);
   }
 });
+
+test("la búsqueda única detecta duplicados normalizados y observa filas movidas sin caché", () => {
+  const { context: c, userRows } = createAuthHarness();
+  const issued = c.login(" ANA ", DEMO_PASSWORD);
+  assert.equal(issued.ok, true);
+  const ana = userRows.find(row => row[0] === "ana");
+  userRows.push([...ana]);
+  assert.equal(c.validateToken(issued.token).ok, false);
+  userRows.pop();
+  userRows.splice(userRows.indexOf(ana), 1);
+  userRows.push(ana);
+  assert.equal(c.validateToken(issued.token).user.id, "ana");
+  const duplicate = [...ana];
+  duplicate[0] = "otra-cuenta";
+  duplicate[2] = "  aNa ";
+  userRows.push(duplicate);
+  assert.deepEqual(JSON.parse(JSON.stringify(c.login("ana", DEMO_PASSWORD))), {
+    ok: false, message: "Usuario o contraseña inválidos.",
+  });
+});
+
+test("login revalida la fila tras bcrypt antes de emitir una sesión", () => {
+  const { context: c, userRows } = createAuthHarness();
+  const verify = c.homeVerifyPassword_;
+  c.homeVerifyPassword_ = (password, credential) => {
+    const ok = verify(password, credential);
+    userRows.find(row => row[0] === "ana")[5] = "Inactivo";
+    return ok;
+  };
+  const result = c.login("ana", DEMO_PASSWORD);
+  assert.equal(result.ok, false);
+  assert.equal(result.token, undefined);
+});
