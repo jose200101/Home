@@ -334,7 +334,7 @@ test("backend completo compila y todos los endpoints históricos están protegid
     "homeStart",
     "doGet",
     "homeGetState",
-    "homeGetHistory",
+    "homeGetHistory", "homeGetSuggestions",
     "homeExecute",
     "homeSetProviderPayer",
     "homeMigrationPreview",
