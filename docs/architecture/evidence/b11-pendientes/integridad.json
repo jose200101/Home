@@ -1,0 +1,18 @@
+{
+  "tabs": 7,
+  "initialEvents": 50,
+  "newEvents": 8,
+  "finalEvents": 58,
+  "historyPreserved": true,
+  "otherTabsPreserved": true,
+  "types": {
+    "LOAN_REQUEST": 1,
+    "CREDIT_APPLY_PROPOSE": 1,
+    "EXPENSE_SERVICE": 1,
+    "EXPENSE_PURCHASE": 1,
+    "CREDIT_REFUND_DECLARE": 1,
+    "CORRECTION_PROPOSE": 1,
+    "LOAN_DECIDE": 1,
+    "REIMBURSEMENT_DECLARE": 1
+  }
+}
