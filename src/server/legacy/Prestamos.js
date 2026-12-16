@@ -359,9 +359,8 @@ function _prBuildCuotasBaseFromPrestamo_(prestamo) {
 /**
  * Lee pagos del préstamo (ledger) y retorna arreglo
  */
-function _prReadPagosByPrestamo_(idPrestamo) {
-  const shPagos = obtenerSheet_(_prSheetName_("SH_PRESTAMOS_PAGOS", "Prestamos_Pagos"));
-  const read = _prRead_(shPagos);
+function _prReadPagosByPrestamo_(idPrestamo, snapshot) {
+  const read = snapshot || _prRead_(obtenerSheet_(_prSheetName_("SH_PRESTAMOS_PAGOS", "Prestamos_Pagos")));
   const out = [];
   const id = String(idPrestamo || "").trim();
   read.rows.forEach(r => {
@@ -621,18 +620,15 @@ function listarPrestamosLegacy_(params) {
   // Leer todos los pagos una sola vez y agrupar por préstamo (para performance)
   const shPagos = obtenerSheet_(_prSheetName_("SH_PRESTAMOS_PAGOS", "Prestamos_Pagos"));
   const pagosRead = _prRead_(shPagos);
-  const pagosPorPrestamo = {};
+  const pagosPorPrestamo = new Map();
   pagosRead.rows.forEach(r => {
     const pid = String(_prGet_(r, pagosRead.idx, "idPrestamo") || "").trim();
     if (!pid) return;
-    if (!pagosPorPrestamo[pid]) pagosPorPrestamo[pid] = [];
-    pagosPorPrestamo[pid].push({
+    if (!pagosPorPrestamo.has(pid)) pagosPorPrestamo.set(pid, []);
+    pagosPorPrestamo.get(pid).push({
       fechaHora: String(_prGet_(r, pagosRead.idx, "fechaHora") || "").trim(),
       monto: _prNum_(_prGet_(r, pagosRead.idx, "monto"))
     });
-  });
-  Object.keys(pagosPorPrestamo).forEach(pid => {
-    pagosPorPrestamo[pid].sort((a, b) => String(a.fechaHora || "").localeCompare(String(b.fechaHora || "")));
   });
 
   const today = _prDateOnly_(new Date());
@@ -690,7 +686,7 @@ function listarPrestamosLegacy_(params) {
 
     // cálculo al vuelo (sin cuotas sheet)
     const base = _prBuildCuotasBaseFromPrestamo_(prestamo);
-    const pagos = pagosPorPrestamo[idPrestamo] || [];
+    const pagos = (pagosPorPrestamo.get(idPrestamo) || []).sort((a, b) => a.fechaHora.localeCompare(b.fechaHora));
     const cuotasState = _prReplayPagos_(base.cuotas, prestamo, pagos);
     const calc = _prComputeAlDia_(cuotasState, prestamo, today);
 
@@ -1165,7 +1161,7 @@ function registrarPagoPrestamoLegacy_(payload) {
     const today = fechaRegistro.slice(0, 10);
     const fechaHora = _prPaymentDate_(declared || fechaRegistro, today, prestamo.fechaDesembolso);
     const asOf = _prDateFromIso_(fechaHora);
-    const pagosAsc = _prReadPagosByPrestamo_(idPrestamo);
+    const pagosAsc = _prReadPagosByPrestamo_(idPrestamo, readPagos);
     const base = _prBuildCuotasBaseFromPrestamo_(prestamo);
     const excessBefore = new Map();
     const cuotasActuales = _prReplayPagos_(base.cuotas, prestamo, pagosAsc,

@@ -223,13 +223,14 @@ function listarGastosFijosLegacy_(params) {
   const main = _gfRead_(sh);
   const det = shDet ? _gfRead_(shDet) : { headers: [], rows: [], idx: {} };
 
-  const aportesByGasto = {};
+  const filtroId = String(params.id || "").trim();
+  const aportesByGasto = new Map();
   if (shDet && det.rows.length) {
     det.rows.forEach(r => {
       const gastoId = String(_gfGet_(r, det.idx, "gastoId") || "").trim();
-      if (!gastoId) return;
-      if (!aportesByGasto[gastoId]) aportesByGasto[gastoId] = [];
-      aportesByGasto[gastoId].push({
+      if (!gastoId || (filtroId && gastoId !== filtroId)) return;
+      if (!aportesByGasto.has(gastoId)) aportesByGasto.set(gastoId, []);
+      aportesByGasto.get(gastoId).push({
         id: String(_gfGet_(r, det.idx, "id") || "").trim(),
         gastoId,
         personaId: String(_gfGet_(r, det.idx, "personaId") || "").trim(),
@@ -242,7 +243,6 @@ function listarGastosFijosLegacy_(params) {
   }
 
   const filtroServicio = String(params.servicio || "").trim().toLowerCase();
-  const filtroId = String(params.id || "").trim();
   const filtroPeriodo = _gfNormalizeYYYYMM_(params.periodo);
   const filtroVenceFrom = _gfNormalizeISODate_(params.venceFrom || params.desde || params.fechaFrom || params.fechaInicio || "");
   const filtroVenceTo = _gfNormalizeISODate_(params.venceTo || params.hasta || params.fechaTo || params.fechaFin || "");
@@ -251,6 +251,8 @@ function listarGastosFijosLegacy_(params) {
   const q = String(params.q || "").trim().toLowerCase();
 
   const out = [];
+  const hoy = new Date();
+  const midnight = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
   main.rows.forEach(r => {
     const id = String(_gfGet_(r, main.idx, "id") || "").trim();
     if (!id) return;
@@ -264,19 +266,6 @@ function listarGastosFijosLegacy_(params) {
     const descripcion = String(_gfGet_(r, main.idx, "descripcion") || "").trim();
     const totalFactura = _gfNum_(_gfGet_(r, main.idx, "totalFactura"));
 
-    const aportes = (aportesByGasto[id] || []).slice();
-    const aportado = aportes.reduce((acc, a) => acc + (a.pagado ? _gfNum_(a.monto) : 0), 0);
-    const pendiente = Math.max(0, totalFactura - aportado);
-
-    // Estado derivado
-    const hoy = new Date();
-    const venceDate = vence ? new Date(vence) : null;
-    const vencido = venceDate && venceDate.toString() !== "Invalid Date" && venceDate < new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
-    let estado = "Pendiente";
-    if (pendiente <= 0.000001 && totalFactura > 0) estado = "Pagado";
-    else if (aportado > 0.000001) estado = "Parcial";
-    if (vencido && estado !== "Pagado") estado = "Vencido";
-
     // Filtros
     if (filtroServicio && servicio.toLowerCase() !== filtroServicio) return;
     if (filtroPeriodo && periodo !== filtroPeriodo) return;
@@ -288,6 +277,18 @@ function listarGastosFijosLegacy_(params) {
     if (filtroVenceTo) {
       if (!vence || String(vence) > String(filtroVenceTo)) return;
     }
+
+    const aportes = aportesByGasto.get(id) || [];
+    const aportado = aportes.reduce((acc, a) => acc + (a.pagado ? _gfNum_(a.monto) : 0), 0);
+    const pendiente = Math.max(0, totalFactura - aportado);
+
+    // Estado derivado
+    const venceDate = vence ? new Date(vence) : null;
+    const vencido = venceDate && venceDate.toString() !== "Invalid Date" && venceDate < midnight;
+    let estado = "Pendiente";
+    if (pendiente <= 0.000001 && totalFactura > 0) estado = "Pagado";
+    else if (aportado > 0.000001) estado = "Parcial";
+    if (vencido && estado !== "Pagado") estado = "Vencido";
 
     // IMPORTANTE (UX): nunca “desaparecer” registros pagados de la tabla.
     // Si el usuario filtra por un estado distinto a "Pagado", igual incluimos los "Pagado"

@@ -34,12 +34,12 @@ function _readSheetObjects_(sheetName) {
   const sh = obtenerSheet_(sheetName);
   const lastRow = sh.getLastRow();
   const lastCol = sh.getLastColumn();
-  if (lastRow < 2 || lastCol < 1) {
+  if (lastCol < 1) {
     return { sh, headers: [], idx: {}, values: [], rowStart: 2 };
   }
   const headers = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map(h => String(h || "").trim());
   const idx = _buildHeaderIndex_(headers);
-  const values = sh.getRange(2, 1, lastRow - 1, lastCol).getValues();
+  const values = lastRow >= 2 ? sh.getRange(2, 1, lastRow - 1, lastCol).getValues() : [];
   return { sh, headers, idx, values, rowStart: 2 };
 }
 
@@ -158,7 +158,7 @@ function guardarPersonaLegacy_(data) {
   try {
     const env = (typeof env_ === "function") ? env_() : {};
     const sheetName = env.SH_PERSONAS || "PERSONAS";
-    const { sh, idx, values } = _readSheetObjects_(sheetName);
+    const { sh, headers, idx, values } = _readSheetObjects_(sheetName);
 
     const iId = _pickIdx_(idx, ["id_persona", "id", "persona_id"]);
     const iNombre = _pickIdx_(idx, ["nombre_persona", "nombre", "persona"]);
@@ -189,23 +189,14 @@ function guardarPersonaLegacy_(data) {
       estado: String(data.estado || "Activo").trim() || "Activo"
     };
 
-    const lastCol = sh.getLastColumn();
-    const headers = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0];
-    const hIdx = _buildHeaderIndex_(headers);
-
-    const colId = _pickIdx_(hIdx, ["id_persona", "id", "persona_id"]);
-    const colNombre = _pickIdx_(hIdx, ["nombre_persona", "nombre", "persona"]);
-    const colFecha = _pickIdx_(hIdx, ["fecha_nacimiento", "fecha_nacimient", "fecha_nac", "fecha"]);
-    const colGenero = _pickIdx_(hIdx, ["genero", "género"]);
-    const colTel = _pickIdx_(hIdx, ["telefono", "teléfono", "celular"]);
-    const colEstado = _pickIdx_(hIdx, ["estado"]);
-
+    const lastCol = headers.length;
+    const colId = iId, colNombre = iNombre, colFecha = iFecha;
+    const colGenero = iGenero, colTel = iTel, colEstado = iEstado;
     const setCell = (arr, col, val) => { if (col >= 0) arr[col] = val; };
 
     if (rowIdx >= 0) {
       // Update
-      const existing = sh.getRange(rowIdx + 2, 1, 1, lastCol).getValues()[0];
-      const row = existing.slice();
+      const row = values[rowIdx].slice();
       setCell(row, colId, payload.id_persona);
       setCell(row, colNombre, payload.nombre_persona);
       setCell(row, colFecha, payload.fecha_nacimiento);
