@@ -506,3 +506,40 @@ test("una corrección también ajusta un préstamo sin reescribir el principal d
   assert.equal(f.state().credits.find((c) => c.id === credit).cents, 5000);
   assert.equal(JSON.stringify(f.state().loans), original);
 });
+
+test("admin representa abonos, correcciones, devoluciones y aplicaciones sin duplicar saldos", () => {
+  const f = fixture(), c = f.h.context;
+  f.h.users[0].rol = "admin";
+  const bind = (person, userId) => f.h.execute("PERSON", {id:person.id,name:person.name,userId,active:true});
+  function represent(type, payload, personId, id) {
+    const request = {id,type,payload,representation:{personId,reason:"Decisión confirmada en persona",confirmed:true}};
+    const result = c.homeExecute("token-admin",request);
+    assert.equal(result.ok,true);
+    assert.equal(c.homeExecute("token-admin",request).duplicate,true);
+    return result;
+  }
+  const pay = f.declare("500");
+  bind(f.ana,"");
+  represent("REIMBURSEMENT_DECIDE",{paymentId:pay,decision:"confirm"},f.ana.id,"represent-payment-1");
+  assert.equal(f.balance().paid,50000);
+  bind(f.ana,"ana");
+  const correction = f.propose("400").id;
+  f.vote(correction,"ana");
+  bind(f.luis,"");
+  represent("CORRECTION_DECIDE",{correctionId:correction,version:1,decision:"accept"},f.luis.id,"represent-correction-1");
+  const credit = f.state().credits[0];
+  assert.equal(credit.available,10000);
+  const refund = f.refund(credit.id,"25");
+  represent("CREDIT_DECIDE",{operationId:refund,decision:"accept"},f.luis.id,"represent-refund-1");
+  assert.equal(f.state().credits[0].available,7500);
+  bind(f.luis,"luis");
+  const target = f.expense("otro-servicio",f.luis,f.ana,"200");
+  const application = f.apply(credit.id,target.obligation,"75");
+  bind(f.ana,"");
+  represent("CREDIT_DECIDE",{operationId:application,decision:"accept"},f.ana.id,"represent-application-1");
+  assert.equal(f.state().credits[0].available,0);
+  assert.equal(f.balance(target.obligation).pending,12500);
+  const history = c.homeGetHistory("token-admin",{},1);
+  for (const category of ["payment","correction","refund","credit"])
+    assert.equal(history.rows.some(r=>r.category===category && r.decisionAudit?.mode==="administrative"),true,category);
+});

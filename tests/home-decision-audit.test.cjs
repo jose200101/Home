@@ -39,3 +39,21 @@ test("conserva autorías individuales y permite consultar la respuesta represent
   assert.equal(linked.decisionAudit.actorRole,"super_admin");
   assert.throws(()=>c.homeExecute("token-admin",command), /vinculado/);
 });
+
+test("un servicio y un préstamo mantienen la autorización nominal de la contraparte", () => {
+  const h=createHarness(),[ana]=h.seed(),c=h.context;
+  const subject=h.execute("PERSON",{name:"Sin cuenta"}).state.people.at(-1);
+  h.execute("EXPENSE_SERVICE",{resourceId:"new-service",name:"Luz",mode:"equal",expectedVersion:0,
+    participants:[{personId:subject.id}]});
+  const loan=h.execute("LOAN_REQUEST",{name:"Anticipo",debtorId:subject.id,date:"2026-11-08",amount:"30.01"},"ana");
+  function decide(type,payload,id) {
+    const request={id,type,payload,representation:{personId:subject.id,confirmed:true,reason:"Asentimiento presencial"}};
+    assert.equal(c.homeExecute("token-admin",request).ok,true);
+    assert.equal(c.homeExecute("token-admin",request).duplicate,true);
+  }
+  decide("AGREEMENT_RESPOND",{resourceId:"new-service",version:1,decision:"accept"},"represent-service-1");
+  decide("LOAN_DECIDE",{loanId:loan.id,decision:"accept"},"represent-loan-001");
+  assert.equal(c.homeGetState("token-admin","compact").obligations.find(o=>o.loanId===loan.id).pending,3001);
+  for (const type of ["service","loan"])
+    assert.equal(c.homeGetHistory("token-admin",{type},1).rows.some(r=>r.decisionAudit?.actorId==="admin"),true);
+});
