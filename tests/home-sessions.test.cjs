@@ -168,3 +168,92 @@ test("el control de navegación de React y el servidor coinciden para roles exis
     assert.equal(isReactAdmin({ rol: role }), false, role);
   }
 });
+
+test("la búsqueda única detecta duplicados normalizados y observa filas movidas sin caché", () => {
+  const { context: c, userRows } = createAuthHarness();
+  const issued = c.login(" ANA ", DEMO_PASSWORD);
+  assert.equal(issued.ok, true);
+  const ana = userRows.find(row => row[0] === "ana");
+  userRows.push([...ana]);
+  assert.equal(c.validateToken(issued.token).ok, false);
+  userRows.pop();
+  userRows.splice(userRows.indexOf(ana), 1);
+  userRows.push(ana);
+  assert.equal(c.validateToken(issued.token).user.id, "ana");
+  const duplicate = [...ana];
+  duplicate[0] = "otra-cuenta";
+  duplicate[2] = "  aNa ";
+  userRows.push(duplicate);
+  assert.deepEqual(JSON.parse(JSON.stringify(c.login("ana", DEMO_PASSWORD))), {
+    ok: false, message: "Usuario o contraseña inválidos.",
+  });
+});
+
+test("login revalida la fila tras bcrypt antes de emitir una sesión", () => {
+  const { context: c, userRows } = createAuthHarness();
+  const verify = c.homeVerifyPassword_;
+  c.homeVerifyPassword_ = (password, credential) => {
+    const ok = verify(password, credential);
+    userRows.find(row => row[0] === "ana")[5] = "Inactivo";
+    return ok;
+  };
+  const result = c.login("ana", DEMO_PASSWORD);
+  assert.equal(result.ok, false);
+  assert.equal(result.token, undefined);
+});
+
+test("login comparte la referencia de la hoja pero vuelve a leer filas y detecta identificadores duplicados", () => {
+  const { context: c, db, userRows } = createAuthHarness();
+  const sheet = db.getSheetByName("USUARIOS");
+  const open = c.homeUsersSheet_;
+  const read = sheet.getDataRange.bind(sheet);
+  let opens = 0;
+  let reads = 0;
+  c.homeUsersSheet_ = () => { opens++; return open(); };
+  sheet.getDataRange = () => { reads++; return read(); };
+  const verify = c.homeVerifyPassword_;
+  c.homeVerifyPassword_ = (password, credential) => {
+    const ok = verify(password, credential);
+    const index = userRows.findIndex(row => row[0] === "ana");
+    userRows.push(userRows.splice(index, 1)[0]);
+    return ok;
+  };
+  assert.equal(c.login(" ANA ", DEMO_PASSWORD).user.id, "ana");
+  assert.equal(opens, 1);
+  assert.equal(reads, 2);
+  c.homeVerifyPassword_ = (password, credential) => {
+    const ok = verify(password, credential);
+    const duplicate = [...userRows.find(row => row[0] === "ana")];
+    duplicate[2] = "otro-nombre";
+    userRows.push(duplicate);
+    return ok;
+  };
+  assert.equal(c.login("ana", DEMO_PASSWORD).ok, false);
+});
+
+test("el login entrega el mismo resumen sin adjuntar el registro financiero al cliente", () => {
+  const h = createHarness();
+  const [ana, luis] = h.seed();
+  h.execute("LOAN_REQUEST", {
+    debtorId: luis.id, name: "Préstamo ficticio pendiente", amount: "100.01", date: "2026-11-10",
+  }, "ana");
+  h.execute("DEBT", {
+    debtorId: luis.id, creditorId: ana.id, name: "Saldo de ejemplo", amount: "50.01",
+    date: "2026-10-12", due: "2026-10-16",
+  });
+  createAuthHarness(h);
+  const res = h.context.login("luis", DEMO_PASSWORD, "summary");
+  assert.equal(res.ok, true);
+  assert.equal(res.state.personalPendingCount, 1);
+  assert.equal(res.state.summaryView.memberDue, 5001);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(Object.keys(res.state).sort())),
+    ["admin","household","initialized","me","people","personalPendingCount","summaryFilters","summaryView","today"].sort(),
+  );
+  const compact = h.context.homeGetState(res.token, "compact");
+  const filtered = h.context.homeGetState(res.token, "summary", { selected: ana.id, period: "2026-11" });
+  assert.equal(filtered.summaryView.personId, luis.id);
+  assert.equal(filtered.summaryView.memberDue, 0);
+  assert.equal(compact.obligations.length, 1);
+  assert.equal(h.context.homeStart(res.token, "summary").state.summaryView.memberDue, 5001);
+});

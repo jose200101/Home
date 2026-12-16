@@ -35,7 +35,7 @@
   const homeCreditStatuses = { pending: ["Pendiente", "warning"], confirmed: ["Confirmado", "success"], rejected: ["Rechazado", "danger"] };
   const homeCreditKind = (operation) => operation.kind === "refund" ? "Devolución" : "Aplicación de crédito";
 
-  function HomeCreditDialog({ action, token, name, origin, obligationName, fallback, onClose, onResult, onFailure }) {
+  function HomeCreditDialog({ action, token, format, name, origin, obligationName, fallback, onClose, onResult, onFailure }) {
     const { kind, operation, credit, trigger } = action;
     const copy = homeCreditWorkflow[kind];
     const [form, setForm] = React.useState({ obligationId: "", amount: "", note: "", reason: "" });
@@ -72,7 +72,7 @@
       lock.current = true;
       setBusy(true);
       try {
-        const result = await homeRpc("homeExecute", token, command.current, "compact");
+        const result = await homeRpc("homeExecute", token, command.current, format);
         onResult(result.state, copy.notice);
       } catch (err) {
         if (!(await onFailure?.(err))) setError(err.message);
@@ -154,7 +154,7 @@
             <article className="home-list-row" key={operation.id} aria-label={labels.get(operation.id)}>
               <div>
                 <strong>{homeCreditKind(operation)} · {origin(credit)}</strong>
-                <small>{name(operation.personId)} → {name(operation.deciderId)} · {homeDashboardDate(operation.decidedAt || operation.declaredAt)}</small>
+                <small>{name(operation.personId)} → {name(operation.deciderId)} · {homeDashboardDate_(operation.decidedAt || operation.declaredAt)}</small>
                 {operation.obligationId && <small>Gasto: {obligationName(operation.obligationId)}</small>}
                 {operation.note && <small>Nota: {operation.note}</small>}
                 {operation.reason && <small>Motivo: {operation.reason}</small>}
@@ -179,8 +179,7 @@
     );
   }
 
-  function HomeCredits({ data, token, name, onState }) {
-    const [selected, setSelected] = React.useState("");
+  function HomeCredits({ format, data, token, name, onState, selected, onSelect }) {
     const [action, setAction] = React.useState(null);
     const [notice, setNotice] = React.useState("");
     const heading = React.useRef(null);
@@ -197,7 +196,7 @@
     const origin = (credit) => credit ? obligationLabels.get(credit.obligationId) || "Crédito por corrección" : "Crédito por corrección";
     const creditLabels = homeDistinctLabels(credits, (c) => [origin(c), name(c.beneficiaryId), name(c.holderId), homeMoney(c.available)].join(", "));
     const operationLabels = homeDistinctLabels(operations, (op) =>
-      [homeCreditKind(op), origin(creditById.get(op.creditId)), name(op.personId), homeDashboardDate(op.declaredAt), homeMoney(op.cents)].join(", "));
+      [homeCreditKind(op), origin(creditById.get(op.creditId)), name(op.personId), homeDashboardDate_(op.declaredAt), homeMoney(op.cents)].join(", "));
     const operationProps = { labels: operationLabels, credits: creditById, origin, obligationName, name, onAction: setAction };
     return (
       <>
@@ -207,7 +206,7 @@
             <p>El saldo se consume al confirmar una devolución o aplicación.</p>
           </div>
           {data.admin && <HomeField label="Consultar integrante">
-            <select value={selected} onChange={(event) => setSelected(event.target.value)}>
+            <select value={selected} onChange={(event) => onSelect(event.target.value)}>
               <option value="">Todo el hogar</option>
               {data.people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
             </select>
@@ -248,7 +247,7 @@
         </section>
         <HomeCreditOperations title="Pendientes de aprobación" entries={operations.filter((op) => op.status === "pending")} {...operationProps} />
         <HomeCreditOperations title="Historial de devoluciones y aplicaciones" entries={operations.filter((op) => op.status !== "pending")} {...operationProps} />
-        {action && <HomeCreditDialog action={action} token={token} name={name} origin={origin} obligationName={obligationName}
+        {action && <HomeCreditDialog action={action} token={token} format={format} name={name} origin={origin} obligationName={obligationName}
           fallback={heading} onClose={() => setAction(null)}
           onResult={(state, message) => { onState(state); setNotice(message); setAction(null); }} />}
       </>

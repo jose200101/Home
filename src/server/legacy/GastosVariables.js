@@ -154,13 +154,14 @@ function listarGastosVariablesLegacy_(params) {
   const main = _gvRead_(sh);
   const det = shDet ? _gvRead_(shDet) : { headers: [], rows: [], idx: {} };
 
-  const pagosByGasto = {};
+  const filtroId = String(params.id || "").trim();
+  const pagosByGasto = new Map();
   if (shDet && det.rows.length) {
     det.rows.forEach(r => {
       const gastoId = String(_gvGet_(r, det.idx, "gastoId") || "").trim();
-      if (!gastoId) return;
-      if (!pagosByGasto[gastoId]) pagosByGasto[gastoId] = [];
-      pagosByGasto[gastoId].push({
+      if (!gastoId || (filtroId && gastoId !== filtroId)) return;
+      if (!pagosByGasto.has(gastoId)) pagosByGasto.set(gastoId, []);
+      pagosByGasto.get(gastoId).push({
         id: String(_gvGet_(r, det.idx, "id") || "").trim(),
         gastoId,
         monto: _gvNum_(_gvGet_(r, det.idx, "monto")),
@@ -172,7 +173,6 @@ function listarGastosVariablesLegacy_(params) {
   }
 
   // Filtros
-  const filtroId = String(params.id || "").trim();
   const filtroTipo = String(params.tipo || "").trim().toLowerCase();
   const filtroDeudorId = String(params.deudorId || "").trim();
   const filtroAcreedorId = String(params.acreedorId || "").trim();
@@ -198,24 +198,25 @@ function listarGastosVariablesLegacy_(params) {
     const creadoPor = String(_gvGet_(r, main.idx, "creadoPor") || "").trim();
     const fechaCreacion = String(_gvGet_(r, main.idx, "fechaCreacion") || "").trim();
 
-    const pagos = (pagosByGasto[id] || []).slice().sort((a, b) => String(a.fechaPago || "").localeCompare(String(b.fechaPago || "")));
-    const abonado = pagos.reduce((acc, p) => acc + _gvNum_(p.monto), 0);
-    const pendiente = Math.max(0, monto - abonado);
-    let estado = "Pendiente";
-    if (monto > 0 && pendiente <= 0.000001) estado = "Pagado";
-    else if (abonado > 0.000001) estado = "Parcial";
-
     // Aplicar filtros
     if (filtroTipo && tipo.toLowerCase() !== filtroTipo) return;
     if (filtroDeudorId && deudorId !== filtroDeudorId) return;
     if (filtroAcreedorId && acreedorId !== filtroAcreedorId) return;
     if (fechaFrom && fecha && fecha < fechaFrom) return;
     if (fechaTo && fecha && fecha > fechaTo) return;
-    if (filtroEstado && estado.toLowerCase() !== filtroEstado) return;
     if (q) {
       const hay = (tipo + " " + descripcion + " " + deudorNombre + " " + acreedorNombre).toLowerCase();
       if (hay.indexOf(q) === -1) return;
     }
+
+    const pagos = (pagosByGasto.get(id) || []).slice().sort((a, b) => String(a.fechaPago || "").localeCompare(String(b.fechaPago || "")));
+    const abonado = pagos.reduce((acc, p) => acc + _gvNum_(p.monto), 0);
+    const pendiente = Math.max(0, monto - abonado);
+    let estado = "Pendiente";
+    if (monto > 0 && pendiente <= 0.000001) estado = "Pagado";
+    else if (abonado > 0.000001) estado = "Parcial";
+
+    if (filtroEstado && estado.toLowerCase() !== filtroEstado) return;
 
     out.push({
       id,

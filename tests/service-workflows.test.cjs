@@ -23,7 +23,7 @@ test("un ocasional de esquema 2 sin recurso ofrece decisión al integrante corre
   const [pending] = rows("luis");
   assert.equal(pending?.canRespond, true);
   const state = user => h.context.homeGetState("token-" + user);
-  assert.equal(ui.homeDashboardModel(state("luis"), "", "2026-01").counts.agreements, 1);
+  assert.equal(ui.homeDashboardModel_(state("luis"), "", "2026-01").counts.agreements, 1);
   assert.equal(rows("maria").length, 0);
   assert.equal(rows("admin")[0].canRespond, false);
   assert.equal(rows("admin")[0].canCancel, true);
@@ -34,7 +34,7 @@ test("un ocasional de esquema 2 sin recurso ofrece decisión al integrante corre
     { resourceId, version: pending.current.version, decision: "reject" }), "luis");
   assert.equal(rows("luis")[0].canRespond, false);
   assert.equal(rows("luis")[0].current.status, "rejected");
-  assert.equal(ui.homeDashboardModel(state("luis"), "", "2026-01").counts.agreements, 0);
+  assert.equal(ui.homeDashboardModel_(state("luis"), "", "2026-01").counts.agreements, 0);
   h.execute("AGREEMENT_CANCEL", { resourceId, version: 1 }, "ana");
   assert.equal(rows("luis")[0].current.status, "cancelled");
   assert.equal(state("luis").obligations.length, 0);

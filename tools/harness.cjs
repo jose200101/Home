@@ -123,7 +123,7 @@ function createHarness() {
       deleteProperty: key => properties.delete(key),
     }) },
   });
-  for (const name of ["domain/AgreementRules.js", "AgreementEvents.js", "ExpenseEvents.js", "ReimbursementEvents.js", "LoanEvents.js", "CorrectionEvents.js", "CreditEvents.js", "HomeActivity.js", "HomeLedger.js", "HomeAccess.js"])
+  for (const name of ["domain/AgreementRules.js", "domain/DashboardModel.js", "domain/InboxModel.js", "HomeModuleViews.js", "AgreementEvents.js", "ExpenseEvents.js", "ReimbursementEvents.js", "LoanEvents.js", "CorrectionEvents.js", "CreditEvents.js", "HomeActivity.js", "HomeLedger.js", "HomeAccess.js"])
     vm.runInContext(
       fs.readFileSync(path.join(__dirname, "../dist/Backend", name), "utf8"),
       context,

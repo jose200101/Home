@@ -204,20 +204,12 @@ function homeAgreementReplay_(agreements, event) {
   }
 }
 
-function homeAgreementEligible_(state, agreement) {
+function homeAgreementEligible_(state, agreement, activeIds) {
+  const active = id => activeIds ? activeIds.has(id) : state.people.some(person => person.id === id && person.active === true);
   return (
     homeAgreementCanActivate_(agreement) &&
-    agreement.active.participants.every((participant) =>
-      state.people.some(
-        (person) =>
-          person.id === participant.personId && person.active === true,
-      ),
-    ) &&
-    (agreement.kind !== "occasional" ||
-      state.people.some(
-        (person) =>
-          person.id === agreement.active.payerId && person.active === true,
-      ))
+    agreement.active.participants.every(participant => active(participant.personId)) &&
+    (agreement.kind !== "occasional" || active(agreement.active.payerId))
   );
 }
 
@@ -244,6 +236,7 @@ function homeAgreementsVisible_(state, session) {
     }
     return result;
   }
+  const activeIds = new Set(state.people.filter(person => person.active === true).map(person => person.id));
   const templates = new Map(state.templates.map(item => [item.id, item.name]));
   return state.agreements
     .map((agreement) => {
@@ -251,7 +244,7 @@ function homeAgreementsVisible_(state, session) {
         pending = visibleVersion(agreement.pending);
       const history = agreement.history.map(visibleVersion).filter(Boolean);
       if (!session.admin && !active && !pending && !history.length) return null;
-      const canActivate = homeAgreementEligible_(state, agreement);
+      const canActivate = homeAgreementEligible_(state, agreement, activeIds);
       return {
         resourceId: agreement.resourceId,
         kind: agreement.kind,

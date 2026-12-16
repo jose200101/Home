@@ -6,8 +6,8 @@ const vm = require("node:vm");
 const { createHarness } = require("../tools/harness.cjs");
 
 const html = fs.readFileSync(path.join(__dirname, "../dist/Frontend/views/HomeDashboard.html"), "utf8");
-const { homeDashboardModel: model, homeDashboardAttention: attention } = vm.runInNewContext(
-  html.match(/<script>([\s\S]*?)<\/script>/)[1] + "\n({ homeDashboardModel, homeDashboardAttention })",
+const { homeDashboardModel_: model, homeDashboardAttention_: attention } = vm.runInNewContext(
+  html.match(/<script>([\s\S]*?)<\/script>/)[1] + "\n({ homeDashboardModel_, homeDashboardAttention_ })",
 );
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const people = ["ana", "luis", "maria"].map((id) => ({ id, active: true, userId: id }));

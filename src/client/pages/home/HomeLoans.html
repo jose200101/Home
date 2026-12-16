@@ -110,7 +110,7 @@
     );
   }
 
-  function HomeLoanDialog({ action, token, today, debtors, me, name, onClose, onResult, onFailure, returnFocusRef }) {
+  function HomeLoanDialog({ action, token, format, today, debtors, me, name, onClose, onResult, onFailure, returnFocusRef }) {
     const decision = homeLoanDecision[action.decision];
     const [form, setForm] = React.useState({ debtorId: "", name: "", amount: "", date: today, due: "", reason: "" });
     const [payload, setPayload] = React.useState(null);
@@ -157,7 +157,7 @@
       sending.current = true;
       setBusy(true);
       try {
-        const result = await homeRpc("homeExecute", token, request.current, "compact");
+        const result = await homeRpc("homeExecute", token, request.current, format);
         onResult(result.state, decision?.notice || "Solicitud enviada.");
       } catch (err) {
         if (!(await onFailure?.(err))) setError(err.message);
@@ -240,7 +240,7 @@
     );
   }
 
-  function HomeLoans({ data, token, selected, period, name, onState }) {
+  function HomeLoans({ format, data, token, selected, period, name, onState }) {
     const { me, groups, debtors } = homeLoanScope(data, selected, period);
     const [action, setAction] = React.useState(null);
     const [notice, setNotice] = React.useState("");
@@ -267,7 +267,7 @@
         {!!groups.other.length && <HomeLoanList title="Otras solicitudes pendientes" loans={groups.other} {...listProps} />}
         <HomeLoanList title="Historial de solicitudes" empty="Las solicitudes resueltas aparecerán aquí." loans={groups.history} {...listProps} />
         {action && <HomeLoanDialog
-          action={action} token={token} today={data.today} debtors={debtors} me={me} name={name}
+          action={action} token={token} format={format} today={data.today} debtors={debtors} me={me} name={name}
           returnFocusRef={heading} onClose={() => setAction(null)}
           onResult={(state, message) => { onState(state); setNotice(message); setAction(null); }}
         />}

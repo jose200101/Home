@@ -97,7 +97,7 @@ function homeSetProviderPayer(token, chargeId, personId, expectedPersonId, forma
       if (next) props.setProperty(key, JSON.stringify(next));
       else props.deleteProperty(key);
     }
-    return { ok: true, state: homeVisible_(state, session, format) };
+    return { ok: true, state: homeResponseState_(state, session, format) };
   } finally {
     lock.releaseLock();
   }

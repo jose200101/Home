@@ -1,7 +1,19 @@
+function homeUniqueAccount_(users, id) {
+  const key = String(id || "");
+  if (!key) return null;
+  let account = null;
+  for (const user of users) {
+    if (user.id !== key) continue;
+    if (account) return null;
+    account = user;
+  }
+  return account;
+}
+
 function homeFindAccount_(table, id) {
-  const matches = table.users.filter(user => user.id === String(id || ""));
-  if (matches.length !== 1) throw new Error("La cuenta no está disponible.");
-  return matches[0];
+  const account = homeUniqueAccount_(table.users, id);
+  if (!account) throw new Error("La cuenta no está disponible.");
+  return account;
 }
 
 function homeNewTemporary_() {
@@ -34,7 +46,7 @@ function homeChangePassword(token, current, next) {
   const reservation = homeLoginBudget_(name);
   if (reservation === null || !homeVerifyPassword_(current, session.credential))
     throw new Error("No se pudo verificar la contraseña actual. Intenta más tarde.");
-  homeLoginBudget_(name, reservation);
+  homeWithAuthLock_(() => homeLoginBudgetLocked_(homeLoginBucket_(name), reservation));
   if (current === next) throw new Error("Elige una contraseña diferente.");
   const encoded = homeHashPassword_(next, false);
   return homeWithAuthLock_(() => {

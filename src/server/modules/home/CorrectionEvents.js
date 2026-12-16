@@ -51,8 +51,8 @@ function homeCorrectionObligation_(ob) {
   return homeUsesParticipantPayments_(ob) && !!ob.creditorId && ob.debtorId !== ob.creditorId;
 }
 
-function homeCorrectionsVisible_(state, result, session) {
-  if (session.admin) {
+function homeCorrectionsVisible_(state, result, session, includeOffers = true) {
+  if (session.admin && includeOffers) {
     result.obligations = result.obligations.map((ob) => {
       if (!homeCorrectionObligation_(ob)) return ob;
       const minimum = ob.appliedCreditCents || 0;

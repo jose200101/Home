@@ -96,12 +96,17 @@ function _getSpreadsheet_() {
 
 
 
-function homeUsersTable_() {
+function homeUsersSheet_() {
   const ss = _getSpreadsheet_();
   const name = env_().SH_REGISTRO_USUARIOS || CONFIG.SHEET_NAME;
   const sh = ss.getSheetByName(name) || _getSheetByNameInsensitive_(ss, name);
   if (!sh) throw new Error("No existe la hoja de usuarios.");
-  const [header, ...rows] = sh.getDataRange().getDisplayValues();
+  return sh;
+}
+
+function homeUsersSnapshot_(sh = homeUsersSheet_()) {
+  const values = sh.getDataRange().getDisplayValues();
+  const [header] = values;
   const idx = _buildHeaderIndex_(header);
   const cols = {
     id: _pickIdx_(idx, ["id"]),
@@ -112,12 +117,41 @@ function homeUsersTable_() {
     estado: _pickIdx_(idx, ["estado"]),
   };
   if (Object.values(cols).some(col => col < 0)) throw new Error("Faltan encabezados en la hoja de usuarios.");
-  const users = rows.map((row, offset) => {
-    const user = { row: offset + 2 };
-    for (const [key, col] of Object.entries(cols)) user[key] = String(row[col] ?? "").trim();
-    return user;
-  }).filter(user => user.id || user.nombre_usuario);
-  return { sh, cols, users, width: header.length };
+  return { sh, cols, values, width: header.length };
+}
+
+function homeUserRow_(row, index, cols) {
+  const user = { row: index + 2 };
+  for (const [key, col] of Object.entries(cols)) user[key] = String(row[col] ?? "").trim();
+  return user;
+}
+
+function homeUsersTable_() {
+  const { sh, cols, values, width } = homeUsersSnapshot_();
+  const users = values.slice(1).map((row, index) => homeUserRow_(row, index, cols))
+    .filter(user => user.id || user.nombre_usuario);
+  return { sh, cols, users, width };
+}
+
+// Keep a single Sheets snapshot for each lookup. Only the matching row is hydrated.
+function homeLookupUser_(field, key, sh) {
+  if (!key) return null;
+  const { values, cols } = homeUsersSnapshot_(sh);
+  const col = cols[field];
+  let match = -1;
+  for (let i = 1; i < values.length; i++) {
+    const value = String(values[i][col] ?? "").trim();
+    if ((field === "nombre_usuario" ? value.toLowerCase() : value) !== key) continue;
+    if (match !== -1) return null;
+    match = i;
+  }
+  if (match < 0) return null;
+  if (field === "nombre_usuario") {
+    const id = String(values[match][cols.id] ?? "").trim();
+    if (!id || values.some((row, i) => i > 0 && i !== match &&
+        String(row[cols.id] ?? "").trim() === id)) return null;
+  }
+  return homeUserRow_(values[match], match - 1, cols);
 }
 
 function _readUsers_() {

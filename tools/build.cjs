@@ -38,7 +38,11 @@ for (const [source, destination] of manifest) {
     fs.copyFileSync(safePath(source), to);
     continue;
   }
-  const html = fs.readFileSync(safePath(source), "utf8");
+  let html = fs.readFileSync(safePath(source), "utf8");
+  if (destination === "Frontend/views/HomeDashboard.html") {
+    const summarySource = fs.readFileSync(safePath("src/shared/home/DashboardModel.js"), "utf8");
+    html = "<script>\n" + summarySource + "</script>\n" + html;
+  }
   const compile = (code, loader) => transformSync(code, {
     loader, sourcefile: source, target: "es2020",
     minifyWhitespace: true, minifySyntax: true, legalComments: "inline",

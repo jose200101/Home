@@ -44,8 +44,8 @@ function homeReadSession_(token, currentUsers) {
   let ticket;
   try { ticket = JSON.parse(raw); } catch (_) { return null; }
   if (!ticket?.id || !Number.isFinite(ticket.expires) || ticket.expires <= Date.now()) return null;
-  const users = (currentUsers || _readUsers_()).filter(row => row.id === ticket.id);
-  const user = users.length === 1 ? users[0] : null;
+  const user = currentUsers ? homeUniqueAccount_(currentUsers, ticket.id)
+    : homeLookupUser_("id", ticket.id);
   const credential = homeCredential_(user?.contrasenia);
   if (!homeUserActive_(user) || !credential || credential.revision !== ticket.revision ||
       (credential.temporaryUntil && credential.temporaryUntil <= Date.now())) return null;
@@ -57,14 +57,14 @@ function validateToken(token) {
   return session ? { ok: true, user: homeSessionUser_(session.user, session.credential) } : { ok: false };
 }
 
-function homeStart(token) {
+function homeStart(token, format) {
   const result = validateToken(token);
   if (!result.ok || result.user.mustChangePassword) return result;
-  return { ...result, ...homeStartState_(result.user) };
+  return { ...result, ...homeStartState_(result.user, format) };
 }
 
-function homeStartState_(user) {
-  try { return { state: homeStateForActor_(homeActor_(user)) }; }
+function homeStartState_(user, format) {
+  try { return { state: homeStateForActor_(homeActor_(user), format === "summary" ? "summary" : undefined) }; }
   catch (_) { return { stateError: "No se pudieron cargar las cuentas. Usa Actualizar para reintentar." }; }
 }
 
@@ -84,26 +84,29 @@ function homeLoginBucket_(username) {
   return parseInt(homeDigest_(username).slice(0, 2), 16) % 128;
 }
 
-function homeLoginBudget_(username, reservation) {
-  // 128 fixed buckets bound persistent storage even for arbitrary unknown names.
+function homeLoginBudget_(username) {
   const bucket = homeLoginBucket_(username);
-  return homeWithAuthLock_(() => {
-    const key = "HOME_LOGIN_LIMIT_1";
-    const props = PropertiesService.getScriptProperties();
-    const now = Date.now();
-    let state = JSON.parse(props.getProperty(key) || "null");
-    if (reservation !== undefined && (!state || state.start !== reservation)) return null;
-    if (!state || now - state.start >= HOME_LOGIN_WINDOW_MS_)
-      state = { start: now, total: 0, counts: {} };
-    const count = state.counts[bucket] || 0;
-    if (reservation === undefined && (count >= HOME_LOGIN_LIMIT_ || state.total >= HOME_GLOBAL_LOGIN_LIMIT_))
-      return null;
-    const step = reservation === undefined ? 1 : -1;
-    state.total = Math.max(0, state.total + step);
-    state.counts[bucket] = Math.max(0, count + step);
-    props.setProperty(key, JSON.stringify(state));
-    return state.start;
-  });
+  return homeWithAuthLock_(() => homeLoginBudgetLocked_(bucket));
+}
+
+// Read and update the budget only under the authorization lock.
+function homeLoginBudgetLocked_(bucket, reservation) {
+  // 128 fixed buckets bound persistent storage even for arbitrary unknown names.
+  const key = "HOME_LOGIN_LIMIT_1";
+  const props = PropertiesService.getScriptProperties();
+  const now = Date.now();
+  let state = JSON.parse(props.getProperty(key) || "null");
+  if (reservation !== undefined && (!state || state.start !== reservation)) return null;
+  if (!state || now - state.start >= HOME_LOGIN_WINDOW_MS_)
+    state = { start: now, total: 0, counts: {} };
+  const count = state.counts[bucket] || 0;
+  if (reservation === undefined && (count >= HOME_LOGIN_LIMIT_ || state.total >= HOME_GLOBAL_LOGIN_LIMIT_))
+    return null;
+  const step = reservation === undefined ? 1 : -1;
+  state.total = Math.max(0, state.total + step);
+  state.counts[bucket] = Math.max(0, count + step);
+  props.setProperty(key, JSON.stringify(state));
+  return state.start;
 }
 
 // Call only while holding the same lock as homeLoginBudget_.
@@ -115,23 +118,31 @@ function homeClearAccountLoginBudget_(username) {
   props.setProperty("HOME_LOGIN_LIMIT_1", JSON.stringify(state));
 }
 
-function login(username, password) {
+function login(username, password, format) {
   const rejected = { ok: false, message: "Usuario o contraseña inválidos." };
   const name = typeof username === "string" && username.length <= 100
     ? username.trim().toLowerCase() : "";
   if (!name || typeof password !== "string" || password.length > 72) return rejected;
   const reservation = homeLoginBudget_(name);
   if (reservation === null) return rejected;
-  const users = _readUsers_().filter(row => row.nombre_usuario.trim().toLowerCase() === name);
-  const user = users.length === 1 ? users[0] : null;
+  const sh = homeUsersSheet_();
+  const user = homeLookupUser_("nombre_usuario", name, sh);
   const credential = homeCredential_(user?.contrasenia);
   const usable = homeUserActive_(user) && credential &&
     (!credential.temporaryUntil || credential.temporaryUntil > Date.now());
   if (!homeVerifyPassword_(password, usable ? credential : null)) return rejected;
-  const issued = homeIssueSession_(user, credential);
-  if (issued.ok) {
-    homeLoginBudget_(name, reservation);
-    if (!issued.user.mustChangePassword) Object.assign(issued, homeStartState_(issued.user));
-  }
+  const issued = homeWithAuthLock_(() => {
+    const fresh = homeLookupUser_("nombre_usuario", name, sh);
+    const current = homeCredential_(fresh?.contrasenia);
+    // A reset, disablement or rename while bcrypt was running invalidates the attempt.
+    if (!homeUserActive_(fresh) || fresh.id !== user.id ||
+        fresh.contrasenia !== user.contrasenia || !current ||
+        (current.temporaryUntil && current.temporaryUntil <= Date.now())) return rejected;
+    const result = homeIssueSession_(fresh, current);
+    if (result.ok) homeLoginBudgetLocked_(homeLoginBucket_(name), reservation);
+    return result;
+  });
+  if (issued.ok && !issued.user.mustChangePassword)
+    Object.assign(issued, homeStartState_(issued.user, format));
   return issued;
 }

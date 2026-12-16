@@ -55,7 +55,7 @@
 
       setLoading(true);
       try {
-        const res = await gasCall("login", username.trim(), password);
+        const res = await gasCall("login", username.trim(), password, "summary");
         if (res && res.ok) {
           homeNotifications.show("success", "Iniciaste sesión en HOME.");
           onLoggedIn(res, res.token);
@@ -382,7 +382,7 @@
         localStorage.removeItem("APP_USER");
         const t = sessionStorage.getItem("HOME_SESSION");
         if (!t) return;
-        const res = await gasCall("homeStart", t);
+        const res = await gasCall("homeStart", t, "summary");
         if (res && res.ok) {
           setInitial(res);
           setUser(res.user);

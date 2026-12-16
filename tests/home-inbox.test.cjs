@@ -5,11 +5,8 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { createHarness } = require("../tools/harness.cjs");
 
-const scripts = ["HomePurchases", "HomeServices", "HomeInbox"].map(name => {
-  const html = fs.readFileSync(path.join(__dirname, "../dist/Frontend/views", name + ".html"), "utf8");
-  return html.match(/<script>([\s\S]*?)<\/script>/)[1];
-}).join("\n");
-const inbox = vm.runInNewContext(scripts + "\nhomeInboxRows");
+const projection = fs.readFileSync(path.join(__dirname, "../dist/Backend/domain/InboxModel.js"), "utf8");
+const inbox = vm.runInNewContext(projection + "\nhomeInboxRows_");
 
 test("la bandeja distingue decisión personal, espera y consulta administrativa por versión", () => {
   const h = createHarness();

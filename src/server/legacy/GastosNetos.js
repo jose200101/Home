@@ -363,28 +363,30 @@ function _gnFetchData_(parsed, ctx) {
 }
 
 function _gnComputeCards_(fijos, vars, parsed) {
-  const totalFijos = fijos.reduce((acc, g) => acc + _gnNum_(g.totalFactura), 0);
-  const pagadoFijos = fijos.reduce((acc, g) => acc + _gnNum_(g.aportado), 0);
-  const pendienteFijos = fijos.reduce((acc, g) => acc + _gnNum_(g.pendiente), 0);
+  let totalFijos = 0, pagadoFijos = 0, pendienteFijos = 0;
+  for (const gasto of fijos) {
+    totalFijos += _gnNum_(gasto.totalFactura);
+    pagadoFijos += _gnNum_(gasto.aportado);
+    pendienteFijos += _gnNum_(gasto.pendiente);
+  }
 
-  const totalVars = vars.reduce((acc, v) => acc + _gnNum_(v.monto), 0);
-  const pagadoVars = vars.reduce((acc, v) => acc + _gnNum_(v.abonado), 0);
-  const pendienteVars = vars.reduce((acc, v) => acc + _gnNum_(v.pendiente), 0);
-
-  const totalGastos = totalFijos + totalVars;
-  const totalPagado = pagadoFijos + pagadoVars;
-  const totalPendiente = pendienteFijos + pendienteVars;
-
-  // Saldos (variables pendientes)
+  let totalVars = 0, pagadoVars = 0, pendienteVars = 0;
   const netByPersona = {};
   vars.forEach(v => {
+    totalVars += _gnNum_(v.monto);
+    pagadoVars += _gnNum_(v.abonado);
     const pend = _gnNum_(v.pendiente);
+    pendienteVars += pend;
     if (pend <= 0.000001) return;
     const deudorId = String(v.deudorId || "").trim();
     const acreedorId = String(v.acreedorId || "").trim();
     if (deudorId) netByPersona[deudorId] = (netByPersona[deudorId] || 0) - pend;
     if (acreedorId) netByPersona[acreedorId] = (netByPersona[acreedorId] || 0) + pend;
   });
+
+  const totalGastos = totalFijos + totalVars;
+  const totalPagado = pagadoFijos + pagadoVars;
+  const totalPendiente = pendienteFijos + pendienteVars;
 
   let aFavorCount = 0, aFavorMonto = 0;
   let enContraCount = 0, enContraMonto = 0;

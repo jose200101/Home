@@ -22,24 +22,26 @@ function homeReimbursementEarliest_(obligation, charges) {
     : charges.find((charge) => charge.id === obligation.sourceId)?.paidDate;
 }
 
-function homeReimbursementsVisible_(state, result, session) {
+function homeReimbursementsVisible_(state, result, session, includeDeclaration = true) {
   if (!result.obligations.some(homeUsesParticipantPayments_) &&
       !result.payments.some((payment) => payment.schema === HOME_REIMBURSEMENT_SCHEMA_)) return;
   const member = homeAgreementMember_(state, session, false);
-  const paidDates = new Map(state.charges.map(charge => [charge.id, charge.paidDate]));
-  result.obligations = result.obligations.map((obligation) => {
-    if (!homeUsesParticipantPayments_(obligation) || !obligation.creditorId) return obligation;
-    const earliestDate = (obligation.loanId ? obligation.date : paidDates.get(obligation.sourceId)) || "";
-    return {
-      ...obligation,
-      reimbursement: {
-        earliestDate,
-        canDeclare: !!member && member.id === obligation.debtorId &&
-          !obligation.pendingCorrectionId && obligation.available > 0 && !!earliestDate &&
-          earliestDate <= result.today,
-      },
-    };
-  });
+  if (includeDeclaration) {
+    const paidDates = new Map(state.charges.map(charge => [charge.id, charge.paidDate]));
+    result.obligations = result.obligations.map((obligation) => {
+      if (!homeUsesParticipantPayments_(obligation) || !obligation.creditorId) return obligation;
+      const earliestDate = (obligation.loanId ? obligation.date : paidDates.get(obligation.sourceId)) || "";
+      return {
+        ...obligation,
+        reimbursement: {
+          earliestDate,
+          canDeclare: !!member && member.id === obligation.debtorId &&
+            !obligation.pendingCorrectionId && obligation.available > 0 && !!earliestDate &&
+            earliestDate <= result.today,
+        },
+      };
+    });
+  }
   result.payments = result.payments.map((payment) => payment.schema === HOME_REIMBURSEMENT_SCHEMA_
     ? { ...payment, canDecideReimbursement: !!member && member.id === payment.creditorId && payment.status === "pending" }
     : payment);

@@ -14,7 +14,7 @@
 
   function homeHistoryDay(value, criterion) {
     if (typeof value !== "string") return "";
-    if (criterion === "activity") return /^\d{4}-\d{2}-\d{2}T/.test(value) ? homeDashboardDate(value) : "";
+    if (criterion === "activity") return /^\d{4}-\d{2}-\d{2}T/.test(value) ? homeDashboardDate_(value) : "";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
     const instant = new Date(value + "T12:00:00Z");
     return !Number.isNaN(instant.getTime()) && instant.toISOString().slice(0, 10) === value ? value : "";
@@ -27,7 +27,7 @@
     timeZone: "America/Tegucigalpa", day: "numeric", month: "short", year: "numeric",
   });
 
-  function HomeHistory({ token, data, inboxRows, name, onReview, onVoid }) {
+  function HomeHistory({ token, data, revision, name, onReview, onVoid }) {
     const [filters, setFilters] = React.useState({
       type: "", status: "", person: "", from: "", to: "", criterion: "activity",
     });
@@ -53,10 +53,12 @@
         current = false;
         clearTimeout(timer);
       };
-    }, [token, data, filters, page, retry, invalidRange]);
+    }, [token, revision, filters, page, retry, invalidRange]);
     const related = React.useMemo(() => new Set(people), [people]);
     const rows = result?.rows || [];
-    const pending = new Map(inboxRows.filter(row => row.scope === "personal").map(row => [row.key, row]));
+    const directory = React.useMemo(() => new Map((result?.directory || []).map(person => [person.id, person.name])),
+      [result?.directory]);
+    const partyName = id => directory.get(id) || name(id);
     function change(key) {
       return event => {
         const value = event.target.value;
@@ -106,13 +108,13 @@
         {rows.map(entry => {
           const [status, tone] = homeHistoryStatuses[entry.status];
           const date = homeHistoryDay(entry.effectiveDate, "effective");
-          const review = !entry.decidedAt && pending.get(entry.requestKey);
+          const review = entry.review;
           const title = entry.concept || homeLabels[entry.type] || "Movimiento del hogar";
           return <article className="home-list-row home-history-row" key={entry.id} aria-label={title}>
             <div>
               <strong>{title}</strong>
               <small>{homeHistoryCategories[entry.category]} · {homeLabels[entry.type] || "Actividad"}</small>
-              {!!entry.parties.length && <small>{entry.parties.map(name).join(" · ")}</small>}
+              {!!entry.parties.length && <small>{entry.parties.map(partyName).join(" · ")}</small>}
               {entry.note && entry.note !== entry.concept && <small>{entry.note}</small>}
               <dl className="home-history-dates">
                 <div><dt>Fecha efectiva</dt><dd>{date ? <time dateTime={date}>{homeHistoryEffective.format(new Date(date + "T12:00:00Z"))}</time> : "No disponible"}</dd></div>
