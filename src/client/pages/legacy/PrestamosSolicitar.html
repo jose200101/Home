@@ -7,7 +7,6 @@
    *  - Detalle (Resumen + Amortización)
    */
 
-  const { useEffect, useMemo, useRef, useState } = React;
 
   function bsModalShow(id) {
     const el = document.getElementById(id);
@@ -204,18 +203,18 @@
   }
 
   function PrestamosSolicitarView({ user }) {
-    const [loading, setLoading] = useState(false);
-    const [saving, setSaving] = useState(false);
+    const [loading, setLoading] = React.useState(false);
+    const [saving, setSaving] = React.useState(false);
     const [error, setError] = useHomeError();
-    const [items, setItems] = useState([]);
-    const [personas, setPersonas] = useState([]);
+    const [items, setItems] = React.useState([]);
+    const [personas, setPersonas] = React.useState([]);
 
     // filtros
-    const [fPersonaId, setFPersonaId] = useState("");
-    const [fEstado, setFEstado] = useState("");
-    const [fFrom, setFFrom] = useState("");
-    const [fTo, setFTo] = useState("");
-    const [q, setQ] = useState("");
+    const [fPersonaId, setFPersonaId] = React.useState("");
+    const [fEstado, setFEstado] = React.useState("");
+    const [fFrom, setFFrom] = React.useState("");
+    const [fTo, setFTo] = React.useState("");
+    const [q, setQ] = React.useState("");
 
     // modal form
     const emptyForm = {
@@ -233,21 +232,21 @@
       diaPago: 15,
       estado: "Activo",
     };
-    const [form, setForm] = useState({ ...emptyForm });
-    const [showAmortPreview, setShowAmortPreview] = useState(false);
+    const [form, setForm] = React.useState({ ...emptyForm });
+    const [showAmortPreview, setShowAmortPreview] = React.useState(false);
 
     // detalle
-    const [detailLoading, setDetailLoading] = useState(false);
+    const [detailLoading, setDetailLoading] = React.useState(false);
     const [detailError, setDetailError] = useHomeError();
-    const [detail, setDetail] = useState({ prestamo: null, cuotas: [], pagos: [], resumen: null });
+    const [detail, setDetail] = React.useState({ prestamo: null, cuotas: [], pagos: [], resumen: null });
 
     // pago (Parte 2)
-    const [pagoSaving, setPagoSaving] = useState(false);
-    const [paymentRecovery, setPaymentRecovery] = useState(null);
-    const submittingPayment = useRef(false);
-    const [pagoMsg, setPagoMsg] = useState("");
+    const [pagoSaving, setPagoSaving] = React.useState(false);
+    const [paymentRecovery, setPaymentRecovery] = React.useState(null);
+    const submittingPayment = React.useRef(false);
+    const [pagoMsg, setPagoMsg] = React.useState("");
     const [pagoErr, setPagoErr] = useHomeError();
-    const [pagoForm, setPagoForm] = useState({
+    const [pagoForm, setPagoForm] = React.useState({
       fechaHora: "",
       monto: "",
       metodo: "Efectivo",
@@ -255,15 +254,15 @@
       nota: "",
     });
 
-    const personaById = useMemo(() => {
+    const personaById = React.useMemo(() => {
       const map = {};
       (personas || []).forEach(p => { map[String(p.id || "").trim()] = p; });
       return map;
     }, [personas]);
 
-    const filtered = useMemo(() => items || [], [items]);
+    const filtered = React.useMemo(() => items || [], [items]);
 
-    const stats = useMemo(() => {
+    const stats = React.useMemo(() => {
       const list = filtered || [];
       const count = list.length;
       const activos = list.filter(it => String(it.estadoSistema || it.estado || "").toLowerCase() === "activo").length;
@@ -398,7 +397,7 @@
       w.document.close();
     }
 
-    const amortPreview = useMemo(() => {
+    const amortPreview = React.useMemo(() => {
       const fp = { ...form };
       const fecha = fp.fechaDesembolso || new Date().toISOString().slice(0, 10);
       const a = _prBuildAmort({
@@ -473,7 +472,7 @@
       }
     }
 
-    useEffect(() => {
+    React.useEffect(() => {
       loadPersonas();
       // primera carga
       loadPrestamos();
@@ -481,7 +480,7 @@
     }, []);
 
     // recargar con debounce simple
-    useEffect(() => {
+    React.useEffect(() => {
       const t = setTimeout(() => loadPrestamos(), 250);
       return () => clearTimeout(t);
       // eslint-disable-next-line react-hooks/exhaustive-deps

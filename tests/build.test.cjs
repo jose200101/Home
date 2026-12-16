@@ -7,11 +7,23 @@ const entries = require("../tools/build-manifest.cjs");
 const root = path.resolve(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file));
 
-test("build reproducible: cada fuente llega a dist sin modificaciones", () => {
+test("build reproducible: el servidor conserva sus fuentes y el frontend usa React compilado", () => {
   for (const [source, target] of entries) {
-    assert.deepEqual(read(`dist/${target}`), read(source), `${source} -> ${target}`);
+    if (!target.startsWith("Frontend/")) {
+      assert.deepEqual(read(`dist/${target}`), read(source), `${source} -> ${target}`);
+    } else {
+      const built = read(`dist/${target}`).toString("utf8");
+      assert.doesNotMatch(built, /text\/babel|react(?:-dom)?\.development\.js|babel\.min\.js/);
+    }
   }
   assert.equal(new Set(entries.map(([, target]) => target)).size, entries.length);
+  const client = read("dist/Frontend/Index.html").toString("utf8");
+  const scripts = [...client.matchAll(/include_\('([^']+)'\)/g)]
+    .flatMap(([, include]) => [...read(`dist/Frontend/${include}.html`).toString("utf8")
+      .matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, code]) => code));
+  assert.ok(client.includes("include_('_ReactProduction')"));
+  assert.ok(scripts.some(code => code.includes("react.production.min.js")));
+  assert.doesNotThrow(() => new vm.Script(scripts.join("\n;\n")));
 });
 
 test("clasp solo publica el directorio generado", () => {
@@ -34,7 +46,7 @@ test("las plantillas incluidas por Index existen en dist", () => {
 });
 
 test("el layout y los breakpoints de HOME tienen alcance independiente", () => {
-  const css = read("dist/Frontend/_HomeStyles.html").toString("utf8")
+  const css = read("src/client/styles/_HomeStyles.html").toString("utf8")
     .replace(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, "");
   const blocks = [];
   const topLevel = new Set();

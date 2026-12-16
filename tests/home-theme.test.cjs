@@ -62,7 +62,7 @@ test("el selector funciona aunque el navegador bloquee almacenamiento local", ()
 });
 
 test("los pares de texto y superficie principales respetan el contraste AA", () => {
-  const css = read("_Styles.html");
+  const css = fs.readFileSync(path.join(__dirname, "../src/client/styles/_Styles.html"), "utf8");
   const getTokens = block => Object.fromEntries([...block.matchAll(/--home-([\w-]+):\s*#([\da-f]{3}|[\da-f]{6});/gi)]
     .map(([, name, hex]) => [name, hex.length === 3 ? hex.replace(/./g, c => c + c) : hex]));
   const light = getTokens(css.match(/:root\s*\{([^}]+)\}/)[1]);
