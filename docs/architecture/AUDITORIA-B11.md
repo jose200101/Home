@@ -36,6 +36,6 @@ Los 24 eventos originales conservaron sus valores y el orden de sus filas. El hi
 ## Validación del candidato
 
 - 145/145 pruebas aprobadas, incluidas las 144 existentes. Smoke, build y política de despliegue aprobados.
-- Seis combinaciones locales de perfil, ancho y tema en Chromium. Administración a 1280 px y dos integrantes a 375 px, cada uno en claro y oscuro.
+- Diez combinaciones locales de perfil, ancho y tema en Chromium. Administración y un integrante a 375 y 1280 px en ambos temas, más un segundo integrante a 375 px en claro y oscuro. [Matriz del candidato](evidence/b11/candidato-chromium.json)
 - Se comprobó que el acceso a pendientes muestra la sección, limpia el período, conserva la cuenta y hace visible la decisión. La compra abre desde Inicio y devuelve el foco al cerrar. Se mantuvo la restricción visual de la acción administrativa, sin desbordamiento ni excepciones JavaScript.
 - El mes real usó la versión aislada aprobada de la línea base. El candidato permanece sin publicar. Producción y HOME-QA quedaron fuera del procedimiento.
