@@ -162,7 +162,7 @@
     return state ? <HomeBadge tone={state[1]}>{state[0]}</HomeBadge> : null;
   }
 
-  function HomeDashboard({ data, selected, period, name, onNavigate, onAttention, onProposeService, onRegisterPurchase }) {
+  function HomeDashboard({ data, selected, period, name, onNavigate, onAttention, onProposeService, onRegisterPurchase, pendingCount }) {
     const view = React.useMemo(() => homeDashboardModel(data, selected, period), [data, selected, period]);
     const activityDate = (at) => homeDashboardDateLabel.format(new Date(homeDashboardDate(at) + "T12:00:00Z"));
     const scope = view.household ? "Todo el hogar" : view.personId ? name(view.personId) : "";
@@ -173,6 +173,9 @@
         <HomeEmpty icon="bi-person" title="Sin cuenta de integrante">
           Tus saldos y movimientos estarán disponibles cuando se vincule tu cuenta.
         </HomeEmpty>
+        <button type="button" className="home-btn home-btn-light" onClick={() => onNavigate("inbox")}>
+          Mis pendientes ({pendingCount})
+        </button>
       </section>
     );
 
@@ -182,6 +185,9 @@
           <h2>Resumen financiero</h2>
           <span className="home-badge">{scope}</span>
         </div>
+        <button type="button" className="home-btn home-btn-light" onClick={() => onNavigate("inbox")}>
+          <i className="bi bi-inbox" aria-hidden="true" /> Mis pendientes ({pendingCount})
+        </button>
         <div className="home-stats">
           <HomeSummaryCard label="Por pagar" value={homeMoney(view.memberDue + view.providerDue)} icon="bi-arrow-up-right">
             <dl className="home-stat-detail">

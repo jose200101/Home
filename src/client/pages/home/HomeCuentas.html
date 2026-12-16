@@ -163,10 +163,18 @@
       [accounts, setAccounts] = React.useState([]),
       [formError, setFormError] = useHomeError(),
       [errorField, setErrorField] = React.useState("");
+    const [inboxAction, setInboxAction] = React.useState(null);
+    const [inboxLoading, setInboxLoading] = React.useState(false);
     const submitLock = React.useRef(false);
     const pageHeading = React.useRef(null);
     const dialogTrigger = React.useRef(null);
     const pendingRequest = React.useRef(null);
+    const inboxFailure = React.useRef(null);
+    const inboxRead = React.useRef(null);
+    const inboxReadAt = React.useRef(0);
+    const currentData = React.useRef(data);
+    currentData.current = data;
+    const inboxRows = React.useMemo(() => homeInboxRows(data), [data]);
     const agreementAction = homeAgreementActions.includes(modal);
     const isPurchase = modal === "EXPENSE_PURCHASE";
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
@@ -204,9 +212,10 @@
       // Reingresar desde un módulo anterior requiere datos nuevos.
       if (!initial) load();
     }, [token]);
-    function open(event, type, values = {}) {
+    function open(event, type, values = {}, onFailure) {
       dialogTrigger.current = event.currentTarget;
       pendingRequest.current = null;
+      inboxFailure.current = onFailure;
       setModal(type);
       setForm({
         date: today,
@@ -253,6 +262,52 @@
         setFormError("");
       }
     }
+    function refreshInbox() {
+      if (inboxRead.current) return inboxRead.current;
+      const previous = currentData.current;
+      setInboxLoading(true);
+      inboxRead.current = homeRpc("homeGetState", token).then(state => {
+        if (currentData.current !== previous) return currentData.current;
+        const fresh = new Set(homeInboxRows(state).filter(row => row.scope === "personal").map(row => row.key));
+        if (homeInboxRows(previous).some(row => row.scope === "personal" && !fresh.has(row.key))) {
+          homeNotifications.show("info", "Otro dispositivo actualizó tus pendientes. Revisa el estado actual.");
+        }
+        currentData.current = state;
+        setData(state);
+        return state;
+      }).catch(() => null).finally(() => {
+        inboxRead.current = null;
+        inboxReadAt.current = Date.now();
+        setInboxLoading(false);
+      });
+      return inboxRead.current;
+    }
+    React.useEffect(() => {
+      if (tab !== "inbox") return;
+      function refreshOnReturn() {
+        if (document.visibilityState === "visible" && Date.now() - inboxReadAt.current >= 15000)
+          refreshInbox();
+      }
+      refreshOnReturn();
+      document.addEventListener("visibilitychange", refreshOnReturn);
+      return () => document.removeEventListener("visibilitychange", refreshOnReturn);
+    }, [tab, token]);
+    async function inboxResolved(row, error) {
+      if (error.outcome !== "failed") return false;
+      const state = await refreshInbox();
+      return !!state && !homeInboxRows(state).some(item => item.key === row.key && item.scope === "personal");
+    }
+    function reviewInbox(event, row, decision) {
+      if (row.kind === "agreement") {
+        open(event, row.command, { ...row.values, decision }, error => inboxResolved(row, error));
+      } else if (row.kind === "legacyPayment") {
+        open(event, decision === "confirm" ? "CONFIRM" : "REJECT", {
+          paymentId: row.payment.id, amount: (row.payment.cents / 100).toFixed(2), name: row.concept,
+        }, error => inboxResolved(row, error));
+      } else {
+        setInboxAction({ row, decision, trigger: event.currentTarget });
+      }
+    }
     async function submit(e) {
       e.preventDefault();
       if (submitLock.current) return;
@@ -286,6 +341,10 @@
         if (modal === "INIT") setTab("people");
       } catch (e) {
         if (e.outcome !== "unknown") pendingRequest.current = null;
+        if (inboxFailure.current && await inboxFailure.current(e)) {
+          setModal(null);
+          return;
+        }
         setFormError(e.message);
       } finally {
         setBusy(false);
@@ -526,9 +585,14 @@
             {tab === "summary" && (
               <HomeDashboard data={data} period={period} selected={selected}
                 name={name} onNavigate={setTab}
+                pendingCount={inboxRows.filter(row => row.scope === "personal").length}
                 onAttention={(destination) => { setPeriod(""); setTab(destination); }}
                 onProposeService={(event) => open(event, "EXPENSE_SERVICE")}
                 onRegisterPurchase={(event) => open(event, "EXPENSE_PURCHASE")} />
+            )}
+            {tab === "inbox" && (
+              <HomeInbox rows={inboxRows} admin={data.admin} name={name} onReview={reviewInbox}
+                onRefresh={refreshInbox} refreshing={inboxLoading} />
             )}
             {tab === "debts" && (
               <HomeLoans
@@ -1134,6 +1198,16 @@
               </>
             )}
           </>
+        )}
+        {inboxAction && (
+          <HomeInboxReview action={inboxAction} token={token} today={today} name={name}
+            obligations={allObs} fallback={pageHeading} onClose={() => setInboxAction(null)}
+            onResult={(state, message) => { setData(state); setNotice(message); setInboxAction(null); }}
+            onFailure={async error => {
+              if (!(await inboxResolved(inboxAction.row, error))) return false;
+              setInboxAction(null);
+              return true;
+            }} />
         )}
         {modal && (
           <HomeDialog

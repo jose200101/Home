@@ -110,7 +110,7 @@
     );
   }
 
-  function HomeLoanDialog({ action, token, today, debtors, me, name, onClose, onResult, returnFocusRef }) {
+  function HomeLoanDialog({ action, token, today, debtors, me, name, onClose, onResult, onFailure, returnFocusRef }) {
     const decision = homeLoanDecision[action.decision];
     const [form, setForm] = React.useState({ debtorId: "", name: "", amount: "", date: today, due: "", reason: "" });
     const [payload, setPayload] = React.useState(null);
@@ -160,7 +160,7 @@
         const result = await homeRpc("homeExecute", token, request.current);
         onResult(result.state, decision?.notice || "Solicitud enviada.");
       } catch (err) {
-        setError(err.message);
+        if (!(await onFailure?.(err))) setError(err.message);
       } finally {
         sending.current = false;
         setBusy(false);

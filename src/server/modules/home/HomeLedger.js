@@ -183,6 +183,7 @@ function homeProject_(events) {
     agreements: [],
     expenseResources: [],
   };
+  Object.defineProperty(state, "sourceEvents", { value: events });
   const people = {},
     templates = {},
     obligations = {},
@@ -400,6 +401,7 @@ function homeVisible_(state, session) {
   homeCreditsVisible_(state, result, session);
   homeCorrectionsVisible_(state, result, session);
   result.creditTotals = homeCreditTotals_(result.credits);
+  result.inbox = homeInboxMetadata_(state, result, session);
   return result;
 }
 

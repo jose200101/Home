@@ -1,0 +1,168 @@
+<script>
+  const homeTimestamp = new Intl.DateTimeFormat("es-HN", {
+    timeZone: "America/Tegucigalpa", dateStyle: "medium", timeStyle: "short",
+  });
+
+  function homeFormatTimestamp(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(value)) return "No disponible";
+    const timestamp = new Date(value);
+    return Number.isNaN(timestamp.getTime()) ? "No disponible" : homeTimestamp.format(timestamp);
+  }
+
+  function homeInboxRows(data) {
+    if (!data) return [];
+    const rows = [];
+    const me = data.inbox?.personId || data.me;
+    const obligations = new Map(data.obligations.map(ob => [ob.id, ob]));
+    const credits = new Map((data.credits || []).map(credit => [credit.id, credit]));
+    const other = (a, b) => a === me ? b : a;
+    function add(entry, personal, waiting) {
+      if (personal || waiting || data.admin) {
+        rows.push({ ...entry, scope: personal ? "personal" : waiting ? "waiting" : "general" });
+      }
+    }
+    const agreements = [
+      ...homePurchaseRows(data, "", "").map(row => ({ ...row, current: row.version, command: "EXPENSE_RESPOND" })),
+      ...homeServiceRows(data, "").map(row => ({ ...row, command: "AGREEMENT_RESPOND" })),
+      ...homeHistoricalAgreementRows(data, "").map(row => ({ ...row, command: "AGREEMENT_RESPOND", historicalPurchase: true })),
+    ];
+    for (const row of agreements) {
+      const { agreement, current, details, command, historicalPurchase } = row;
+      if (current.status !== "pending") continue;
+      const { resourceId, kind } = agreement;
+      const meta = data.inbox?.agreements?.[resourceId];
+      const concept = details?.name || agreement.templateName || (kind === "recurring" ? "Acuerdo de servicio" : "Acuerdo de compra anterior");
+      const mine = current.participants.find(person => person.personId === me);
+      add({
+        key: "agreement:" + resourceId + ":" + current.version, kind: "agreement",
+        label: kind === "recurring" ? "Servicio recurrente" : "Compra ocasional", concept,
+        originId: meta?.originId || current.payerId, counterpartId: other(meta?.originId || current.payerId,
+          current.participants.filter(p => p.personId !== me).length === 1
+            ? current.participants.find(p => p.personId !== me)?.personId : ""),
+        cents: current.amountCents, myCents: meta?.myCents, at: meta?.registeredAt,
+        command, values: { resourceId, version: current.version, name: concept, historicalPurchase },
+      }, row.canRespond, !!(meta?.startedByMe || current.createdByMe || mine?.decision === "accepted"));
+    }
+    for (const loan of data.loans || []) {
+      if (loan.status !== "pending") continue;
+      const decisions = loan.allowedDecisions || [];
+      add({ key: "loan:" + loan.id, kind: "loan", label: "Solicitud de préstamo", concept: loan.name,
+        originId: loan.creditorId, counterpartId: other(loan.debtorId, loan.creditorId),
+        cents: loan.cents, myCents: loan.debtorId === me ? loan.cents : undefined, at: loan.requestedAt,
+        loan, primary: decisions.includes("accept") ? "accept" : "reject" },
+      decisions.includes("accept") || decisions.includes("reject"), !!me && loan.creditorId === me);
+    }
+    for (const payment of data.payments || []) {
+      if (payment.status !== "pending" || !payment.creditorId) continue;
+      const modern = Object.hasOwn(payment, "canDecideReimbursement");
+      const obligation = obligations.get(payment.obligationId);
+      const concept = obligation?.name || "Pago entre integrantes";
+      add({ key: "payment:" + payment.id, kind: modern ? "payment" : "legacyPayment", label: "Abono por confirmar",
+        concept, originId: payment.debtorId, counterpartId: other(payment.creditorId, payment.debtorId),
+        cents: payment.cents, myCents: me === payment.creditorId ? payment.cents : undefined,
+        at: payment.declaredAt || data.inbox?.registered?.[payment.id], payment, primary: "confirm" },
+      modern ? payment.canDecideReimbursement : !!data.me && data.me === payment.creditorId,
+      !!me && payment.debtorId === me);
+    }
+    for (const correction of data.corrections || []) {
+      if (correction.status !== "pending") continue;
+      const concept = obligations.get(correction.obligationId)?.name || "Corrección de cuenta";
+      add({ key: "correction:" + correction.id, kind: "correction", label: "Corrección", concept,
+        originLabel: "Administración", counterpartId: other(correction.debtorId, correction.creditorId),
+        cents: correction.proposedCents,
+        myCents: [correction.debtorId, correction.creditorId].includes(me) ? correction.proposedCents : undefined,
+        at: correction.date, correction }, correction.canDecide,
+      !!me && correction.decisions.some(item => item.personId === me));
+    }
+    for (const operation of data.creditOperations || []) {
+      if (operation.status !== "pending") continue;
+      const credit = credits.get(operation.creditId);
+      const concept = obligations.get(operation.obligationId || credit?.obligationId)?.name || "Crédito por corrección";
+      add({ key: "credit:" + operation.id, kind: "credit", label: operation.kind === "refund" ? "Devolución de crédito" : "Aplicación de crédito",
+        concept, originId: operation.personId, counterpartId: other(operation.holderId, operation.beneficiaryId),
+        cents: operation.cents, myCents: operation.deciderId === me ? operation.cents : undefined,
+        at: operation.declaredAt, operation, credit }, operation.canDecide && !!credit,
+      !!me && operation.personId === me);
+    }
+    return rows.sort((a, b) => {
+      const first = Date.parse(a.at), second = Date.parse(b.at);
+      return (Number.isFinite(first) ? first : Infinity) - (Number.isFinite(second) ? second : Infinity) ||
+        a.key.localeCompare(b.key);
+    });
+  }
+</script>
+
+<script type="text/babel">
+  function HomeInbox({ rows, admin, name, onReview, onRefresh, refreshing }) {
+    const personal = rows.filter(row => row.scope === "personal");
+    const [scope, setScope] = React.useState("personal");
+    const visible = scope === "general" ? rows : rows.filter(row => row.scope === scope);
+    return <section className="home-panel" aria-labelledby="home-inbox-heading">
+      <div className="home-section-head">
+        <h2 id="home-inbox-heading" tabIndex={-1}>Mis pendientes</h2>
+        <button type="button" className="home-btn home-btn-light" disabled={refreshing} onClick={onRefresh}>
+          {refreshing ? "Actualizando…" : "Actualizar pendientes"}
+        </button>
+      </div>
+      <div className="home-actions" aria-label="Vista de pendientes" role="group">
+        {[
+          ["personal", "Mis pendientes (" + personal.length + ")"],
+          ["waiting", "Esperando respuesta de otros"],
+          ...(admin ? [["general", "Pendientes generales"]] : []),
+        ].map(([key, title]) => (
+          <button key={key} type="button" className={scope === key ? "home-btn" : "home-btn home-btn-light"}
+            aria-pressed={scope === key} onClick={() => setScope(key)}>{title}</button>
+        ))}
+      </div>
+      {!visible.length && <p>No hay solicitudes en esta vista.</p>}
+      {visible.map(row => (
+        <article className="home-list-row" key={row.key} aria-label={row.label + ": " + row.concept}>
+          <div>
+            <strong>{row.concept}</strong>
+            <small>{row.label}</small>
+            <small>Origen: {row.originLabel || (row.originId ? name(row.originId) : "No disponible")}
+              {row.counterpartId && " · Contraparte: " + name(row.counterpartId)}</small>
+            <small>Registrada: {homeFormatTimestamp(row.at)}</small>
+          </div>
+          <div className="home-right">
+            {Number.isSafeInteger(row.cents) && <strong>Total: {homeMoney(row.cents)}</strong>}
+            {Number.isSafeInteger(row.myCents) && <small>Tu importe: {homeMoney(row.myCents)}</small>}
+            <HomeBadge tone="warning">{row.scope === "personal" ? "Requiere tu decisión"
+              : row.scope === "waiting" ? "Esperando respuesta" : "Pendiente de otra cuenta"}</HomeBadge>
+            {row.scope === "personal" && <div className="home-actions">
+              <button type="button" className="home-btn" aria-label={"Revisar: " + row.concept}
+                onClick={event => onReview(event, row, row.primary || "accept")}>Revisar</button>
+              {row.primary !== "reject" && <button type="button" className="home-btn home-btn-light"
+                aria-label={"Revisar rechazo: " + row.concept}
+                onClick={event => onReview(event, row, "reject")}>Revisar rechazo</button>}
+            </div>}
+          </div>
+        </article>
+      ))}
+    </section>;
+  }
+
+  function HomeInboxReview({ action, token, today, name, obligations, onClose, onResult, onFailure, fallback }) {
+    const { row, decision, trigger } = action;
+    const shared = { token, name, onClose, onResult, onFailure };
+    switch (row.kind) {
+      case "loan":
+        return <HomeLoanDialog {...shared} today={today} returnFocusRef={fallback}
+          action={{ loan: row.loan, decision, trigger }} />;
+      case "payment":
+        return <HomeReimbursementDialog {...shared} today={today} fallback={fallback}
+          action={{ payment: row.payment, decision, title: row.concept, trigger }} />;
+      case "correction":
+        return <HomeCorrectionDialog {...shared} fallback={fallback}
+          action={{ correction: row.correction, kind: decision, label: row.concept, trigger }} />;
+      case "credit": {
+        const obligationName = id => obligations.find(item => item.id === id)?.name || "Gasto asociado";
+        return <HomeCreditDialog {...shared} fallback={fallback} obligationName={obligationName}
+          origin={credit => obligationName(credit.obligationId)}
+          action={{ operation: row.operation, credit: row.credit, kind: decision, trigger }} />;
+      }
+      default:
+        return null;
+    }
+  }
+</script>

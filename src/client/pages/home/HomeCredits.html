@@ -35,7 +35,7 @@
   const homeCreditStatuses = { pending: ["Pendiente", "warning"], confirmed: ["Confirmado", "success"], rejected: ["Rechazado", "danger"] };
   const homeCreditKind = (operation) => operation.kind === "refund" ? "Devolución" : "Aplicación de crédito";
 
-  function HomeCreditDialog({ action, token, name, origin, obligationName, fallback, onClose, onResult }) {
+  function HomeCreditDialog({ action, token, name, origin, obligationName, fallback, onClose, onResult, onFailure }) {
     const { kind, operation, credit, trigger } = action;
     const copy = homeCreditWorkflow[kind];
     const [form, setForm] = React.useState({ obligationId: "", amount: "", note: "", reason: "" });
@@ -75,7 +75,7 @@
         const result = await homeRpc("homeExecute", token, command.current);
         onResult(result.state, copy.notice);
       } catch (err) {
-        setError(err.message);
+        if (!(await onFailure?.(err))) setError(err.message);
       } finally {
         lock.current = false;
         setBusy(false);

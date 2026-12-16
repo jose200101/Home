@@ -101,7 +101,7 @@
     );
   }
 
-  function HomeReimbursementDialog({ action, token, today, name, fallback, onClose, onResult }) {
+  function HomeReimbursementDialog({ action, token, today, name, fallback, onClose, onResult, onFailure }) {
     const { obligation, payment, decision, title, trigger } = action;
     const copy = homeReimbursementCopy[decision || "declare"];
     const [form, setForm] = React.useState({ amount: "", date: today, note: "", reason: "" });
@@ -150,7 +150,7 @@
         const result = await homeRpc("homeExecute", token, command.current);
         onResult(result.state, copy.notice);
       } catch (err) {
-        setError(err.message);
+        if (!(await onFailure?.(err))) setError(err.message);
       } finally {
         lock.current = false;
         setPending(false);
