@@ -219,8 +219,15 @@ function homeGetHistory(token, input, requestedPage) {
   const matching = homeHistoryRows_(entries, filters);
   const pages = Math.max(1, Math.ceil(matching.length / pageSize));
   const page = Number.isSafeInteger(requestedPage) ? Math.max(1, Math.min(requestedPage, pages)) : 1;
+  const rows = matching.slice((page - 1) * pageSize, page * pageSize);
+  const requestKeys = new Set(rows.filter(row => row.requestKey && row.pending && !row.decidedAt)
+    .map(row => row.requestKey));
+  const personal = new Map(requestKeys.size ? homeInboxRows_(visible)
+    .filter(row => row.scope === "personal" && requestKeys.has(row.key)).map(row => [row.key, row]) : []);
   return {
-    rows: matching.slice((page - 1) * pageSize, page * pageSize),
+    rows: rows.map(row => personal.has(row.requestKey) && row.pending && !row.decidedAt
+      ? { ...row, review: personal.get(row.requestKey) } : row),
+    directory: visible.people.map(({ id, name, active }) => ({ id, name, active })),
     people: [...new Set(entries.flatMap(entry => entry.parties))],
     total: matching.length, page, pages,
   };

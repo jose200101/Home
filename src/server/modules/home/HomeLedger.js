@@ -416,7 +416,7 @@ function homeGetState(token, format, filters) {
 function homeStateForActor_(session, format, filters) {
   const state = homeProject_(homeRead_());
   if (format === "summary") return homeSummaryProjection_(homeVisible_(state, session, "summary"), filters);
-  return homeVisible_(state, session, format);
+  return homeResponseState_(state, session, format);
 }
 
 function homeSummaryProjection_(data, filters) {
@@ -732,7 +732,7 @@ function homeExecute(token, request, format) {
         ok: true,
         duplicate: true,
         id: previous.id,
-        state: homeVisible_(state, session, format),
+        state: homeResponseState_(state, session, format),
       };
     }
     const state = homeProject_(events);
@@ -758,7 +758,7 @@ function homeExecute(token, request, format) {
       );
     // Verificar la proyección y privacidad nuevas antes de persistir.
     const next = reimbursement || loan || adjustment
-      ? homeVisible_(homeProject_(events.concat([event])), session, format) : null;
+      ? homeResponseState_(homeProject_(events.concat([event])), session, format) : null;
     if (!sh) sh = ss.insertSheet(HOME_SHEET_);
     if (sh.getLastRow() < 1) {
       sh.appendRow(HOME_HEADERS_);
@@ -779,7 +779,7 @@ function homeExecute(token, request, format) {
     return {
       ok: true,
       id: event.id,
-      state: next || homeVisible_(homeProject_(events.concat([event])), session, format),
+      state: next || homeResponseState_(homeProject_(events.concat([event])), session, format),
     };
   } finally {
     lock.releaseLock();

@@ -101,7 +101,7 @@
     );
   }
 
-  function HomeReimbursementDialog({ action, token, today, name, fallback, onClose, onResult, onFailure }) {
+  function HomeReimbursementDialog({ action, token, format, today, name, fallback, onClose, onResult, onFailure }) {
     const { obligation, payment, decision, title, trigger } = action;
     const copy = homeReimbursementCopy[decision || "declare"];
     const [form, setForm] = React.useState({ amount: "", date: today, note: "", reason: "" });
@@ -147,7 +147,7 @@
       lock.current = true;
       setPending(true);
       try {
-        const result = await homeRpc("homeExecute", token, command.current, "compact");
+        const result = await homeRpc("homeExecute", token, command.current, format);
         onResult(result.state, copy.notice);
       } catch (err) {
         if (!(await onFailure?.(err))) setError(err.message);
@@ -220,7 +220,7 @@
     );
   }
 
-  function HomeReimbursements({ tab, obligations, allObligations, payments, token, today, name, onState }) {
+  function HomeReimbursements({ format, tab, obligations, allObligations, payments, token, today, name, onState }) {
     const { balances, entries } = React.useMemo(() => homeReimbursementScope(tab, obligations, payments),
       [tab, obligations, payments]);
     const obligationNames = React.useMemo(() => new Map(allObligations.map(ob => [ob.id, ob.name])),
@@ -231,7 +231,7 @@
     const balanceLabels = homeDistinctLabels(balances, (o) =>
       [o.name, name(o.creditorId), o.period || o.date, o.due && "vence " + o.due, homeMoney(o.available)].filter(Boolean).join(", "));
     const paymentLabels = homeDistinctLabels(entries, (p) =>
-      [obligationNames.get(p.obligationId) || "Abono", name(p.debtorId), p.date, homeMoney(p.cents)].join(", "));
+      [p.obligationName || obligationNames.get(p.obligationId) || "Abono", name(p.debtorId), p.date, homeMoney(p.cents)].join(", "));
     return (
       <section className="home-panel home-reimbursements">
         <h2 tabIndex={-1} ref={heading}>{tab === "history" ? "Historial de reembolsos" : "Reembolsos entre integrantes"}</h2>
@@ -259,7 +259,7 @@
         ))}
         {tab !== "history" && entries.length > 0 && <h3>Abonos pendientes de recepción</h3>}
         {entries.map((p) => {
-          const title = obligationNames.get(p.obligationId) || "Abono entre integrantes";
+          const title = p.obligationName || obligationNames.get(p.obligationId) || "Abono entre integrantes";
           const [label, tone] = homeReimbursementStatus[p.status];
           return (
             <article className="home-list-row" key={p.id} aria-label={title + " · " + label}>
@@ -289,7 +289,7 @@
           );
         })}
         {tab === "history" && !entries.length && <p>No hay abonos para esta selección.</p>}
-        {action && <HomeReimbursementDialog action={action} token={token} today={today} name={name}
+        {action && <HomeReimbursementDialog action={action} token={token} format={format} today={today} name={name}
           fallback={heading} onClose={() => setAction(null)}
           onResult={(state, message) => { onState(state); setNotice(message); setAction(null); }} />}
       </section>

@@ -171,10 +171,23 @@
     const inboxFailure = React.useRef(null);
     const inboxRead = React.useRef(null);
     const inboxReadAt = React.useRef(0);
+    const [historyRevision, setHistoryRevision] = React.useState(0);
+    const [listPage, setListPage] = React.useState({ key: "", page: 1 });
+    const filteredModule = ["summary", "charges", "debts", "credits"].includes(tab);
+    const modulePeriod = filteredModule && tab !== "credits" ? period : "";
+    const [creditSelected, selectCredit] = React.useState("");
+    const moduleSelected = tab === "credits" ? creditSelected : filteredModule ? selected : "";
+    const pageKey = JSON.stringify([tab, moduleSelected, modulePeriod]);
+    const viewRequest = { view: tab, selected: moduleSelected, period: modulePeriod,
+      page: listPage.key === pageKey ? listPage.page : 1 };
+    const viewKey = JSON.stringify(viewRequest);
+    const activeView = React.useRef(viewKey);
+    activeView.current = viewKey;
+    const inFlight = React.useRef(new Map());
     const currentData = React.useRef(data);
     currentData.current = data;
     const summaryOnly = !!data?.summaryView;
-    const inboxRows = React.useMemo(() => homeInboxRows(summaryOnly ? null : data), [data, summaryOnly]);
+    const inboxRows = data?.inboxRows || [];
     const agreementAction = homeAgreementActions.includes(modal);
     const isPurchase = modal === "EXPENSE_PURCHASE";
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
@@ -197,30 +210,57 @@
         month: "2-digit",
         day: "2-digit",
       }).format(new Date());
-    const loadSummary = tab === "summary" && (!data || summaryOnly);
-    const summarySelected = loadSummary ? selected : "";
-    const summaryPeriod = loadSummary ? period : "";
-    const summaryCurrent = summaryOnly && data.summaryFilters.selected === summarySelected &&
-      data.summaryFilters.period === summaryPeriod;
-    const incomplete = summaryOnly && tab !== "summary";
+    const summaryCurrent = summaryOnly && data.summaryFilters.selected === moduleSelected &&
+      data.summaryFilters.period === modulePeriod;
+    const currentModule = data?.moduleRequest;
+    const matchesView = currentModule?.view === tab && currentModule.selected === moduleSelected &&
+      currentModule.period === modulePeriod && currentModule.page === viewRequest.page;
+    const incomplete = tab === "history" ? !data : !(tab === "summary" && summaryCurrent) && !matchesView;
+    function readView(request = viewRequest) {
+      const key = JSON.stringify(request);
+      if (inFlight.current.has(key)) return inFlight.current.get(key);
+      const pending = homeRpc("homeGetState", token, request);
+      inFlight.current.set(key, pending);
+      const clear = () => inFlight.current.delete(key);
+      pending.then(clear, clear);
+      return pending;
+    }
+    function applyResult(state) {
+      if (activeView.current !== viewKey) return;
+      loadSequence.current++;
+      setLoading(false);
+      currentData.current = state;
+      setData(state);
+      if (tab === "history") setHistoryRevision(revision => revision + 1);
+    }
     async function load() {
+      if (tab === "history" && data) {
+        setHistoryRevision(revision => revision + 1);
+        return;
+      }
       const sequence = ++loadSequence.current;
       setLoading(true);
       setError("");
       try {
-        const state = await homeRpc("homeGetState", token, loadSummary ? "summary" : "compact",
-          loadSummary ? { selected: summarySelected, period: summaryPeriod } : null);
-        if (sequence === loadSequence.current) setData(state);
+        const state = await readView();
+        if (sequence === loadSequence.current && activeView.current === viewKey) {
+          if (tab === "inbox") inboxReadAt.current = Date.now();
+          setData(state);
+        }
       } catch (e) {
-        if (sequence === loadSequence.current) setError(e.message || String(e));
+        if (sequence === loadSequence.current && activeView.current === viewKey) setError(e.message || String(e));
       } finally {
-        if (sequence === loadSequence.current) setLoading(false);
+        if (sequence === loadSequence.current && activeView.current === viewKey) setLoading(false);
       }
     }
     React.useEffect(() => {
-      if (!data || incomplete || (loadSummary && !summaryCurrent)) load();
+      if (incomplete) load();
+      else {
+        setLoading(false);
+        setError("");
+      }
       return () => { loadSequence.current++; };
-    }, [token, loadSummary, summarySelected, summaryPeriod, incomplete]);
+    }, [token, viewKey]);
     function open(event, type, values = {}, onFailure) {
       dialogTrigger.current = event.currentTarget;
       pendingRequest.current = null;
@@ -275,14 +315,15 @@
       if (inboxRead.current) return inboxRead.current;
       const previous = currentData.current;
       setInboxLoading(true);
-      inboxRead.current = homeRpc("homeGetState", token, "compact").then(state => {
-        if (currentData.current !== previous) return currentData.current;
-        const fresh = new Set(homeInboxRows(state).filter(row => row.scope === "personal").map(row => row.key));
-        if (homeInboxRows(previous).some(row => row.scope === "personal" && !fresh.has(row.key))) {
-          homeNotifications.show("info", "Otro dispositivo actualizó tus pendientes. Revisa el estado actual.");
+      const request = { view: "inbox", selected: "", period: "", page: 1 };
+      inboxRead.current = readView(request).then(state => {
+        if (activeView.current === JSON.stringify(request) && currentData.current === previous) {
+          const fresh = new Set(state.inboxRows.filter(row => row.scope === "personal").map(row => row.key));
+          if (previous?.inboxRows?.some(row => row.scope === "personal" && !fresh.has(row.key))) {
+            homeNotifications.show("info", "Otro dispositivo actualizó tus pendientes. Revisa el estado actual.");
+          }
+          setData(state);
         }
-        currentData.current = state;
-        setData(state);
         return state;
       }).catch(() => null).finally(() => {
         inboxRead.current = null;
@@ -304,7 +345,12 @@
     async function inboxResolved(row, error) {
       if (error.outcome !== "failed") return false;
       const state = await refreshInbox();
-      return !!state && !homeInboxRows(state).some(item => item.key === row.key && item.scope === "personal");
+      const resolved = !!state && !state.inboxRows.some(item => item.key === row.key && item.scope === "personal");
+      if (resolved && tab === "history") {
+        setHistoryRevision(revision => revision + 1);
+        homeNotifications.show("info", "La solicitud ya fue actualizada. Revisa el estado actual.");
+      }
+      return resolved;
     }
     function reviewInbox(event, row, decision) {
       if (row.kind === "agreement") {
@@ -342,9 +388,9 @@
       setFormError("");
       try {
         const res = modal === "PROVIDER_PAYER_ACCESS"
-          ? await homeRpc("homeSetProviderPayer", token, form.chargeId, form.payerId, form.previousPersonId, "compact")
-          : await homeRpc("homeExecute", token, pendingRequest.current, "compact");
-        setData(res.state);
+          ? await homeRpc("homeSetProviderPayer", token, form.chargeId, form.payerId, form.previousPersonId, viewRequest)
+          : await homeRpc("homeExecute", token, pendingRequest.current, viewRequest);
+        applyResult(res.state);
         setNotice(homeLabels[modal] + ".");
         setModal(null);
         if (modal === "INIT") setTab("people");
@@ -544,7 +590,7 @@
         ) : (
           <>
             {!data.admin && !data.me && tab !== "summary" &&
-              !(tab === "credits" && data.credits.length) && (
+              !(tab === "credits" && data.credits?.length) && (
               <div className="home-alert">
                 Tu cuenta todavía no está vinculada a un integrante activo. Pide
                 al administrador que la vincule en Integrantes.
@@ -593,12 +639,10 @@
                 )}
               </div>
             )}
-            {tab === "summary" && summaryOnly && !summaryCurrent && !error &&
-              <SpinnerInline label="Actualizando el resumen…" />}
-            {tab === "summary" && (!summaryOnly || summaryCurrent) && (
+            {tab === "summary" && (
               <HomeDashboard data={data} period={period} selected={selected}
                 name={name} onNavigate={setTab}
-                pendingCount={summaryOnly ? data.personalPendingCount : inboxRows.filter(row => row.scope === "personal").length}
+                pendingCount={data.personalPendingCount}
                 onAttention={(destination) => { setPeriod(""); setTab(destination); }}
                 onProposeService={(event) => open(event, "EXPENSE_SERVICE")}
                 onRegisterPurchase={(event) => open(event, "EXPENSE_PURCHASE")} />
@@ -610,7 +654,7 @@
             {tab === "debts" && (
               <HomeLoans
                 data={data} token={token} selected={selected} period={period}
-                name={name} onState={setData}
+                name={name} onState={applyResult} format={viewRequest}
               />
             )}
             {tab === "charges" && (
@@ -623,13 +667,13 @@
             {["charges", "debts"].includes(tab) && (
               <HomeReimbursements
                 key={tab} tab={tab} obligations={obs} allObligations={allObs} payments={filteredPayments}
-                token={token} today={today} name={name} onState={setData}
+                token={token} today={today} name={name} onState={applyResult} format={viewRequest}
               />
             )}
             {["charges", "debts"].includes(tab) && (
               <HomeCorrections key={"corrections-" + tab} tab={tab} data={data} obligations={obs}
                 personId={personId} period={period} token={token} name={name}
-                onState={setData} onCredits={() => setTab("credits")} />
+                onState={applyResult} format={viewRequest} onCredits={() => setTab("credits")} />
             )}
             {tab === "charges" && (
               <>
@@ -1064,11 +1108,20 @@
                 )}
               </>
             )}
+            {["charges", "debts"].includes(tab) && data.pagination?.pages > 1 &&
+              <nav className="home-actions" aria-label={tab === "charges" ? "Páginas de facturas" : "Páginas de saldos históricos"}>
+                <button type="button" className="home-btn home-btn-light" disabled={data.pagination.page <= 1}
+                  onClick={() => setListPage({ key: pageKey, page: data.pagination.page - 1 })}>Anterior</button>
+                <span role="status">Página {data.pagination.page} de {data.pagination.pages} · {data.pagination.total} registros</span>
+                <button type="button" className="home-btn home-btn-light" disabled={data.pagination.page >= data.pagination.pages}
+                  onClick={() => setListPage({ key: pageKey, page: data.pagination.page + 1 })}>Siguiente</button>
+              </nav>}
             {tab === "credits" && (
-              <HomeCredits data={data} token={token} name={name} onState={setData} />
+              <HomeCredits data={data} token={token} name={name} onState={applyResult} format={viewRequest}
+                selected={creditSelected} onSelect={selectCredit} />
             )}
             {tab === "history" && (
-              <HomeHistory token={token} data={data} inboxRows={inboxRows} name={name} onReview={reviewInbox}
+              <HomeHistory token={token} data={data} revision={historyRevision} name={name} onReview={reviewInbox}
                 onVoid={(event, entry) => open(event, "VOID", { targetId: entry.id, name: "Pago de " + homeMoney(entry.cents) })} />
             )}
             {tab === "settings" && data.admin && (
@@ -1131,8 +1184,8 @@
         )}
         {inboxAction && (
           <HomeInboxReview action={inboxAction} token={token} today={today} name={name}
-            obligations={allObs} fallback={pageHeading} onClose={() => setInboxAction(null)}
-            onResult={(state, message) => { setData(state); setNotice(message); setInboxAction(null); }}
+            obligations={allObs} format={viewRequest} fallback={pageHeading} onClose={() => setInboxAction(null)}
+            onResult={(state, message) => { applyResult(state); setNotice(message); setInboxAction(null); }}
             onFailure={async error => {
               if (!(await inboxResolved(inboxAction.row, error))) return false;
               setInboxAction(null);
