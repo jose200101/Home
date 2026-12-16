@@ -14,7 +14,7 @@ function simulate(initialValue, { dark = false, blocked = false } = {}) {
     addEventListener(_, listener) { this.listener = listener; },
   };
   const context = vm.createContext({
-    document: { documentElement: root },
+    document: { documentElement: root, addEventListener() {} },
     window: {
       matchMedia: () => media,
       localStorage: {
@@ -95,7 +95,7 @@ test("el viewport del teclado limita la altura y agrupa las actualizaciones", ()
     requestAnimationFrame: callback => frames.push(callback),
   };
   vm.runInNewContext(read("_HomeTheme.html").match(/<script>([\s\S]*?)<\/script>/)[1], {
-    window, document: { documentElement: root },
+    window, document: { documentElement: root, addEventListener() {} },
   });
   viewport.height = 520;
   viewport.resize();
@@ -112,4 +112,29 @@ test("el viewport del teclado limita la altura y agrupa las actualizaciones", ()
   viewport.resize();
   frames.shift()();
   assert.deepEqual(changes.map(([, value]) => value), ["760px", "340px", "760px"]);
+});
+
+test("el teclado lleva el campo enfocado dentro del desplazamiento del diálogo", () => {
+  const callbacks = new Map(), frames = [];
+  const scroll = { scrollTop: 0, getBoundingClientRect: () => ({top:80,bottom:650}) };
+  const field = {
+    matches: () => true,
+    closest: () => scroll,
+    getBoundingClientRect: () => ({top:570,bottom:610}),
+  };
+  const viewport = {
+    height:720, scale:1, offsetTop:0,
+    addEventListener: (name, fn) => callbacks.set(name, fn),
+  };
+  const document = { documentElement:{dataset:{},style:{setProperty(){}}},
+    activeElement:null, addEventListener() {} };
+  const window = { innerHeight:720,visualViewport:viewport,matchMedia:()=>({addEventListener(){}}),
+    addEventListener(){},requestAnimationFrame:fn=>frames.push(fn) };
+  vm.runInNewContext(read("_HomeTheme.html").match(/<script>([\s\S]*?)<\/script>/)[1],{window,document});
+  document.activeElement=field;
+  window.innerHeight=370;
+  viewport.height=370;
+  callbacks.get("resize")();
+  frames.shift()();
+  assert.equal(scroll.scrollTop,256);
 });

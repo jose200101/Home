@@ -39,27 +39,47 @@
     };
   })();
 
-  // Mobile browsers may resize only the visual viewport when opening the keyboard.
+  // Reubicar el campo enfocado en el único contenedor desplazable del diálogo.
   if (window.visualViewport) {
     const viewport = window.visualViewport;
     const root = document.documentElement;
     let scheduled = false;
     let lastHeight;
-    const updateHeight = () => {
+    let restingHeight = window.innerHeight;
+    const update = () => {
       scheduled = false;
-      // Pinch zoom has its own viewport; resizing the dialog then would reflow under the gesture.
       if (Math.abs(viewport.scale - 1) > .01) return;
       const height = Math.floor(Math.min(viewport.height, window.innerHeight));
-      if (height > 0 && height !== lastHeight) {
+      if (height <= 0) return;
+      if (height !== lastHeight) {
         lastHeight = height;
         root.style.setProperty("--home-viewport-height", height + "px");
       }
+      const field = document.activeElement;
+      const editing = field?.matches("input:not([type=checkbox]):not([type=radio]), textarea");
+      if (!editing) {
+        restingHeight = height;
+        return;
+      }
+      if (height >= Math.max(restingHeight, window.innerHeight) - 80) return;
+      const scroll = field.closest(".home-dialog-content, .modal.show, .home-discard-dialog");
+      if (!scroll) return;
+      const outer = scroll.getBoundingClientRect();
+      const bounds = field.getBoundingClientRect();
+      const top = Math.max(outer.top, viewport.offsetTop) + 16;
+      const bottom = Math.min(outer.bottom, viewport.offsetTop + height) - 16;
+      if (bottom <= top) return;
+      if (bounds.bottom > bottom) scroll.scrollTop += bounds.bottom - bottom;
+      else if (bounds.top < top) scroll.scrollTop -= top - bounds.top;
     };
-    viewport.addEventListener("resize", () => {
+    const schedule = () => {
       if (scheduled) return;
       scheduled = true;
-      window.requestAnimationFrame(updateHeight);
-    });
-    updateHeight();
+      window.requestAnimationFrame(update);
+    };
+    viewport.addEventListener("resize", schedule);
+    viewport.addEventListener("scroll", schedule);
+    document.addEventListener("focusin", schedule);
+    update();
   }
 </script>

@@ -510,7 +510,11 @@
       flex-wrap: wrap;
       padding-block-start: max(.5rem, env(safe-area-inset-top));
     }
-    .home-dialog-content { padding-block-end: env(safe-area-inset-bottom); }
+    .home-dialog-content {
+      padding-block-end: max(.75rem, env(safe-area-inset-bottom));
+      scroll-padding-block-end: max(1rem, env(safe-area-inset-bottom));
+    }
+    .home-dialog :is(input, textarea, select) { font-size: max(16px, 1em); }
     .home-dialog-tools { margin-inline-start: auto; }
   }
   @media (max-width: 899px) {
