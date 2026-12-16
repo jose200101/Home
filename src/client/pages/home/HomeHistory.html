@@ -50,8 +50,7 @@
       return event => setFilters(previous => ({ ...previous, [key]: event.target.value }));
     }
     return (
-      <section className="home-panel" aria-labelledby="home-history-heading">
-        <h2 id="home-history-heading">Historial</h2>
+      <section className="home-panel" aria-label="Movimientos del historial">
         <div className="home-filters">
           <HomeField label="Tipo de operación">
             <select value={filters.type} onChange={change("type")}>

@@ -61,7 +61,8 @@
         concept, originId: payment.debtorId, counterpartId: other(payment.creditorId, payment.debtorId),
         cents: payment.cents, myCents: me === payment.creditorId ? payment.cents : undefined,
         at: payment.declaredAt || data.inbox?.registered?.[payment.id], payment, primary: "confirm" },
-      modern ? payment.canDecideReimbursement : !!data.me && data.me === payment.creditorId,
+      modern ? payment.canDecideReimbursement
+        : !payment.expenseKind && !payment.loanId && !!data.me && data.me === payment.creditorId,
       !!me && payment.debtorId === me);
     }
     for (const correction of data.corrections || []) {
@@ -97,9 +98,8 @@
     const personal = rows.filter(row => row.scope === "personal");
     const [scope, setScope] = React.useState("personal");
     const visible = scope === "general" ? rows : rows.filter(row => row.scope === scope);
-    return <section className="home-panel" aria-labelledby="home-inbox-heading">
+    return <section className="home-panel" aria-label="Solicitudes pendientes">
       <div className="home-section-head">
-        <h2 id="home-inbox-heading" tabIndex={-1}>Mis pendientes</h2>
         <button type="button" className="home-btn home-btn-light" disabled={refreshing} onClick={onRefresh}>
           {refreshing ? "Actualizando…" : "Actualizar pendientes"}
         </button>
