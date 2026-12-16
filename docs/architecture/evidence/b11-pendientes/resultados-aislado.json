@@ -1,0 +1,88 @@
+{
+  "sha": "d414b6225a078f6872f23eecc906b569483263d3",
+  "version": 11,
+  "access": "MYSELF",
+  "buildFiles": 50,
+  "inbox": {
+    "reservas": {
+      "before": 0,
+      "after": 2000
+    },
+    "admin": [
+      {
+        "kind": "Abono por confirmar",
+        "title": "Confirmar recepción"
+      },
+      {
+        "kind": "Aplicación de crédito",
+        "title": "Aprobar"
+      }
+    ],
+    "adminLayout": {
+      "client": 1280,
+      "scroll": 1280,
+      "theme": "light"
+    },
+    "member": [
+      {
+        "kind": "Compra ocasional",
+        "title": "Aceptar reparto"
+      },
+      {
+        "kind": "Servicio recurrente",
+        "title": "Aceptar reparto"
+      },
+      {
+        "kind": "Solicitud de préstamo",
+        "title": "Aceptar préstamo"
+      },
+      {
+        "kind": "Corrección",
+        "title": "Aprobar corrección"
+      },
+      {
+        "kind": "Devolución de crédito",
+        "title": "Aprobar"
+      }
+    ],
+    "memberLayout": {
+      "client": 375,
+      "scroll": 375,
+      "theme": "dark"
+    },
+    "privacidad": {
+      "generalAdminSinAccion": true,
+      "integranteSinGeneral": true,
+      "enviadaEnEspera": true
+    },
+    "dosDispositivos": {
+      "resultado": "rejected",
+      "sinNuevaObligacion": true,
+      "contadorRetiraSolicitud": true,
+      "notificacion": true
+    },
+    "saldos": {
+      "obligaciones": 11,
+      "principalPagadoPendienteIgual": true
+    }
+  },
+  "history": {
+    "activityDefault": true,
+    "effectiveNovemberAndActivityDecember": true,
+    "missingDecision": true,
+    "typeAndStatus": true,
+    "account": true
+  },
+  "period": {
+    "pendingIndependentOfPeriod": true,
+    "accountFilter": true,
+    "period": "2026-01"
+  },
+  "browserExceptions": [],
+  "closure": {
+    "baseVersion": 7,
+    "exactOriginalHead": true,
+    "privateCandidateVersion": 11,
+    "temporaryDeploymentRemoved": true
+  }
+}

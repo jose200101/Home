@@ -1,0 +1,62 @@
+[
+  {
+    "user": "admin",
+    "width": 1280,
+    "theme": "light",
+    "addedStateReads": 0
+  },
+  {
+    "user": "admin",
+    "width": 1280,
+    "theme": "dark",
+    "addedStateReads": 0
+  },
+  {
+    "user": "ana",
+    "width": 375,
+    "theme": "light",
+    "addedStateReads": 0
+  },
+  {
+    "user": "ana",
+    "width": 375,
+    "theme": "dark",
+    "addedStateReads": 0
+  },
+  {
+    "user": "luis",
+    "width": 375,
+    "theme": "light",
+    "addedStateReads": 0
+  },
+  {
+    "user": "luis",
+    "width": 375,
+    "theme": "dark",
+    "addedStateReads": 0
+  },
+  {
+    "user": "admin",
+    "width": 375,
+    "theme": "light",
+    "addedStateReads": 0
+  },
+  {
+    "user": "admin",
+    "width": 375,
+    "theme": "dark",
+    "addedStateReads": 0
+  },
+  {
+    "user": "ana",
+    "width": 1280,
+    "theme": "light",
+    "addedStateReads": 0
+  },
+  {
+    "user": "ana",
+    "width": 1280,
+    "theme": "dark",
+    "addedStateReads": 0
+  }
+]

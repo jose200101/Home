@@ -1,0 +1,36 @@
+{
+  "tabs": 7,
+  "initialEvents": 24,
+  "added": 26,
+  "finalEvents": 50,
+  "historyPreserved": true,
+  "otherTabsPreserved": true,
+  "newEventTypes": {
+    "AGREEMENT_RESPOND": 2,
+    "CORRECTION_DECIDE": 2,
+    "CORRECTION_PROPOSE": 1,
+    "CREDIT_DECIDE": 1,
+    "CREDIT_REFUND_DECLARE": 1,
+    "EXPENSE_INVOICE": 1,
+    "EXPENSE_PAY": 1,
+    "EXPENSE_PURCHASE": 2,
+    "EXPENSE_RESPOND": 3,
+    "EXPENSE_SERVICE": 1,
+    "LOAN_DECIDE": 2,
+    "LOAN_REQUEST": 3,
+    "REIMBURSEMENT_DECIDE": 3,
+    "REIMBURSEMENT_DECLARE": 3
+  },
+  "timings": {
+    "homeGetState": {
+      "samples": 20,
+      "medianMs": 2860,
+      "maxMs": 3700
+    },
+    "homeExecute": {
+      "samples": 25,
+      "medianMs": 3758,
+      "maxMs": 5423
+    }
+  }
+}

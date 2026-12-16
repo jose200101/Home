@@ -57,7 +57,7 @@
     );
   }
 
-  function HomeCorrectionDialog({ action, token, name, fallback, onClose, onResult }) {
+  function HomeCorrectionDialog({ action, token, name, fallback, onClose, onResult, onFailure }) {
     const { kind, obligation: ob, correction, label, trigger } = action;
     const copy = homeCorrectionActions[kind];
     const [form, setForm] = React.useState({ amount: "", reason: "" });
@@ -94,7 +94,7 @@
         const updated = kind === "accept" && result.state.corrections.find((entry) => entry.id === correction.id);
         onResult(result.state, updated?.status === "accepted" ? "Corrección aprobada y aplicada." : copy.notice);
       } catch (err) {
-        setError(err.message);
+        if (!(await onFailure?.(err))) setError(err.message);
       } finally {
         sending.current = false;
         setBusy(false);

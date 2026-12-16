@@ -163,16 +163,22 @@
       [accounts, setAccounts] = React.useState([]),
       [formError, setFormError] = useHomeError(),
       [errorField, setErrorField] = React.useState("");
+    const [inboxAction, setInboxAction] = React.useState(null);
+    const [inboxLoading, setInboxLoading] = React.useState(false);
     const submitLock = React.useRef(false);
     const pageHeading = React.useRef(null);
     const dialogTrigger = React.useRef(null);
     const pendingRequest = React.useRef(null);
+    const inboxFailure = React.useRef(null);
+    const inboxRead = React.useRef(null);
+    const inboxReadAt = React.useRef(0);
+    const currentData = React.useRef(data);
+    currentData.current = data;
+    const inboxRows = React.useMemo(() => homeInboxRows(data), [data]);
     const agreementAction = homeAgreementActions.includes(modal);
     const isPurchase = modal === "EXPENSE_PURCHASE";
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
     const people = React.useMemo(() => new Map((data?.people || []).map(p => [p.id, p.name])), [data?.people]);
-    const actors = React.useMemo(() => new Map((data?.people || []).filter(p => p.userId)
-      .map(p => [p.userId, p.name])), [data?.people]);
     const name = React.useCallback((id) => people.get(id) ||
       (id ? "Integrante archivado" : "Proveedor"), [people]);
     const activePeople = React.useMemo(() => (data?.people || []).filter(p => p.active), [data?.people]);
@@ -204,9 +210,10 @@
       // Reingresar desde un módulo anterior requiere datos nuevos.
       if (!initial) load();
     }, [token]);
-    function open(event, type, values = {}) {
+    function open(event, type, values = {}, onFailure) {
       dialogTrigger.current = event.currentTarget;
       pendingRequest.current = null;
+      inboxFailure.current = onFailure;
       setModal(type);
       setForm({
         date: today,
@@ -253,6 +260,52 @@
         setFormError("");
       }
     }
+    function refreshInbox() {
+      if (inboxRead.current) return inboxRead.current;
+      const previous = currentData.current;
+      setInboxLoading(true);
+      inboxRead.current = homeRpc("homeGetState", token).then(state => {
+        if (currentData.current !== previous) return currentData.current;
+        const fresh = new Set(homeInboxRows(state).filter(row => row.scope === "personal").map(row => row.key));
+        if (homeInboxRows(previous).some(row => row.scope === "personal" && !fresh.has(row.key))) {
+          homeNotifications.show("info", "Otro dispositivo actualizó tus pendientes. Revisa el estado actual.");
+        }
+        currentData.current = state;
+        setData(state);
+        return state;
+      }).catch(() => null).finally(() => {
+        inboxRead.current = null;
+        inboxReadAt.current = Date.now();
+        setInboxLoading(false);
+      });
+      return inboxRead.current;
+    }
+    React.useEffect(() => {
+      if (tab !== "inbox") return;
+      function refreshOnReturn() {
+        if (document.visibilityState === "visible" && Date.now() - inboxReadAt.current >= 15000)
+          refreshInbox();
+      }
+      refreshOnReturn();
+      document.addEventListener("visibilitychange", refreshOnReturn);
+      return () => document.removeEventListener("visibilitychange", refreshOnReturn);
+    }, [tab, token]);
+    async function inboxResolved(row, error) {
+      if (error.outcome !== "failed") return false;
+      const state = await refreshInbox();
+      return !!state && !homeInboxRows(state).some(item => item.key === row.key && item.scope === "personal");
+    }
+    function reviewInbox(event, row, decision) {
+      if (row.kind === "agreement") {
+        open(event, row.command, { ...row.values, decision }, error => inboxResolved(row, error));
+      } else if (row.kind === "legacyPayment") {
+        open(event, decision === "confirm" ? "CONFIRM" : "REJECT", {
+          paymentId: row.payment.id, amount: (row.payment.cents / 100).toFixed(2), name: row.concept,
+        }, error => inboxResolved(row, error));
+      } else {
+        setInboxAction({ row, decision, trigger: event.currentTarget });
+      }
+    }
     async function submit(e) {
       e.preventDefault();
       if (submitLock.current) return;
@@ -286,6 +339,10 @@
         if (modal === "INIT") setTab("people");
       } catch (e) {
         if (e.outcome !== "unknown") pendingRequest.current = null;
+        if (inboxFailure.current && await inboxFailure.current(e)) {
+          setModal(null);
+          return;
+        }
         setFormError(e.message);
       } finally {
         setBusy(false);
@@ -314,7 +371,6 @@
       (!personId || p.debtorId === personId || p.creditorId === personId) &&
       (!period || p.date.slice(0, 7) === period),
     );
-    const historicalPayments = filteredPayments.filter((p) => !Object.hasOwn(p, "canDecideReimbursement"));
     const historicalObligations = obs.filter((o) => !o.reimbursement);
     const pendingPayments = (data?.payments || []).filter(
       (p) => p.status === "pending" && !Object.hasOwn(p, "canDecideReimbursement"),
@@ -480,7 +536,7 @@
                 al administrador que la vincule en Integrantes.
               </div>
             )}
-            {["summary", "debts", "history", "charges"].includes(tab) &&
+            {["summary", "debts", "charges"].includes(tab) &&
               (tab !== "summary" || data.admin || data.me) && (
               <div className={tab === "summary" ? "home-filters home-dashboard-filters" : "home-filters"}>
                 {data.admin ? (
@@ -525,7 +581,15 @@
             )}
             {tab === "summary" && (
               <HomeDashboard data={data} period={period} selected={selected}
-                name={name} onNavigate={setTab} onCreate={(event) => open(event, "EXPENSE_SERVICE")} />
+                name={name} onNavigate={setTab}
+                pendingCount={inboxRows.filter(row => row.scope === "personal").length}
+                onAttention={(destination) => { setPeriod(""); setTab(destination); }}
+                onProposeService={(event) => open(event, "EXPENSE_SERVICE")}
+                onRegisterPurchase={(event) => open(event, "EXPENSE_PURCHASE")} />
+            )}
+            {tab === "inbox" && (
+              <HomeInbox rows={inboxRows} admin={data.admin} name={name} onReview={reviewInbox}
+                onRefresh={refreshInbox} refreshing={inboxLoading} />
             )}
             {tab === "debts" && (
               <HomeLoans
@@ -540,13 +604,13 @@
                 <HomeHistoricalAgreements data={data} personId={personId} name={name} onOpen={open} />
               </>
             )}
-            {["charges", "debts", "history"].includes(tab) && (
+            {["charges", "debts"].includes(tab) && (
               <HomeReimbursements
                 key={tab} tab={tab} obligations={obs} allObligations={allObs} payments={filteredPayments}
                 token={token} today={today} name={name} onState={setData}
               />
             )}
-            {["charges", "debts", "history"].includes(tab) && (
+            {["charges", "debts"].includes(tab) && (
               <HomeCorrections key={"corrections-" + tab} tab={tab} data={data} obligations={obs}
                 personId={personId} period={period} token={token} name={name}
                 onState={setData} onCredits={() => setTab("credits")} />
@@ -988,91 +1052,8 @@
               <HomeCredits data={data} token={token} name={name} onState={setData} />
             )}
             {tab === "history" && (
-              <>
-                <section className="home-panel">
-                  <h2>Historial de pagos directos</h2>
-                  {historicalPayments
-                    .slice()
-                    .reverse()
-                    .map((p) => (
-                      <div className="home-list-row" key={p.id}>
-                        <div>
-                          <strong>
-                            {homeMoney(p.cents)} · {name(p.debtorId)} →{" "}
-                            {name(p.creditorId)}
-                          </strong>
-                          <small>
-                            {p.date}{p.note ? " · " + p.note : ""}
-                          </small>
-                        </div>
-                        <div className="home-actions">
-                          <HomeBadge tone={{ pending: "warning", confirmed: "success", rejected: "danger" }[p.status]}>
-                            {
-                              {
-                                pending: "Pago por confirmar",
-                                confirmed: "Confirmado",
-                                rejected: "Rechazado",
-                              }[p.status]
-                            }
-                          </HomeBadge>
-                          {data.admin && !p.expenseKind && !p.loanId && (
-                            <button
-                              className="home-link home-danger"
-                              onClick={(event) =>
-                                open(event, "VOID", {
-                                  targetId: p.id,
-                                  name: "Pago de " + homeMoney(p.cents),
-                                })
-                              }
-                            >
-                              Revertir
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  {!historicalPayments.length && (
-                    <HomeEmpty icon="bi-clock-history" title="Sin pagos para esta selección">
-                      Los pagos registrados aparecerán aquí.
-                    </HomeEmpty>
-                  )}
-                </section>
-                {data.admin && (
-                  <section className="home-panel">
-                    <h2>Historial de cambios</h2>
-                    <p>
-                      Las correcciones conservan el registro original y su motivo.
-                    </p>
-                    {data.audit
-                      .slice()
-                      .reverse()
-                      .map((e) => (
-                        <div className="home-list-row" key={e.id}>
-                          <div>
-                            <strong>
-                              {homeLabels[e.type] || "Movimiento registrado"}
-                              {e.voided ? " · anulado" : ""}
-                            </strong>
-                            {e.note && <small>{e.note}</small>}
-                            {actors.has(e.actor) && <small>Registrado por {actors.get(e.actor)}</small>}
-                            <details className="home-record-details">
-                              <summary>Referencia del movimiento</summary>
-                              <dl>
-                                <dt>Identificador del registro</dt><dd>{e.id}</dd>
-                                {!actors.has(e.actor) && e.actor && <><dt>Identificador de la cuenta</dt><dd>{e.actor}</dd></>}
-                              </dl>
-                            </details>
-                          </div>
-                          <small>
-                            {new Date(e.at).toLocaleString("es-HN", {
-                              timeZone: "America/Tegucigalpa",
-                            })}
-                          </small>
-                        </div>
-                      ))}
-                  </section>
-                )}
-              </>
+              <HomeHistory data={data} inboxRows={inboxRows} name={name} onReview={reviewInbox}
+                onVoid={(event, entry) => open(event, "VOID", { targetId: entry.id, name: "Pago de " + homeMoney(entry.cents) })} />
             )}
             {tab === "settings" && data.admin && (
               <>
@@ -1131,6 +1112,16 @@
               </>
             )}
           </>
+        )}
+        {inboxAction && (
+          <HomeInboxReview action={inboxAction} token={token} today={today} name={name}
+            obligations={allObs} fallback={pageHeading} onClose={() => setInboxAction(null)}
+            onResult={(state, message) => { setData(state); setNotice(message); setInboxAction(null); }}
+            onFailure={async error => {
+              if (!(await inboxResolved(inboxAction.row, error))) return false;
+              setInboxAction(null);
+              return true;
+            }} />
         )}
         {modal && (
           <HomeDialog
