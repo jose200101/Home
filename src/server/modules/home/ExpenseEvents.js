@@ -66,7 +66,7 @@ function homeProviderPaymentsVisible_(state, result, session, member) {
 }
 
 /** Una autorización administrativa por factura; se puede retirar antes del pago. */
-function homeSetProviderPayer(token, chargeId, personId, expectedPersonId) {
+function homeSetProviderPayer(token, chargeId, personId, expectedPersonId, format) {
   if (!homeSession_(token).admin) throw new Error("Esta operación requiere administrador.");
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -97,7 +97,7 @@ function homeSetProviderPayer(token, chargeId, personId, expectedPersonId) {
       if (next) props.setProperty(key, JSON.stringify(next));
       else props.deleteProperty(key);
     }
-    return { ok: true, state: homeVisible_(state, session) };
+    return { ok: true, state: homeVisible_(state, session, format) };
   } finally {
     lock.releaseLock();
   }
@@ -325,12 +325,17 @@ function homeExpenseCommand_(request, state, events, session) {
   };
 }
 
-function homeExpenseReplay_(state, obligations, event, data) {
+function homeReplayCharge_(charges, index, charge) {
+  charges.push(charge);
+  if (!index.has(charge.id)) index.set(charge.id, charge);
+}
+
+function homeExpenseReplay_(state, obligations, event, data, replay) {
   const agreementType = HOME_EXPENSE_TRANSITIONS_[event.type];
   if (agreementType) {
     if (!data.agreement || data.agreement.resourceId !== data.resourceId)
       throw new Error("Historial de gastos inválido.");
-    homeAgreementReplay_(state.agreements, {
+    homeAgreementReplay_(replay.agreements, {
       actor: event.actor,
       type: agreementType,
       data: { ...data.agreement, schema: HOME_AGREEMENT_SCHEMA_ },
@@ -338,10 +343,11 @@ function homeExpenseReplay_(state, obligations, event, data) {
   }
   if (event.type === "EXPENSE_SERVICE" || event.type === "EXPENSE_PURCHASE") {
     const { resourceId, kind, details, payment } = data;
-    let resource = homeExpenseResource_(state, resourceId);
+    let resource = replay.resources.get(resourceId);
     if (!resource) {
       resource = { resourceId, kind, versions: [] };
       state.expenseResources.push(resource);
+      replay.resources.set(resourceId, resource);
     }
     resource.details = details;
     resource.payment = payment;
@@ -352,14 +358,12 @@ function homeExpenseReplay_(state, obligations, event, data) {
     });
   }
   if (event.type === "EXPENSE_INVOICE") {
-    state.charges.push({ id: event.id, ...data, providerStatus: "unpaid" });
+    homeReplayCharge_(state.charges, replay.charges, { id: event.id, ...data, providerStatus: "unpaid" });
   }
   if (event.type === "EXPENSE_PAY") {
-    const charge = state.charges.find(
-      (item) => item.id === data.chargeId && item.expenseKind === "recurring",
-    );
+    const charge = replay.charges.get(data.chargeId);
     if (
-      !charge ||
+      !charge || charge.expenseKind !== "recurring" ||
       !data.payerId ||
       charge.payerId ||
       charge.cents !== data.cents
@@ -374,14 +378,15 @@ function homeExpenseReplay_(state, obligations, event, data) {
   }
   if (event.type === "EXPENSE_RESPOND" && data.charge) {
     const charge = { id: event.id, ...data.charge, providerStatus: "paid" };
-    state.charges.push(charge);
+    homeReplayCharge_(state.charges, replay.charges, charge);
     homeAddChargeObligations_(obligations, charge);
   }
 }
 
 function homeExpenseResourcesVisible_(state, agreements) {
+  const byResource = new Map(agreements.map(agreement => [agreement.resourceId, agreement]));
   return state.expenseResources.flatMap(({ resourceId, kind, versions }) => {
-    const agreement = agreements.find((item) => item.resourceId === resourceId);
+    const agreement = byResource.get(resourceId);
     if (!agreement) return [];
     const visible = new Set(
       [agreement.active, agreement.pending, ...agreement.history]

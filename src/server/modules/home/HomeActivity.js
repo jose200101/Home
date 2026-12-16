@@ -174,3 +174,53 @@ function homeFinancialActivity_(state, visible, session) {
     }];
   }).reverse();
 }
+
+function homeHistoryRows_(entries, filters) {
+  const { type, status, person, from, to, criterion } = filters;
+  const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+  if ((from && !isoDay.test(from)) || (to && !isoDay.test(to)) || (from && to && from > to)) return [];
+  const timezone = "America/Tegucigalpa";
+  const formatter = (from || to) && criterion !== "effective" && typeof Intl !== "undefined"
+    ? new Intl.DateTimeFormat("sv-SE", {
+      timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+    }) : null;
+  function day(entry) {
+    if (criterion === "effective") {
+      const value = entry.effectiveDate;
+      if (typeof value !== "string" || !isoDay.test(value)) return "";
+      const date = new Date(value + "T12:00:00Z");
+      return !isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : "";
+    }
+    if (typeof entry.at !== "string" || !/^\d{4}-\d{2}-\d{2}T/.test(entry.at)) return "";
+    const date = new Date(entry.at);
+    if (isNaN(date.getTime())) return "";
+    return formatter ? formatter.format(date) : Utilities.formatDate(date, timezone, "yyyy-MM-dd");
+  }
+  return entries.filter(entry => {
+    if ((type && type !== entry.category) || (status && status !== entry.status) ||
+        (person && !entry.parties.includes(person))) return false;
+    if (!from && !to) return true;
+    const date = day(entry);
+    return !!date && (!from || date >= from) && (!to || date <= to);
+  });
+}
+
+function homeGetHistory(token, input, requestedPage) {
+  const session = homeSession_(token);
+  const state = homeProject_(homeRead_());
+  const visible = homeVisible_(state, session, "compact");
+  const entries = homeFinancialActivity_(state, visible, session);
+  const fields = ["type", "status", "person", "from", "to", "criterion"];
+  const filters = Object.fromEntries(fields.map(field => [
+    field, typeof input?.[field] === "string" ? input[field] : "",
+  ]));
+  const pageSize = 40;
+  const matching = homeHistoryRows_(entries, filters);
+  const pages = Math.max(1, Math.ceil(matching.length / pageSize));
+  const page = Number.isSafeInteger(requestedPage) ? Math.max(1, Math.min(requestedPage, pages)) : 1;
+  return {
+    rows: matching.slice((page - 1) * pageSize, page * pageSize),
+    people: [...new Set(entries.flatMap(entry => entry.parties))],
+    total: matching.length, page, pages,
+  };
+}

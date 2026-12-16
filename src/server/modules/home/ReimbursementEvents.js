@@ -26,9 +26,10 @@ function homeReimbursementsVisible_(state, result, session) {
   if (!result.obligations.some(homeUsesParticipantPayments_) &&
       !result.payments.some((payment) => payment.schema === HOME_REIMBURSEMENT_SCHEMA_)) return;
   const member = homeAgreementMember_(state, session, false);
+  const paidDates = new Map(state.charges.map(charge => [charge.id, charge.paidDate]));
   result.obligations = result.obligations.map((obligation) => {
     if (!homeUsesParticipantPayments_(obligation) || !obligation.creditorId) return obligation;
-    const earliestDate = homeReimbursementEarliest_(obligation, state.charges) || "";
+    const earliestDate = (obligation.loanId ? obligation.date : paidDates.get(obligation.sourceId)) || "";
     return {
       ...obligation,
       reimbursement: {

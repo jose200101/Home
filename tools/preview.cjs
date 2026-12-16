@@ -103,6 +103,7 @@ const server = http.createServer(async (req, res) => {
       if (
         [
           "homeGetState",
+          "homeGetHistory",
           "homeExecute",
           "homeSetProviderPayer",
           "homeMigrationPreview",

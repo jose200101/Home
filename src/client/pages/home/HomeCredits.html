@@ -72,7 +72,7 @@
       lock.current = true;
       setBusy(true);
       try {
-        const result = await homeRpc("homeExecute", token, command.current);
+        const result = await homeRpc("homeExecute", token, command.current, "compact");
         onResult(result.state, copy.notice);
       } catch (err) {
         if (!(await onFailure?.(err))) setError(err.message);

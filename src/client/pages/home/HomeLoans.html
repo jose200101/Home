@@ -157,7 +157,7 @@
       sending.current = true;
       setBusy(true);
       try {
-        const result = await homeRpc("homeExecute", token, request.current);
+        const result = await homeRpc("homeExecute", token, request.current, "compact");
         onResult(result.state, decision?.notice || "Solicitud enviada.");
       } catch (err) {
         if (!(await onFailure?.(err))) setError(err.message);

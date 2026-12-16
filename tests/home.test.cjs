@@ -334,6 +334,7 @@ test("backend completo compila y todos los endpoints históricos están protegid
     "homeStart",
     "doGet",
     "homeGetState",
+    "homeGetHistory",
     "homeExecute",
     "homeSetProviderPayer",
     "homeMigrationPreview",
@@ -341,6 +342,7 @@ test("backend completo compila y todos los endpoints históricos están protegid
   for (const m of combined.matchAll(
     /^function\s+(\w+)\s*\([^)]*\)\s*\{([^]*?)(?=\n\})/gm,
   )) {
+    if (m[1] === "homeGetHistory") assert.match(m[2], /^\s*const session = homeSession_\(token\)/);
     if (m[1] === "homeSetProviderPayer") assert.match(m[2], /^\s*if \(!homeSession_\(token\)\.admin\)/);
     if (!m[1].endsWith("_") && !allowed.has(m[1]))
       assert.match(m[2], /^\s*homeLegacyAuthorize_\(arguments\)/, m[1]);

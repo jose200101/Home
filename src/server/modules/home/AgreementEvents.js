@@ -185,11 +185,8 @@ function homeAgreementReplay_(agreements, event) {
     )
       throw new Error("Contrato de evento inválido.");
     homeAgreementId_(data.resourceId);
-    const index = agreements.findIndex(
-      (agreement) => agreement.resourceId === data.resourceId,
-    );
     const next = homeAgreementApply_(
-      index >= 0 ? agreements[index] : null,
+      agreements.get(data.resourceId) || null,
       data.command,
       data.actor,
     );
@@ -199,8 +196,7 @@ function homeAgreementReplay_(agreements, event) {
       homeAgreementLatestVersion_(next) !== data.version
     )
       throw new Error("Versión de evento inválida.");
-    if (index >= 0) agreements[index] = next;
-    else agreements.push(next);
+    agreements.set(data.resourceId, next);
   } catch (_) {
     throw new Error(
       "Historial de acuerdos inválido. No se aplicaron nuevas operaciones.",
@@ -248,27 +244,27 @@ function homeAgreementsVisible_(state, session) {
     }
     return result;
   }
+  const templates = new Map(state.templates.map(item => [item.id, item.name]));
   return state.agreements
     .map((agreement) => {
       const active = visibleVersion(agreement.active),
         pending = visibleVersion(agreement.pending);
       const history = agreement.history.map(visibleVersion).filter(Boolean);
       if (!session.admin && !active && !pending && !history.length) return null;
+      const canActivate = homeAgreementEligible_(state, agreement);
       return {
         resourceId: agreement.resourceId,
         kind: agreement.kind,
         ...(agreement.kind === "recurring" && {
-          templateName: state.templates.find(template => template.id === agreement.resourceId)?.name || "",
+          templateName: templates.get(agreement.resourceId) || "",
         }),
         active,
         pending,
         history,
         latestVersion: homeAgreementLatestVersion_(agreement),
         suspended: !!agreement.pending,
-        canActivate: homeAgreementEligible_(state, agreement),
-        canInvoice:
-          agreement.kind === "recurring" &&
-          homeAgreementEligible_(state, agreement),
+        canActivate,
+        canInvoice: agreement.kind === "recurring" && canActivate,
       };
     })
     .filter(Boolean);
