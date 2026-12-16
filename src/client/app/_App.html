@@ -263,10 +263,12 @@
     React.useEffect(() => { setFirstState(null); }, []);
 
     function navigate(id) {
-      setMore(false);
-      if (id === page) return;
-      moveFocus.current = true;
-      setPage(id);
+      if (id === page) { setMore(false); return; }
+      homeFormGuard.proceed(() => {
+        setMore(false);
+        moveFocus.current = true;
+        setPage(id);
+      });
     }
 
     React.useEffect(() => {
@@ -308,7 +310,7 @@
                   {legacy.views.map(([label], index) => (
                     <button type="button" key={label} className="home-btn home-btn-light"
                       aria-current={index === currentLegacyTab ? "page" : undefined}
-                      onClick={() => setLegacyTab((tabs) => ({ ...tabs, [page]: index }))}>
+                      onClick={() => homeFormGuard.proceed(() => setLegacyTab(tabs => ({ ...tabs, [page]: index })))}>
                       {label}
                     </button>
                   ))}
@@ -345,7 +347,7 @@
                 </button>
                 {logoutError && <p role="alert">{logoutError}</p>}
                 <button type="button" className="home-nav-item" onClick={() => {
-                  onLogout().catch(() => setLogoutError("No se pudo cerrar la sesión. Intenta nuevamente."));
+                  homeFormGuard.proceed(() => onLogout().catch(() => setLogoutError("No se pudo cerrar la sesión. Intenta nuevamente.")));
                 }}>
                   <i className="bi bi-box-arrow-right" aria-hidden="true" />
                   <span>Cerrar sesión</span>

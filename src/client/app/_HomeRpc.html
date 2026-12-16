@@ -269,7 +269,7 @@
       const { id, type, payload } = request;
       const generatedResource = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE"].includes(type) && payload.resourceId === id;
       const intent = generatedResource ? { ...payload, resourceId: null } : payload;
-      const bytes = new TextEncoder().encode(JSON.stringify([token, type, intent, request.representation || null]));
+      const bytes = new TextEncoder().encode(JSON.stringify(request.representation ? [token, type, intent, request.representation] : [token, type, intent]));
       const digest = await crypto.subtle.digest("SHA-256", bytes);
       const key = "HOME_PENDING_COMMAND:" + Array.from(new Uint8Array(digest),
         byte => byte.toString(16).padStart(2, "0")).join("");
@@ -295,6 +295,7 @@
 
   async function homeRpc(name, ...args) {
     const mutation = homeRpcMutations[name];
+    const settleDraft = mutation && typeof homeFormGuard !== "undefined" ? homeFormGuard.begin() : null;
     const recovery = name === "homeExecute" && typeof crypto !== "undefined" && crypto.subtle
       ? await homeRpcRecovery(args[0], args[1]) : null;
     if (recovery) args[1] = recovery.request;
@@ -313,6 +314,7 @@
       function fail(error, reported = false) {
         if (!finish()) return;
         const failure = homeRpcFailure(name, error, reported);
+        settleDraft?.(failure.outcome);
         if (failure.outcome === "failed" && !recovery?.recovered) recovery?.confirm();
         if (failure.message === "Sesión vencida. Vuelve a ingresar.") {
           window.dispatchEvent(new Event("home-session-expired"));
@@ -335,6 +337,7 @@
           }
           if (!finish()) return;
           recovery?.confirm();
+          settleDraft?.("saved");
           if (mutation) {
             homeNotifications.show("success", homeRpcSuccess(name, result, args[1]));
           }

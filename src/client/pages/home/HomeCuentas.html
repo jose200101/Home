@@ -79,7 +79,7 @@
         aria-labelledby={titleId}
         onCancel={(e) => {
           e.preventDefault();
-          if (!busy) onClose();
+          if (!busy) homeFormGuard.proceed(onClose, ref.current);
         }}
       >
         <div className="home-dialog-head">
