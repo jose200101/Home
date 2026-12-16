@@ -1,0 +1,1757 @@
+{
+  "appsScript": [
+    {
+      "size": 100,
+      "samplesPerVariant": 8,
+      "sameResult": true,
+      "metrics": {
+        "A": {
+          "usersRead": {
+            "p50": 350.0,
+            "p95": 578
+          },
+          "baselineLookup": {
+            "p50": 435.0,
+            "p95": 641
+          },
+          "bcrypt": {
+            "p50": 144.5,
+            "p95": 236
+          },
+          "session": {
+            "p50": 71.0,
+            "p95": 181
+          },
+          "financial": {
+            "p50": 185.0,
+            "p95": 346
+          },
+          "total": {
+            "p50": 1137.0,
+            "p95": 2323
+          },
+          "bytes": {
+            "p50": 78704.0,
+            "p95": 78704
+          },
+          "rpc": {
+            "p50": 2977.5,
+            "p95": 4537
+          }
+        },
+        "B": {
+          "usersRead": {
+            "p50": 522.5,
+            "p95": 705
+          },
+          "lookup": {
+            "p50": 567.5,
+            "p95": 864
+          },
+          "bcrypt": {
+            "p50": 135.5,
+            "p95": 281
+          },
+          "session": {
+            "p50": 66.5,
+            "p95": 198
+          },
+          "financial": {
+            "p50": 160.5,
+            "p95": 338
+          },
+          "total": {
+            "p50": 1337.0,
+            "p95": 2952
+          },
+          "bytes": {
+            "p50": 2529.0,
+            "p95": 2529
+          },
+          "rpc": {
+            "p50": 3294.0,
+            "p95": 5438
+          }
+        }
+      }
+    },
+    {
+      "size": 1000,
+      "samplesPerVariant": 8,
+      "sameResult": true,
+      "metrics": {
+        "A": {
+          "usersRead": {
+            "p50": 384.5,
+            "p95": 975
+          },
+          "baselineLookup": {
+            "p50": 401.0,
+            "p95": 1002
+          },
+          "bcrypt": {
+            "p50": 155.5,
+            "p95": 258
+          },
+          "session": {
+            "p50": 80.0,
+            "p95": 104
+          },
+          "financial": {
+            "p50": 217.0,
+            "p95": 264
+          },
+          "total": {
+            "p50": 1428.5,
+            "p95": 1819
+          },
+          "bytes": {
+            "p50": 795989.0,
+            "p95": 795989
+          },
+          "rpc": {
+            "p50": 3521.5,
+            "p95": 4119
+          }
+        },
+        "B": {
+          "usersRead": {
+            "p50": 527.0,
+            "p95": 771
+          },
+          "lookup": {
+            "p50": 616.0,
+            "p95": 805
+          },
+          "bcrypt": {
+            "p50": 116.5,
+            "p95": 201
+          },
+          "session": {
+            "p50": 88.5,
+            "p95": 404
+          },
+          "financial": {
+            "p50": 224.0,
+            "p95": 319
+          },
+          "total": {
+            "p50": 1737.5,
+            "p95": 3005
+          },
+          "bytes": {
+            "p50": 2545.0,
+            "p95": 2545
+          },
+          "rpc": {
+            "p50": 3895.5,
+            "p95": 5370
+          }
+        }
+      }
+    },
+    {
+      "size": 5000,
+      "samplesPerVariant": 8,
+      "sameResult": true,
+      "metrics": {
+        "A": {
+          "usersRead": {
+            "p50": 486.0,
+            "p95": 605
+          },
+          "baselineLookup": {
+            "p50": 547.5,
+            "p95": 700
+          },
+          "bcrypt": {
+            "p50": 150.5,
+            "p95": 280
+          },
+          "session": {
+            "p50": 92.5,
+            "p95": 172
+          },
+          "financial": {
+            "p50": 627.5,
+            "p95": 1016
+          },
+          "total": {
+            "p50": 1793.0,
+            "p95": 2963
+          },
+          "bytes": {
+            "p50": 4013474.0,
+            "p95": 4013474
+          },
+          "rpc": {
+            "p50": 4023.5,
+            "p95": 5748
+          }
+        },
+        "B": {
+          "usersRead": {
+            "p50": 1120.0,
+            "p95": 1840
+          },
+          "lookup": {
+            "p50": 1255.5,
+            "p95": 1998
+          },
+          "bcrypt": {
+            "p50": 140.5,
+            "p95": 176
+          },
+          "session": {
+            "p50": 121.0,
+            "p95": 222
+          },
+          "financial": {
+            "p50": 491.5,
+            "p95": 981
+          },
+          "total": {
+            "p50": 3145.0,
+            "p95": 4542
+          },
+          "bytes": {
+            "p50": 2558.0,
+            "p95": 2558
+          },
+          "rpc": {
+            "p50": 5376.5,
+            "p95": 7233
+          }
+        }
+      }
+    },
+    {
+      "size": 10000,
+      "samplesPerVariant": 8,
+      "sameResult": true,
+      "metrics": {
+        "A": {
+          "usersRead": {
+            "p50": 681.0,
+            "p95": 888
+          },
+          "baselineLookup": {
+            "p50": 728.5,
+            "p95": 998
+          },
+          "bcrypt": {
+            "p50": 116.0,
+            "p95": 154
+          },
+          "session": {
+            "p50": 87.0,
+            "p95": 146
+          },
+          "financial": {
+            "p50": 803.0,
+            "p95": 959
+          },
+          "total": {
+            "p50": 2140.0,
+            "p95": 3271
+          },
+          "bytes": {
+            "p50": 8040974.0,
+            "p95": 8040974
+          },
+          "rpc": {
+            "p50": 5168.0,
+            "p95": 6383
+          }
+        },
+        "B": {
+          "usersRead": {
+            "p50": 1635.5,
+            "p95": 2239
+          },
+          "lookup": {
+            "p50": 1711.5,
+            "p95": 2369
+          },
+          "bcrypt": {
+            "p50": 134.0,
+            "p95": 195
+          },
+          "session": {
+            "p50": 70.0,
+            "p95": 176
+          },
+          "financial": {
+            "p50": 835.0,
+            "p95": 1129
+          },
+          "total": {
+            "p50": 3467.0,
+            "p95": 4998
+          },
+          "bytes": {
+            "p50": 2558.0,
+            "p95": 2558
+          },
+          "rpc": {
+            "p50": 5780.5,
+            "p95": 7393
+          }
+        }
+      }
+    }
+  ],
+  "sheetsLookup": [
+    {
+      "size": 100,
+      "samples": 15,
+      "metrics": {
+        "baseline": {
+          "sheets": {
+            "p50": 144,
+            "p95": 356
+          },
+          "local": {
+            "p50": 0,
+            "p95": 1
+          },
+          "total": {
+            "p50": 144,
+            "p95": 356
+          },
+          "operations": {
+            "p50": 1,
+            "p95": 1
+          }
+        },
+        "candidate": {
+          "sheets": {
+            "p50": 159,
+            "p95": 575
+          },
+          "local": {
+            "p50": 0,
+            "p95": 0
+          },
+          "total": {
+            "p50": 159,
+            "p95": 575
+          },
+          "operations": {
+            "p50": 1,
+            "p95": 1
+          }
+        },
+        "finder": {
+          "sheets": {
+            "p50": 96,
+            "p95": 742
+          },
+          "local": {
+            "p50": 0,
+            "p95": 0
+          },
+          "total": {
+            "p50": 96,
+            "p95": 742
+          },
+          "operations": {
+            "p50": 2,
+            "p95": 2
+          }
+        }
+      }
+    },
+    {
+      "size": 1000,
+      "samples": 15,
+      "metrics": {
+        "baseline": {
+          "sheets": {
+            "p50": 123,
+            "p95": 522
+          },
+          "local": {
+            "p50": 2,
+            "p95": 4
+          },
+          "total": {
+            "p50": 125,
+            "p95": 523
+          },
+          "operations": {
+            "p50": 1,
+            "p95": 1
+          }
+        },
+        "candidate": {
+          "sheets": {
+            "p50": 141,
+            "p95": 371
+          },
+          "local": {
+            "p50": 0,
+            "p95": 1
+          },
+          "total": {
+            "p50": 141,
+            "p95": 371
+          },
+          "operations": {
+            "p50": 1,
+            "p95": 1
+          }
+        },
+        "finder": {
+          "sheets": {
+            "p50": 92,
+            "p95": 311
+          },
+          "local": {
+            "p50": 0,
+            "p95": 0
+          },
+          "total": {
+            "p50": 92,
+            "p95": 311
+          },
+          "operations": {
+            "p50": 2,
+            "p95": 2
+          }
+        }
+      }
+    },
+    {
+      "size": 5000,
+      "samples": 15,
+      "metrics": {
+        "baseline": {
+          "sheets": {
+            "p50": 513,
+            "p95": 1251
+          },
+          "local": {
+            "p50": 7,
+            "p95": 22
+          },
+          "total": {
+            "p50": 522,
+            "p95": 1258
+          },
+          "operations": {
+            "p50": 1,
+            "p95": 1
+          }
+        },
+        "candidate": {
+          "sheets": {
+            "p50": 454,
+            "p95": 1342
+          },
+          "local": {
+            "p50": 0,
+            "p95": 5
+          },
+          "total": {
+            "p50": 454,
+            "p95": 1343
+          },
+          "operations": {
+            "p50": 1,
+            "p95": 1
+          }
+        },
+        "finder": {
+          "sheets": {
+            "p50": 109,
+            "p95": 530
+          },
+          "local": {
+            "p50": 0,
+            "p95": 0
+          },
+          "total": {
+            "p50": 109,
+            "p95": 530
+          },
+          "operations": {
+            "p50": 2,
+            "p95": 2
+          }
+        }
+      }
+    },
+    {
+      "size": 10000,
+      "samples": 15,
+      "metrics": {
+        "baseline": {
+          "sheets": {
+            "p50": 721,
+            "p95": 1961
+          },
+          "local": {
+            "p50": 28,
+            "p95": 63
+          },
+          "total": {
+            "p50": 778,
+            "p95": 1993
+          },
+          "operations": {
+            "p50": 1,
+            "p95": 1
+          }
+        },
+        "candidate": {
+          "sheets": {
+            "p50": 698,
+            "p95": 1411
+          },
+          "local": {
+            "p50": 1,
+            "p95": 6
+          },
+          "total": {
+            "p50": 701,
+            "p95": 1417
+          },
+          "operations": {
+            "p50": 1,
+            "p95": 1
+          }
+        },
+        "finder": {
+          "sheets": {
+            "p50": 128,
+            "p95": 809
+          },
+          "local": {
+            "p50": 0,
+            "p95": 0
+          },
+          "total": {
+            "p50": 128,
+            "p95": 809
+          },
+          "operations": {
+            "p50": 2,
+            "p95": 2
+          }
+        }
+      }
+    }
+  ],
+  "browser": [
+    {
+      "user": "admin",
+      "width": 1280,
+      "loginMs": 430,
+      "historyMs": 1525,
+      "loginRequests": [
+        "login"
+      ],
+      "requests": [
+        {
+          "name": "login"
+        },
+        {
+          "name": "homeGetState",
+          "format": "summary"
+        },
+        {
+          "name": "homeGetState",
+          "format": "compact"
+        },
+        {
+          "name": "homeGetHistory"
+        },
+        {
+          "name": "homeGetHistory"
+        }
+      ],
+      "responses": [
+        {
+          "name": "login",
+          "bytes": 3066
+        },
+        {
+          "name": "homeGetState",
+          "bytes": 1888
+        },
+        {
+          "name": "homeGetState",
+          "bytes": 4768640
+        },
+        {
+          "name": "homeGetHistory",
+          "bytes": 13969
+        },
+        {
+          "name": "homeGetHistory",
+          "bytes": 13969
+        }
+      ],
+      "page2": true
+    },
+    {
+      "user": "ana",
+      "width": 375,
+      "loginMs": 339,
+      "historyMs": 1483,
+      "loginRequests": [
+        "login"
+      ],
+      "requests": [
+        {
+          "name": "login"
+        },
+        {
+          "name": "homeGetState",
+          "format": "summary"
+        },
+        {
+          "name": "homeGetState",
+          "format": "compact"
+        },
+        {
+          "name": "homeGetHistory"
+        },
+        {
+          "name": "homeGetHistory"
+        }
+      ],
+      "responses": [
+        {
+          "name": "login",
+          "bytes": 2402
+        },
+        {
+          "name": "homeGetState",
+          "bytes": 1912
+        },
+        {
+          "name": "homeGetState",
+          "bytes": 3399085
+        },
+        {
+          "name": "homeGetHistory",
+          "bytes": 12048
+        },
+        {
+          "name": "homeGetHistory",
+          "bytes": 12048
+        }
+      ],
+      "page2": true
+    }
+  ],
+  "browserLogin": [
+    {
+      "variant": "A",
+      "i": 0,
+      "ms": 1009,
+      "bytes": 6379382
+    },
+    {
+      "variant": "A",
+      "i": 1,
+      "ms": 987,
+      "bytes": 6379382
+    },
+    {
+      "variant": "A",
+      "i": 2,
+      "ms": 691,
+      "bytes": 6379382
+    },
+    {
+      "variant": "A",
+      "i": 3,
+      "ms": 665,
+      "bytes": 6379382
+    },
+    {
+      "variant": "A",
+      "i": 4,
+      "ms": 742,
+      "bytes": 6379382
+    },
+    {
+      "variant": "B",
+      "i": 0,
+      "ms": 474,
+      "bytes": 2402
+    },
+    {
+      "variant": "B",
+      "i": 1,
+      "ms": 459,
+      "bytes": 2402
+    },
+    {
+      "variant": "B",
+      "i": 2,
+      "ms": 471,
+      "bytes": 2402
+    },
+    {
+      "variant": "B",
+      "i": 3,
+      "ms": 446,
+      "bytes": 2402
+    },
+    {
+      "variant": "B",
+      "i": 4,
+      "ms": 439,
+      "bytes": 2402
+    }
+  ],
+  "isolatedUI": {
+    "version": 22,
+    "files": 52,
+    "private": true,
+    "evidence": [
+      {
+        "role": "admin",
+        "width": 1280,
+        "summaryOnly": true,
+        "scope": true,
+        "personal": 4,
+        "count": 5,
+        "byteCount": 4806,
+        "adminInbox": 1,
+        "historicalParticipants": 7,
+        "pageErrors": 0
+      },
+      {
+        "role": "member",
+        "width": 375,
+        "summaryOnly": true,
+        "scope": false,
+        "personal": 5,
+        "count": 3,
+        "byteCount": 4126,
+        "adminInbox": 0,
+        "historicalParticipants": null,
+        "pageErrors": 0
+      }
+    ]
+  },
+  "local": {
+    "a": [
+      {
+        "size": 100,
+        "modules": {
+          "historial": {
+            "p50": 1.101,
+            "p95": 1.949,
+            "outputBytes": 11439
+          },
+          "usuarios": {
+            "p50": 0.284,
+            "p95": 0.691,
+            "outputBytes": 140
+          },
+          "personas": {
+            "p50": 0.373,
+            "p95": 0.891,
+            "outputBytes": 12483
+          },
+          "fijos": {
+            "p50": 0.394,
+            "p95": 0.612,
+            "outputBytes": 362
+          },
+          "variables": {
+            "p50": 0.356,
+            "p95": 0.606,
+            "outputBytes": 354
+          },
+          "netos": {
+            "p50": 0.344,
+            "p95": 0.588,
+            "outputBytes": 137
+          },
+          "compras": {
+            "p50": 0.033,
+            "p95": 0.042,
+            "outputBytes": 2
+          },
+          "recurrentes": {
+            "p50": 0.061,
+            "p95": 0.318,
+            "outputBytes": 996
+          },
+          "prestamos": {
+            "p50": 0.056,
+            "p95": 0.133,
+            "outputBytes": 10881
+          },
+          "abonos": {
+            "p50": 0.076,
+            "p95": 0.298,
+            "outputBytes": 14571
+          },
+          "facturas": {
+            "p50": 0.139,
+            "p95": 0.33,
+            "outputBytes": 3
+          },
+          "creditos": {
+            "p50": 0.268,
+            "p95": 0.299,
+            "outputBytes": 2935
+          },
+          "correcciones": {
+            "p50": 0.023,
+            "p95": 0.037,
+            "outputBytes": 13271
+          },
+          "pendientes": {
+            "p50": 2.106,
+            "p95": 2.889,
+            "outputBytes": 3
+          },
+          "resumen": {
+            "p50": 0.758,
+            "p95": 0.917,
+            "outputBytes": 2027
+          }
+        },
+        "auth": {
+          "lookup": {
+            "p50": 0.244,
+            "p95": 0.418,
+            "outputBytes": 9
+          },
+          "mapBuild": {
+            "p50": 0.013,
+            "p95": 0.016,
+            "outputBytes": 2
+          },
+          "binaryBuild": {
+            "p50": 0.044,
+            "p95": 0.094,
+            "outputBytes": 11
+          },
+          "mapQuery": {
+            "p50": 0.065,
+            "p95": 0.066,
+            "outputBytes": 2
+          },
+          "binaryQuery": {
+            "p50": 6.616,
+            "p95": 6.687,
+            "outputBytes": 11
+          },
+          "rawKeyCount": 100
+        }
+      },
+      {
+        "size": 1000,
+        "modules": {
+          "historial": {
+            "p50": 8.11,
+            "p95": 10.645,
+            "outputBytes": 11561
+          },
+          "usuarios": {
+            "p50": 2.439,
+            "p95": 3.3,
+            "outputBytes": 143
+          },
+          "personas": {
+            "p50": 3.369,
+            "p95": 3.987,
+            "outputBytes": 126784
+          },
+          "fijos": {
+            "p50": 3.188,
+            "p95": 4.686,
+            "outputBytes": 365
+          },
+          "variables": {
+            "p50": 3.007,
+            "p95": 3.657,
+            "outputBytes": 357
+          },
+          "netos": {
+            "p50": 2.448,
+            "p95": 2.608,
+            "outputBytes": 142
+          },
+          "compras": {
+            "p50": 0.193,
+            "p95": 0.321,
+            "outputBytes": 3
+          },
+          "recurrentes": {
+            "p50": 2.604,
+            "p95": 2.658,
+            "outputBytes": 10446
+          },
+          "prestamos": {
+            "p50": 0.167,
+            "p95": 0.408,
+            "outputBytes": 110451
+          },
+          "abonos": {
+            "p50": 0.403,
+            "p95": 0.526,
+            "outputBytes": 148341
+          },
+          "facturas": {
+            "p50": 0.791,
+            "p95": 1.874,
+            "outputBytes": 4
+          },
+          "creditos": {
+            "p50": 27.756,
+            "p95": 30.513,
+            "outputBytes": 47563
+          },
+          "correcciones": {
+            "p50": 0.23,
+            "p95": 0.274,
+            "outputBytes": 135341
+          },
+          "pendientes": {
+            "p50": 16.543,
+            "p95": 21.553,
+            "outputBytes": 4
+          },
+          "resumen": {
+            "p50": 7.106,
+            "p95": 7.848,
+            "outputBytes": 2052
+          }
+        },
+        "auth": {
+          "lookup": {
+            "p50": 1.739,
+            "p95": 2.541,
+            "outputBytes": 10
+          },
+          "mapBuild": {
+            "p50": 0.059,
+            "p95": 0.172,
+            "outputBytes": 3
+          },
+          "binaryBuild": {
+            "p50": 0.295,
+            "p95": 0.472,
+            "outputBytes": 12
+          },
+          "mapQuery": {
+            "p50": 0.087,
+            "p95": 0.087,
+            "outputBytes": 3
+          },
+          "binaryQuery": {
+            "p50": 10.797,
+            "p95": 10.998,
+            "outputBytes": 12
+          },
+          "rawKeyCount": 1000
+        }
+      },
+      {
+        "size": 5000,
+        "modules": {
+          "historial": {
+            "p50": 44.576,
+            "p95": 54.72,
+            "outputBytes": 11683
+          },
+          "usuarios": {
+            "p50": 11.501,
+            "p95": 14.681,
+            "outputBytes": 146
+          },
+          "personas": {
+            "p50": 18.18,
+            "p95": 23.055,
+            "outputBytes": 642784
+          },
+          "fijos": {
+            "p50": 18.548,
+            "p95": 29.556,
+            "outputBytes": 368
+          },
+          "variables": {
+            "p50": 15.832,
+            "p95": 18.99,
+            "outputBytes": 360
+          },
+          "netos": {
+            "p50": 12.225,
+            "p95": 12.375,
+            "outputBytes": 146
+          },
+          "compras": {
+            "p50": 0.921,
+            "p95": 2.487,
+            "outputBytes": 4
+          },
+          "recurrentes": {
+            "p50": 64.097,
+            "p95": 65.541,
+            "outputBytes": 54446
+          },
+          "prestamos": {
+            "p50": 0.462,
+            "p95": 0.681,
+            "outputBytes": 557021
+          },
+          "abonos": {
+            "p50": 2.291,
+            "p95": 3.135,
+            "outputBytes": 750911
+          },
+          "facturas": {
+            "p50": 4.333,
+            "p95": 5.301,
+            "outputBytes": 4
+          },
+          "creditos": {
+            "p50": 667.23,
+            "p95": 675.248,
+            "outputBytes": 743531
+          },
+          "correcciones": {
+            "p50": 0.535,
+            "p95": 1.608,
+            "outputBytes": 685911
+          },
+          "pendientes": {
+            "p50": 121.298,
+            "p95": 122.903,
+            "outputBytes": 5
+          },
+          "resumen": {
+            "p50": 30.541,
+            "p95": 31.455,
+            "outputBytes": 2074
+          }
+        },
+        "auth": {
+          "lookup": {
+            "p50": 10.347,
+            "p95": 11.327,
+            "outputBytes": 11
+          },
+          "mapBuild": {
+            "p50": 0.36,
+            "p95": 0.481,
+            "outputBytes": 4
+          },
+          "binaryBuild": {
+            "p50": 1.352,
+            "p95": 1.396,
+            "outputBytes": 13
+          },
+          "mapQuery": {
+            "p50": 0.111,
+            "p95": 0.163,
+            "outputBytes": 4
+          },
+          "binaryQuery": {
+            "p50": 14.475,
+            "p95": 14.899,
+            "outputBytes": 13
+          },
+          "rawKeyCount": 5000
+        }
+      },
+      {
+        "size": 10000,
+        "modules": {
+          "historial": {
+            "p50": 84.849,
+            "p95": 114.966,
+            "outputBytes": 11683
+          },
+          "usuarios": {
+            "p50": 20.151,
+            "p95": 22.951,
+            "outputBytes": 146
+          },
+          "personas": {
+            "p50": 36.251,
+            "p95": 39.985,
+            "outputBytes": 1287785
+          },
+          "fijos": {
+            "p50": 37.677,
+            "p95": 61.669,
+            "outputBytes": 368
+          },
+          "variables": {
+            "p50": 36.714,
+            "p95": 49.257,
+            "outputBytes": 360
+          },
+          "netos": {
+            "p50": 26.053,
+            "p95": 32.512,
+            "outputBytes": 147
+          },
+          "compras": {
+            "p50": 2.095,
+            "p95": 4.167,
+            "outputBytes": 4
+          },
+          "recurrentes": {
+            "p50": 279.708,
+            "p95": 298.709,
+            "outputBytes": 109446
+          },
+          "prestamos": {
+            "p50": 1.008,
+            "p95": 2.784,
+            "outputBytes": 1115151
+          },
+          "abonos": {
+            "p50": 4.992,
+            "p95": 6.837,
+            "outputBytes": 1504041
+          },
+          "facturas": {
+            "p50": 10.894,
+            "p95": 11.975,
+            "outputBytes": 5
+          },
+          "creditos": {
+            "p50": 2691.903,
+            "p95": 2765.782,
+            "outputBytes": 2753443
+          },
+          "correcciones": {
+            "p50": 1.016,
+            "p95": 2.254,
+            "outputBytes": 1374041
+          },
+          "pendientes": {
+            "p50": 387.324,
+            "p95": 400.584,
+            "outputBytes": 5
+          },
+          "resumen": {
+            "p50": 64.56,
+            "p95": 65.837,
+            "outputBytes": 2074
+          }
+        },
+        "auth": {
+          "lookup": {
+            "p50": 19.936,
+            "p95": 21.371,
+            "outputBytes": 11
+          },
+          "mapBuild": {
+            "p50": 0.829,
+            "p95": 1.963,
+            "outputBytes": 4
+          },
+          "binaryBuild": {
+            "p50": 2.696,
+            "p95": 2.863,
+            "outputBytes": 13
+          },
+          "mapQuery": {
+            "p50": 0.156,
+            "p95": 0.175,
+            "outputBytes": 4
+          },
+          "binaryQuery": {
+            "p50": 15.333,
+            "p95": 15.568,
+            "outputBytes": 13
+          },
+          "rawKeyCount": 10000
+        }
+      }
+    ],
+    "b": [
+      {
+        "size": 100,
+        "modules": {
+          "historial": {
+            "p50": 1.074,
+            "p95": 1.782,
+            "outputBytes": 11439
+          },
+          "usuarios": {
+            "p50": 0.294,
+            "p95": 0.659,
+            "outputBytes": 140
+          },
+          "personas": {
+            "p50": 0.376,
+            "p95": 0.479,
+            "outputBytes": 12483
+          },
+          "fijos": {
+            "p50": 0.14,
+            "p95": 0.363,
+            "outputBytes": 362
+          },
+          "variables": {
+            "p50": 0.13,
+            "p95": 0.19,
+            "outputBytes": 354
+          },
+          "netos": {
+            "p50": 0.318,
+            "p95": 0.495,
+            "outputBytes": 137
+          },
+          "compras": {
+            "p50": 0.028,
+            "p95": 0.215,
+            "outputBytes": 2
+          },
+          "recurrentes": {
+            "p50": 0.044,
+            "p95": 0.059,
+            "outputBytes": 996
+          },
+          "prestamos": {
+            "p50": 0.046,
+            "p95": 0.206,
+            "outputBytes": 10881
+          },
+          "abonos": {
+            "p50": 0.067,
+            "p95": 0.076,
+            "outputBytes": 14571
+          },
+          "facturas": {
+            "p50": 0.134,
+            "p95": 0.217,
+            "outputBytes": 3
+          },
+          "creditos": {
+            "p50": 0.069,
+            "p95": 0.125,
+            "outputBytes": 2935
+          },
+          "correcciones": {
+            "p50": 0.024,
+            "p95": 0.033,
+            "outputBytes": 13271
+          },
+          "pendientes": {
+            "p50": 2.155,
+            "p95": 3.009,
+            "outputBytes": 3
+          },
+          "resumen": {
+            "p50": 0.583,
+            "p95": 0.994,
+            "outputBytes": 2027
+          }
+        },
+        "auth": {
+          "lookup": {
+            "p50": 0.054,
+            "p95": 0.103,
+            "outputBytes": 9
+          },
+          "mapBuild": {
+            "p50": 0.007,
+            "p95": 0.011,
+            "outputBytes": 2
+          },
+          "binaryBuild": {
+            "p50": 0.046,
+            "p95": 0.058,
+            "outputBytes": 11
+          },
+          "mapQuery": {
+            "p50": 0.068,
+            "p95": 0.075,
+            "outputBytes": 2
+          },
+          "binaryQuery": {
+            "p50": 6.75,
+            "p95": 6.976,
+            "outputBytes": 11
+          },
+          "rawKeyCount": 100
+        }
+      },
+      {
+        "size": 1000,
+        "modules": {
+          "historial": {
+            "p50": 7.765,
+            "p95": 9.078,
+            "outputBytes": 11561
+          },
+          "usuarios": {
+            "p50": 2.284,
+            "p95": 3.19,
+            "outputBytes": 143
+          },
+          "personas": {
+            "p50": 3.273,
+            "p95": 4.497,
+            "outputBytes": 126784
+          },
+          "fijos": {
+            "p50": 1.023,
+            "p95": 1.847,
+            "outputBytes": 365
+          },
+          "variables": {
+            "p50": 1.01,
+            "p95": 1.102,
+            "outputBytes": 357
+          },
+          "netos": {
+            "p50": 2.259,
+            "p95": 2.347,
+            "outputBytes": 142
+          },
+          "compras": {
+            "p50": 0.17,
+            "p95": 0.59,
+            "outputBytes": 3
+          },
+          "recurrentes": {
+            "p50": 0.241,
+            "p95": 0.52,
+            "outputBytes": 10446
+          },
+          "prestamos": {
+            "p50": 0.154,
+            "p95": 0.234,
+            "outputBytes": 110451
+          },
+          "abonos": {
+            "p50": 0.413,
+            "p95": 0.553,
+            "outputBytes": 148341
+          },
+          "facturas": {
+            "p50": 0.771,
+            "p95": 1.601,
+            "outputBytes": 4
+          },
+          "creditos": {
+            "p50": 0.488,
+            "p95": 0.639,
+            "outputBytes": 47563
+          },
+          "correcciones": {
+            "p50": 0.103,
+            "p95": 0.317,
+            "outputBytes": 135341
+          },
+          "pendientes": {
+            "p50": 14.161,
+            "p95": 16.228,
+            "outputBytes": 4
+          },
+          "resumen": {
+            "p50": 5.288,
+            "p95": 5.941,
+            "outputBytes": 2052
+          }
+        },
+        "auth": {
+          "lookup": {
+            "p50": 0.256,
+            "p95": 0.292,
+            "outputBytes": 10
+          },
+          "mapBuild": {
+            "p50": 0.04,
+            "p95": 0.061,
+            "outputBytes": 3
+          },
+          "binaryBuild": {
+            "p50": 0.294,
+            "p95": 0.3,
+            "outputBytes": 12
+          },
+          "mapQuery": {
+            "p50": 0.084,
+            "p95": 0.085,
+            "outputBytes": 3
+          },
+          "binaryQuery": {
+            "p50": 10.767,
+            "p95": 11.035,
+            "outputBytes": 12
+          },
+          "rawKeyCount": 1000
+        }
+      },
+      {
+        "size": 5000,
+        "modules": {
+          "historial": {
+            "p50": 40.388,
+            "p95": 44.421,
+            "outputBytes": 11683
+          },
+          "usuarios": {
+            "p50": 11.225,
+            "p95": 22.264,
+            "outputBytes": 146
+          },
+          "personas": {
+            "p50": 16.308,
+            "p95": 17.533,
+            "outputBytes": 642784
+          },
+          "fijos": {
+            "p50": 4.932,
+            "p95": 9.103,
+            "outputBytes": 368
+          },
+          "variables": {
+            "p50": 4.967,
+            "p95": 7.936,
+            "outputBytes": 360
+          },
+          "netos": {
+            "p50": 11.411,
+            "p95": 12.507,
+            "outputBytes": 146
+          },
+          "compras": {
+            "p50": 0.906,
+            "p95": 1.899,
+            "outputBytes": 4
+          },
+          "recurrentes": {
+            "p50": 1.53,
+            "p95": 3.01,
+            "outputBytes": 54446
+          },
+          "prestamos": {
+            "p50": 0.492,
+            "p95": 1.269,
+            "outputBytes": 557021
+          },
+          "abonos": {
+            "p50": 2.48,
+            "p95": 3.894,
+            "outputBytes": 750911
+          },
+          "facturas": {
+            "p50": 5.007,
+            "p95": 5.449,
+            "outputBytes": 4
+          },
+          "creditos": {
+            "p50": 5.3,
+            "p95": 6.436,
+            "outputBytes": 743531
+          },
+          "correcciones": {
+            "p50": 0.574,
+            "p95": 2.712,
+            "outputBytes": 685911
+          },
+          "pendientes": {
+            "p50": 72.703,
+            "p95": 73.923,
+            "outputBytes": 5
+          },
+          "resumen": {
+            "p50": 25.759,
+            "p95": 29.171,
+            "outputBytes": 2074
+          }
+        },
+        "auth": {
+          "lookup": {
+            "p50": 1.051,
+            "p95": 2.17,
+            "outputBytes": 11
+          },
+          "mapBuild": {
+            "p50": 0.345,
+            "p95": 0.426,
+            "outputBytes": 4
+          },
+          "binaryBuild": {
+            "p50": 1.279,
+            "p95": 1.325,
+            "outputBytes": 13
+          },
+          "mapQuery": {
+            "p50": 0.105,
+            "p95": 0.153,
+            "outputBytes": 4
+          },
+          "binaryQuery": {
+            "p50": 14.14,
+            "p95": 14.516,
+            "outputBytes": 13
+          },
+          "rawKeyCount": 5000
+        }
+      },
+      {
+        "size": 10000,
+        "modules": {
+          "historial": {
+            "p50": 83.042,
+            "p95": 104.482,
+            "outputBytes": 11683
+          },
+          "usuarios": {
+            "p50": 22.59,
+            "p95": 41.913,
+            "outputBytes": 146
+          },
+          "personas": {
+            "p50": 34.516,
+            "p95": 36.89,
+            "outputBytes": 1287785
+          },
+          "fijos": {
+            "p50": 9.666,
+            "p95": 10.2,
+            "outputBytes": 368
+          },
+          "variables": {
+            "p50": 9.659,
+            "p95": 9.992,
+            "outputBytes": 360
+          },
+          "netos": {
+            "p50": 21.153,
+            "p95": 21.78,
+            "outputBytes": 147
+          },
+          "compras": {
+            "p50": 2.04,
+            "p95": 3.305,
+            "outputBytes": 4
+          },
+          "recurrentes": {
+            "p50": 4.762,
+            "p95": 9.844,
+            "outputBytes": 109446
+          },
+          "prestamos": {
+            "p50": 1.22,
+            "p95": 6.568,
+            "outputBytes": 1115151
+          },
+          "abonos": {
+            "p50": 4.85,
+            "p95": 7.608,
+            "outputBytes": 1504041
+          },
+          "facturas": {
+            "p50": 9.421,
+            "p95": 10.189,
+            "outputBytes": 5
+          },
+          "creditos": {
+            "p50": 11.145,
+            "p95": 12.033,
+            "outputBytes": 2753443
+          },
+          "correcciones": {
+            "p50": 0.96,
+            "p95": 2.058,
+            "outputBytes": 1374041
+          },
+          "pendientes": {
+            "p50": 158.231,
+            "p95": 182.464,
+            "outputBytes": 5
+          },
+          "resumen": {
+            "p50": 52.803,
+            "p95": 60.196,
+            "outputBytes": 2074
+          }
+        },
+        "auth": {
+          "lookup": {
+            "p50": 2.047,
+            "p95": 4.097,
+            "outputBytes": 11
+          },
+          "mapBuild": {
+            "p50": 0.874,
+            "p95": 2.364,
+            "outputBytes": 4
+          },
+          "binaryBuild": {
+            "p50": 2.587,
+            "p95": 2.677,
+            "outputBytes": 13
+          },
+          "mapQuery": {
+            "p50": 0.16,
+            "p95": 0.175,
+            "outputBytes": 4
+          },
+          "binaryQuery": {
+            "p50": 15.543,
+            "p95": 16.173,
+            "outputBytes": 13
+          },
+          "rawKeyCount": 10000
+        }
+      }
+    ]
+  },
+  "localMemory": {
+    "a": {
+      "size": 10000,
+      "modules": {
+        "historial": {
+          "transientHeapBytes": 13077392
+        },
+        "usuarios": {
+          "transientHeapBytes": 7177968
+        },
+        "personas": {
+          "transientHeapBytes": 7065168
+        },
+        "fijos": {
+          "transientHeapBytes": 8514224
+        },
+        "variables": {
+          "transientHeapBytes": 8756000
+        },
+        "netos": {
+          "transientHeapBytes": 23568
+        },
+        "compras": {
+          "transientHeapBytes": 4091520
+        },
+        "recurrentes": {
+          "transientHeapBytes": 4926880
+        },
+        "prestamos": {
+          "transientHeapBytes": 1994072
+        },
+        "abonos": {
+          "transientHeapBytes": 5255672
+        },
+        "facturas": {
+          "transientHeapBytes": 13576464
+        },
+        "creditos": {
+          "transientHeapBytes": 6041536
+        },
+        "correcciones": {
+          "transientHeapBytes": 2563904
+        },
+        "pendientes": {
+          "transientHeapBytes": 13964984
+        },
+        "resumen": {
+          "transientHeapBytes": 7680056
+        }
+      },
+      "auth": {
+        "lookup": {
+          "transientHeapBytes": 4901872
+        },
+        "mapBuild": {
+          "transientHeapBytes": 1833848
+        },
+        "binaryBuild": {
+          "transientHeapBytes": 172872
+        },
+        "mapQuery": {
+          "transientHeapBytes": 256
+        },
+        "binaryQuery": {
+          "transientHeapBytes": 6712
+        },
+        "rawKeyCount": 10000
+      }
+    },
+    "b": {
+      "size": 10000,
+      "modules": {
+        "historial": {
+          "transientHeapBytes": 13181696
+        },
+        "usuarios": {
+          "transientHeapBytes": 7094728
+        },
+        "personas": {
+          "transientHeapBytes": 7065168
+        },
+        "fijos": {
+          "transientHeapBytes": 4143280
+        },
+        "variables": {
+          "transientHeapBytes": 4160480
+        },
+        "netos": {
+          "transientHeapBytes": 433152
+        },
+        "compras": {
+          "transientHeapBytes": 4091520
+        },
+        "recurrentes": {
+          "transientHeapBytes": 7011424
+        },
+        "prestamos": {
+          "transientHeapBytes": 1994184
+        },
+        "abonos": {
+          "transientHeapBytes": 5249288
+        },
+        "facturas": {
+          "transientHeapBytes": 13467016
+        },
+        "creditos": {
+          "transientHeapBytes": 5566456
+        },
+        "correcciones": {
+          "transientHeapBytes": 2563904
+        },
+        "pendientes": {
+          "transientHeapBytes": 14757568
+        },
+        "resumen": {
+          "transientHeapBytes": 8104688
+        }
+      },
+      "auth": {
+        "lookup": {
+          "transientHeapBytes": 2025896
+        },
+        "mapBuild": {
+          "transientHeapBytes": 1834624
+        },
+        "binaryBuild": {
+          "transientHeapBytes": 171208
+        },
+        "mapQuery": {
+          "transientHeapBytes": 256
+        },
+        "binaryQuery": {
+          "transientHeapBytes": 6712
+        },
+        "rawKeyCount": 10000
+      }
+    }
+  },
+  "isolatedWorkbook": {
+    "sheets": 7,
+    "homeEvents": 58,
+    "cellsAndFormulas": 688,
+    "contentEqual": true
+  }
+}
