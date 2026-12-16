@@ -182,9 +182,11 @@
     const name = React.useCallback((id) => people.get(id) ||
       (id ? "Integrante archivado" : "Proveedor"), [people]);
     const activePeople = React.useMemo(() => (data?.people || []).filter(p => p.active), [data?.people]);
-    const participantPeople = (data?.people || []).filter(
-      (p) => p.active || form.participants?.some((v) => v.personId === p.id),
-    );
+    const participantById = React.useMemo(() => new Map((form.participants || []).map(item =>
+      [item.personId, item])), [form.participants]);
+    const participantPeople = React.useMemo(() => modal && definesSplit
+      ? (data?.people || []).filter(p => p.active || participantById.has(p.id)) : [],
+      [modal, definesSplit, data?.people, participantById]);
     const personId = data?.admin ? selected : data?.me;
     const today =
       data?.today ||
@@ -367,18 +369,19 @@
       }));
     }
     const allObs = data?.obligations || [];
-    const visibleCharges = (data?.charges || []).filter(charge =>
+    const visibleCharges = React.useMemo(() => (data?.charges || []).filter(charge =>
       (!period || charge.period === period) && (!personId || charge.paymentOnly ||
-        charge.payerId === personId || charge.shares.some(share => share.personId === personId)));
-    const obs = allObs.filter(
+        charge.payerId === personId || charge.shares.some(share => share.personId === personId))),
+      [data?.charges, period, personId]);
+    const obs = React.useMemo(() => (data?.obligations || []).filter(
       (o) =>
         (!personId || o.debtorId === personId || o.creditorId === personId) &&
-        (!period || (o.period || o.date.slice(0, 7)) === period),
-    );
-    const filteredPayments = (data?.payments || []).filter((p) =>
+        (!period || (o.period || o.date.slice(0, 7)) === period)
+    ), [data?.obligations, period, personId]);
+    const filteredPayments = React.useMemo(() => (data?.payments || []).filter((p) =>
       (!personId || p.debtorId === personId || p.creditorId === personId) &&
-      (!period || p.date.slice(0, 7) === period),
-    );
+      (!period || p.date.slice(0, 7) === period)
+    ), [data?.payments, period, personId]);
     const historicalObligations = obs.filter((o) => !o.reimbursement);
     const pendingPayments = (data?.payments || []).filter(
       (p) => p.status === "pending" && !Object.hasOwn(p, "canDecideReimbursement"),
@@ -426,7 +429,7 @@
           <p>Agrega integrantes antes de configurar un gasto.</p>
         )}
         {participantPeople.map((p) => {
-          const item = form.participants?.find((v) => v.personId === p.id);
+          const item = participantById.get(p.id);
           return (
             <div className="home-participant" key={p.id}>
               <label>

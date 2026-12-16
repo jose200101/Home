@@ -35,11 +35,12 @@
 
   function homeServiceRows(data, personId) {
     const resources = new Map(data.expenseResources.map(resource => [resource.resourceId, resource]));
+    const templates = new Map(data.templates.map(item => [item.id, item]));
     return data.agreements.filter(agreement => agreement.kind === "recurring").flatMap(agreement => {
       const current = agreement.pending || agreement.active || agreement.history.at(-1);
       if (!current || (personId && !current.participants.some(p => p.personId === personId))) return [];
       const resource = resources.get(agreement.resourceId);
-      const template = data.templates.find(item => item.id === agreement.resourceId);
+      const template = templates.get(agreement.resourceId);
       const details = resource?.versions.find(entry => entry.version === current.version) || template;
       const waiting = agreement.pending?.status === "pending";
       const mine = agreement.pending?.participants.find(p => p.personId === data.me);

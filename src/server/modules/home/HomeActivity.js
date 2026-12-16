@@ -60,7 +60,8 @@ function homeFinancialActivity_(state, visible, session) {
   const corrections = index(visible.corrections);
   const creditOperations = index(visible.creditOperations);
   const credits = index(visible.credits);
-  const resources = new Map(visible.expenseResources.map(resource => [resource.resourceId, resource]));
+  const detailsByVersion = new Map(visible.expenseResources.flatMap(resource =>
+    resource.versions.map(details => [resource.resourceId + ":" + details.version, details])));
   const charges = index(visible.charges.filter(charge => !charge.paymentOnly));
   const versions = new Map();
   for (const agreement of visible.agreements) {
@@ -90,7 +91,7 @@ function homeFinancialActivity_(state, visible, session) {
       const scope = versions.get(key);
       if (!scope) return [];
       const { agreement, version } = scope;
-      const details = resources.get(agreement.resourceId)?.versions.find(item => item.version === version.version);
+      const details = detailsByVersion.get(key);
       const proposal = proposals.get(key);
       const command = agreementEvent.command;
       if (command?.type === "RESPOND") {

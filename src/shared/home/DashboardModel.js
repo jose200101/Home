@@ -8,6 +8,17 @@ function homeDashboardDate_(value) {
   return Number.isNaN(instant.getTime()) ? "" : homeDashboardDay.format(instant);
 }
 
+// For a fixed limit, retain only the visible rows as the source is scanned.
+function homeDashboardInsert_(list, item, compare, limit, newestFirstOnTie = false) {
+  const index = list.findIndex(current => {
+    const order = compare(item, current);
+    return order < 0 || (newestFirstOnTie && order === 0);
+  });
+  if (index < 0 && list.length >= limit) return;
+  list.splice(index < 0 ? list.length : index, 0, item);
+  if (list.length > limit) list.pop();
+}
+
 function homeDashboardModel_(data, selected, period) {
   const personId = (data.admin ? selected : data.me) || "";
   const household = data.admin && !personId;
@@ -21,6 +32,10 @@ function homeDashboardModel_(data, selected, period) {
   let receivable = 0;
   const upcoming = [];
   const activity = [];
+  const compareDue = (a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.id.localeCompare(b.id);
+  const compareActivity = (a, b) => b.at.localeCompare(a.at);
+  const addUpcoming = item => homeDashboardInsert_(upcoming, item, compareDue, 5);
+  const keepActivity = item => homeDashboardInsert_(activity, item, compareActivity, 6, true);
   if (!scoped) return { household, personId, scoped, memberDue, providerDue, receivable, credits, upcoming, counts, attention: 0, activity };
 
   // El saldo de la proyección ya incluye los efectos de los pagos confirmados.
@@ -34,7 +49,7 @@ function homeDashboardModel_(data, selected, period) {
     } else if (creditorId === personId) {
       receivable += pending;
     }
-    upcoming.push({ ...obligation, overdue: Boolean(obligation.due && obligation.due < data.today) });
+    addUpcoming({ ...obligation, overdue: Boolean(obligation.due && obligation.due < data.today) });
   }
   // Las facturas recurrentes del libro de gastos sólo generan obligaciones después del pago.
   for (const invoice of data.charges || []) {
@@ -43,10 +58,9 @@ function homeDashboardModel_(data, selected, period) {
     const pending = household ? invoice.cents : invoice.shares.find(share => share.personId === personId)?.cents;
     if (!(pending > 0)) continue;
     providerDue += pending;
-    upcoming.push({ id: "invoice:" + invoice.id, name: invoice.name, due: invoice.due, pending,
+    addUpcoming({ id: "invoice:" + invoice.id, name: invoice.name, due: invoice.due, pending,
       providerInvoice: true, overdue: Boolean(invoice.due && invoice.due < data.today) });
   }
-  upcoming.sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.id.localeCompare(b.id));
 
   if (personId) {
     for (const credit of data.credits || []) {
@@ -86,8 +100,9 @@ function homeDashboardModel_(data, selected, period) {
       if (pendingLabel) pendingAudit.set(item.id, pendingLabel);
       return;
     }
-    if (!homeDashboardDate_(at) || !withinPeriod(at)) return;
-    activity.push({ key: kind + ":" + item.id, at, label, amount, status: item.status, pendingLabel, detail: item.name, otherParty });
+    const day = homeDashboardDate_(at);
+    if (!day || (period && day.slice(0, 7) !== period)) return;
+    keepActivity({ key: kind + ":" + item.id, at, label, amount, status: item.status, pendingLabel, detail: item.name, otherParty });
   }
 
   for (const payment of data.payments || []) {
@@ -123,16 +138,16 @@ function homeDashboardModel_(data, selected, period) {
   }
   if (household) {
     for (const event of data.audit || []) {
-      if (homeDashboardDate_(event.at) && withinPeriod(event.at)) activity.push({
+      const day = homeDashboardDate_(event.at);
+      if (day && (!period || day.slice(0, 7) === period)) keepActivity({
         key: "audit:" + event.id, at: event.at, type: event.type, detail: event.note,
         status: event.voided ? "voided" : pendingAudit.has(event.id) ? "pending" : "",
         pendingLabel: pendingAudit.get(event.id),
       });
     }
   }
-  activity.reverse().sort((a, b) => b.at.localeCompare(a.at));
   const attention = Object.values(counts).reduce((sum, count) => sum + count, 0);
-  return { household, personId, scoped, memberDue, providerDue, receivable, credits, upcoming: upcoming.slice(0, 5), counts, attention, activity: activity.slice(0, 6) };
+  return { household, personId, scoped, memberDue, providerDue, receivable, credits, upcoming, counts, attention, activity };
 }
 
 function homeDashboardAttention_(counts) {

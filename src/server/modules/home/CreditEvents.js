@@ -16,16 +16,26 @@ function homeCreditMatchesObligation_(credit, ob) {
     ob.creditorId === credit.holderId && ob.debtorId === credit.beneficiaryId;
 }
 
-function homeCreditsVisible_(state, result, session) {
+function homeCreditsVisible_(state, result, session, includeTargets = true) {
   if (!result.credits.length && !result.creditOperations.length) return;
   const member = homeAgreementMember_(state, session, false);
-  const paid = new Set(state.charges.filter((charge) => charge.providerStatus === "paid").map((charge) => charge.id));
+  const byHolder = new Map();
+  if (includeTargets && member && result.credits.some(credit => credit.available > 0 &&
+      (credit.holderId === member.id || credit.beneficiaryId === member.id))) {
+    const paid = new Set(state.charges.filter(charge => charge.providerStatus === "paid").map(charge => charge.id));
+    for (const ob of result.obligations) {
+      if (!ob.expenseKind || ob.loanId || !paid.has(ob.sourceId) ||
+          ob.pendingCorrectionId || !(ob.available > 0)) continue;
+      if (!byHolder.has(ob.creditorId)) byHolder.set(ob.creditorId, new Map());
+      const byBeneficiary = byHolder.get(ob.creditorId);
+      if (!byBeneficiary.has(ob.debtorId)) byBeneficiary.set(ob.debtorId, []);
+      byBeneficiary.get(ob.debtorId).push(ob);
+    }
+  }
   result.credits = result.credits.map((credit) => {
     const party = member && [credit.holderId, credit.beneficiaryId].includes(member.id);
-    const targets = party && credit.available > 0 ? result.obligations
-      .filter((ob) => homeCreditMatchesObligation_(credit, ob) &&
-        paid.has(ob.sourceId) && !ob.pendingCorrectionId && ob.available > 0)
-      .map((ob) => ({ obligationId: ob.id, limit: Math.min(ob.available, credit.available) })) : [];
+    const targets = party && credit.available > 0
+      ? (byHolder.get(credit.holderId)?.get(credit.beneficiaryId) || []).map((ob) => ({ obligationId: ob.id, limit: Math.min(ob.available, credit.available) })) : [];
     return { ...credit, canRefund: !!party && member.id === credit.holderId && credit.available > 0, targets };
   });
   result.creditOperations = result.creditOperations.map((operation) => ({

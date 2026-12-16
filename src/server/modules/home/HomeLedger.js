@@ -360,7 +360,7 @@ function homeVisible_(state, session, format) {
     today: homeToday_(),
     agreements: homeAgreementsVisible_(state, session),
   });
-  result.expenseResources = homeExpenseResourcesVisible_(state, result.agreements);
+  if (format !== "summary") result.expenseResources = homeExpenseResourcesVisible_(state, result.agreements);
   if (!session.admin) {
     const id = me ? me.id : "__unlinked__";
     const linked = state.expenseResources.length || state.loans.length
@@ -397,11 +397,11 @@ function homeVisible_(state, session, format) {
     }));
     result.plan = []; // Un neteo global podría revelar deudas de terceros.
   } else if (format !== "summary") result.plan = homePlan_(state.obligations.filter((item) => !homeUsesParticipantPayments_(item)));
-  homeProviderPaymentsVisible_(state, result, session, me);
+  if (format !== "summary") homeProviderPaymentsVisible_(state, result, session, me);
   result.loans = homeLoansVisible_(state, session, result.loans);
-  homeReimbursementsVisible_(state, result, session);
-  homeCreditsVisible_(state, result, session);
-  homeCorrectionsVisible_(state, result, session);
+  homeReimbursementsVisible_(state, result, session, format !== "summary");
+  homeCreditsVisible_(state, result, session, format !== "summary");
+  homeCorrectionsVisible_(state, result, session, format !== "summary");
   result.creditTotals = homeCreditTotals_(result.credits);
   if (format !== "summary") result.inbox = homeInboxMetadata_(state, result, session);
   if (format !== "compact" && format !== "summary") result.activity = homeFinancialActivity_(state, result, session);
