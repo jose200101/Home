@@ -82,24 +82,22 @@
           if (!busy) onClose();
         }}
       >
-        <div className="home-dialog-content">
-          <div className="home-dialog-head">
-            <h2 id={titleId}>{title}</h2>
-            <div className="home-dialog-tools">
-              <HomeThemeSelect />
-              <button
-                type="button"
-                className="home-icon-btn"
-                aria-label="Cerrar"
-                disabled={busy}
-                onClick={onClose}
-              >
-                ×
-              </button>
-            </div>
+        <div className="home-dialog-head">
+          <h2 id={titleId}>{title}</h2>
+          <div className="home-dialog-tools">
+            <HomeThemeSelect />
+            <button
+              type="button"
+              className="home-icon-btn"
+              aria-label="Cerrar"
+              disabled={busy}
+              onClick={onClose}
+            >
+              ×
+            </button>
           </div>
-          {children}
         </div>
+        <div className="home-dialog-content">{children}</div>
       </dialog>
     );
   }

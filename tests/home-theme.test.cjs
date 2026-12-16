@@ -81,3 +81,35 @@ test("los pares de texto y superficie principales respetan el contraste AA", () 
     }
   }
 });
+
+test("el viewport del teclado limita la altura y agrupa las actualizaciones", () => {
+  const changes = [];
+  const frames = [];
+  const root = { dataset: {}, style: { setProperty(name, value) { changes.push([name, value]); } } };
+  const viewport = { height: 780, scale: 1, addEventListener(_, fn) { this.resize = fn; } };
+  const window = {
+    innerHeight: 760,
+    visualViewport: viewport,
+    matchMedia: () => ({ addEventListener() {} }),
+    addEventListener() {},
+    requestAnimationFrame: callback => frames.push(callback),
+  };
+  vm.runInNewContext(read("_HomeTheme.html").match(/<script>([\s\S]*?)<\/script>/)[1], {
+    window, document: { documentElement: root },
+  });
+  viewport.height = 520;
+  viewport.resize();
+  viewport.height = 340;
+  viewport.resize();
+  assert.equal(frames.length, 1);
+  frames.shift()();
+  viewport.scale = 2;
+  viewport.height = 170;
+  viewport.resize();
+  frames.shift()();
+  viewport.scale = 1;
+  viewport.height = 760;
+  viewport.resize();
+  frames.shift()();
+  assert.deepEqual(changes.map(([, value]) => value), ["760px", "340px", "760px"]);
+});
