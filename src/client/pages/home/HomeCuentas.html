@@ -661,9 +661,9 @@
             )}
             {tab === "charges" && (
               <>
-                <HomeServices data={data} personId={personId} name={name} onOpen={open} />
-                <HomePurchases data={data} personId={personId} period={period} name={name} onOpen={open} />
-                <HomeHistoricalAgreements data={data} personId={personId} name={name} onOpen={open} />
+                <HomeServices token={token} data={data} personId={personId} name={name} onOpen={open} />
+                <HomePurchases token={token} data={data} personId={personId} period={period} name={name} onOpen={open} />
+                <HomeHistoricalAgreements token={token} data={data} personId={personId} name={name} onOpen={open} />
               </>
             )}
             {["charges", "debts"].includes(tab) && (

@@ -72,7 +72,7 @@
 </script>
 
 <script type="text/babel">
-  function HomeHistoricalAgreements({ data, personId, name, onOpen }) {
+  function HomeHistoricalAgreements({ token, data, personId, name, onOpen }) {
     const rows = homeHistoricalAgreementRows(data, personId);
     if (!rows.length) return null;
     return (
@@ -88,6 +88,7 @@
             <article key={resourceId} className="home-list-row" aria-label={title}>
               <div>
                 <strong>{title}</strong>
+                <HomeDecisionDetails token={token} requestKey={"agreement:"+resourceId+":"+current.version} />
                 <small>Pagó {name(current.payerId)} · {homeMode[current.mode]} · Versión {current.version}</small>
                 <ul>{current.participants.map(p => <li key={p.personId}>
                   {name(p.personId)}
@@ -117,7 +118,7 @@
     );
   }
 
-  function HomeServices({ data, personId, name, onOpen }) {
+  function HomeServices({ token, data, personId, name, onOpen }) {
     const rows = homeServiceRows(data, personId);
     return (
       <section className="home-panel">
@@ -145,6 +146,7 @@
             <article className="home-list-row" key={resourceId} aria-label={title}>
               <div>
                 <strong>{title}</strong>
+                <HomeDecisionDetails token={token} requestKey={"agreement:"+resourceId+":"+current.version} />
                 <small>{details?.provider && details.provider + " · "}{homeMode[current.mode]} · Versión {current.version}</small>
                 <ul>
                   {current.participants.map(p => <li key={p.personId}>

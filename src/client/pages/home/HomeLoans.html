@@ -70,7 +70,7 @@
     </>;
   }
 
-  function HomeLoanList({ title, empty, loans, name, onDecision }) {
+  function HomeLoanList({ token, title, empty, loans, name, onDecision }) {
     return (
       <section className="home-panel home-loan-list">
         <h3>{title}</h3>
@@ -82,6 +82,7 @@
             <article className="home-list-row" key={loan.id} aria-label={loan.name}>
               <div>
                 <strong>{loan.name}</strong>
+                <HomeDecisionDetails token={token} requestKey={"loan:"+loan.id} />
                 <small><HomeLoanDetails loan={loan} name={name} /></small>
                 {loan.reason && <small>Motivo: {loan.reason}</small>}
               </div>
@@ -262,10 +263,10 @@
         {!me && <p className="home-info">Para solicitar o aceptar préstamos, tu cuenta debe estar vinculada a un integrante activo.</p>}
         {me && !debtors.length && <p className="home-info">Hace falta otro integrante activo para solicitar un préstamo.</p>}
         {notice && <HomeNotice onDismiss={() => setNotice("")}>{notice}</HomeNotice>}
-        <HomeLoanList title="Solicitudes recibidas" empty="No hay solicitudes recibidas pendientes en esta vista." loans={groups.received} {...listProps} />
-        <HomeLoanList title="Solicitudes enviadas" empty="No hay solicitudes enviadas pendientes en esta vista." loans={groups.sent} {...listProps} />
-        {!!groups.other.length && <HomeLoanList title="Otras solicitudes pendientes" loans={groups.other} {...listProps} />}
-        <HomeLoanList title="Historial de solicitudes" empty="Las solicitudes resueltas aparecerán aquí." loans={groups.history} {...listProps} />
+        <HomeLoanList token={token} title="Solicitudes recibidas" empty="No hay solicitudes recibidas pendientes en esta vista." loans={groups.received} {...listProps} />
+        <HomeLoanList token={token} title="Solicitudes enviadas" empty="No hay solicitudes enviadas pendientes en esta vista." loans={groups.sent} {...listProps} />
+        {!!groups.other.length && <HomeLoanList token={token} title="Otras solicitudes pendientes" loans={groups.other} {...listProps} />}
+        <HomeLoanList token={token} title="Historial de solicitudes" empty="Las solicitudes resueltas aparecerán aquí." loans={groups.history} {...listProps} />
         {action && <HomeLoanDialog
           action={action} token={token} format={format} today={data.today} debtors={debtors} me={me} name={name}
           returnFocusRef={heading} onClose={() => setAction(null)}

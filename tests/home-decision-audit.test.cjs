@@ -57,3 +57,27 @@ test("un servicio y un préstamo mantienen la autorización nominal de la contra
   for (const type of ["service","loan"])
     assert.equal(c.homeGetHistory("token-admin",{type},1).rows.some(r=>r.decisionAudit?.actorId==="admin"),true);
 });
+
+test("una vinculación registrada antes de adquirir el bloqueo invalida la representación pendiente", () => {
+  const h=createHarness(),[ana]=h.seed(),c=h.context;
+  const person=h.execute("PERSON",{name:"Vínculo pendiente"}).state.people.at(-1);
+  h.execute("LOAN_REQUEST",{name:"Anticipo",debtorId:person.id,date:"2026-11-08",amount:"10"},"ana");
+  const loan=c.homeGetState("token-admin","compact").loans[0];
+  h.users.push({id:"nuevo",nombre_usuario:"nuevo",rol:"Integrante",estado:"Activo"});
+  const rows=h.db.getSheetByName("HOME_EVENTOS").rows;
+  const original=c.LockService.getScriptLock;
+  c.LockService.getScriptLock=()=>{
+    const lock=original();
+    return { waitLock(timeout) {
+      rows.push(["race-person-0001","2026-11-16T12:00:00Z","admin","PERSON",
+        JSON.stringify({schema:1,id:person.id,name:person.name,userId:"nuevo",active:true})]);
+      lock.waitLock(timeout);
+    },releaseLock:lock.releaseLock };
+  };
+  assert.throws(()=>c.homeExecute("token-admin",{
+    id:"representation-stale", type:"LOAN_DECIDE", payload:{loanId:loan.id,decision:"accept"},
+    representation:{personId:person.id,reason:"Solicitud presencial",confirmed:true},
+  }),/vinculado/);
+  assert.equal(rows.some(row=>row[3]==="LOAN_DECIDE"),false);
+  assert.equal(h.locked,false);
+});

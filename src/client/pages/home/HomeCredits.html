@@ -142,7 +142,7 @@
     );
   }
 
-  function HomeCreditOperations({ title, entries, labels, credits, origin, obligationName, name, onAction }) {
+  function HomeCreditOperations({ token, title, entries, labels, credits, origin, obligationName, name, onAction }) {
     return (
       <section className="home-panel home-credit-operations">
         <h2>{title}</h2>
@@ -158,6 +158,7 @@
                 {operation.obligationId && <small>Gasto: {obligationName(operation.obligationId)}</small>}
                 {operation.note && <small>Nota: {operation.note}</small>}
                 {operation.reason && <small>Motivo: {operation.reason}</small>}
+                <HomeDecisionDetails token={token} requestKey={"credit:"+operation.id} />
               </div>
               <div className="home-right">
                 <strong>{homeMoney(operation.cents)}</strong>
@@ -197,7 +198,7 @@
     const creditLabels = homeDistinctLabels(credits, (c) => [origin(c), name(c.beneficiaryId), name(c.holderId), homeMoney(c.available)].join(", "));
     const operationLabels = homeDistinctLabels(operations, (op) =>
       [homeCreditKind(op), origin(creditById.get(op.creditId)), name(op.personId), homeDashboardDate_(op.declaredAt), homeMoney(op.cents)].join(", "));
-    const operationProps = { labels: operationLabels, credits: creditById, origin, obligationName, name, onAction: setAction };
+    const operationProps = { token, labels: operationLabels, credits: creditById, origin, obligationName, name, onAction: setAction };
     return (
       <>
         <div className="home-section-head">

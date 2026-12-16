@@ -103,7 +103,7 @@
     replaced: ["Sustituido", "neutral"],
   };
 
-  function HomePurchases({ data, personId, period, name, onOpen }) {
+  function HomePurchases({ token, data, personId, period, name, onOpen }) {
     const purchases = homePurchaseRows(data, personId, period);
     const pending = purchases.filter(row => row.version.status === "pending");
     const resolved = purchases.filter(row => row.version.status !== "pending");
@@ -118,6 +118,7 @@
             <strong>{details.name}</strong>
             <small>{details.provider && details.provider + " · "}<time dateTime={details.date}>{details.date}</time></small>
             <small>Pagó {name(details.payerId)} · {homeMode[version.mode]}</small>
+            <HomeDecisionDetails token={token} requestKey={"agreement:"+resourceId+":"+version.version} />
             <ul>
               {version.participants.map(participant => (
                 <li key={participant.personId}>

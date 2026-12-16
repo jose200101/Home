@@ -148,7 +148,7 @@
     );
   }
 
-  function HomeCorrectionRecords({ title, records, name, labels, credits, onCredits, onAction }) {
+  function HomeCorrectionRecords({ token, title, records, name, labels, credits, onCredits, onAction }) {
     return (
       <div>
         <h3>{title}</h3>
@@ -163,6 +163,7 @@
                 <strong>{label}</strong>
                 <small>Deudor: {name(c.debtorId)} · Acreedor: {name(c.creditorId)}</small>
                 <small>Motivo: {c.reason}</small>
+                <HomeDecisionDetails token={token} requestKey={"correction:"+c.id} />
                 <small>Propuesta: <time dateTime={c.date}>{homeCorrectionTimestamp(c.date)}</time>
                   {c.decidedAt && <> · Resolución: <time dateTime={c.decidedAt}>{homeCorrectionTimestamp(c.decidedAt)}</time></>}
                 </small>
@@ -244,9 +245,9 @@
           ))}
         </div>}
         {records.some(c => c.status === "pending") &&
-          <HomeCorrectionRecords title="Propuestas pendientes" records={records.filter(c => c.status === "pending")} {...recordProps} />}
+          <HomeCorrectionRecords token={token} title="Propuestas pendientes" records={records.filter(c => c.status === "pending")} {...recordProps} />}
         {records.some(c => c.status !== "pending") &&
-          <HomeCorrectionRecords title="Historial de correcciones" records={records.filter(c => c.status !== "pending")} {...recordProps} />}
+          <HomeCorrectionRecords token={token} title="Historial de correcciones" records={records.filter(c => c.status !== "pending")} {...recordProps} />}
         {action && <HomeCorrectionDialog action={action} token={token} format={format} name={name} fallback={heading}
           onClose={() => setAction(null)}
           onResult={(state, message) => { onState(state); setNotice(message); setAction(null); }} />}
