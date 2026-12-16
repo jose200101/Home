@@ -122,6 +122,11 @@
                 <div><dt>Decidida</dt><dd>{homeFormatTimestamp(entry.decidedAt)}</dd></div>
                 <div><dt>Actividad</dt><dd>{homeFormatTimestamp(entry.at)}</dd></div>
               </dl>
+              {Object.hasOwn(entry, "decisionAudit") && <details className="home-record-details">
+                <summary>Autoría de esta decisión</summary>
+                <HomeDecisionRecord record={entry.decisionAudit} />
+              </details>}
+              {entry.requestKey && <HomeDecisionDetails token={token} requestKey={entry.requestKey} />}
               {data.admin && <details className="home-record-details">
                 <summary>Referencia del movimiento</summary>
                 <dl>

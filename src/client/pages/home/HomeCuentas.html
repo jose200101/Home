@@ -647,7 +647,8 @@
                 onRegisterPurchase={(event) => open(event, "EXPENSE_PURCHASE")} />
             )}
             {tab === "inbox" && (
-              <HomeInbox rows={inboxRows} admin={data.admin} name={name} onReview={reviewInbox}
+              <HomeInbox rows={inboxRows} admin={data.admin} administrative={data.administrativePending || []}
+                token={token} format={viewRequest} onState={applyResult} name={name} onReview={reviewInbox}
                 onRefresh={refreshInbox} refreshing={inboxLoading} />
             )}
             {tab === "debts" && (
@@ -904,7 +905,7 @@
                             </small>
                           </div>
                           {!p.expenseKind && !p.loanId &&
-                          (data.admin || data.me === p.creditorId) ? (
+                          ((!p.creditorId && data.admin) || (data.me && data.me === p.creditorId)) ? (
                             <div className="home-actions">
                               <button
                                 className="home-btn"
@@ -1268,6 +1269,9 @@
                     ? "La facturación se habilitará cuando todos acepten el reparto."
                     : "La propuesta quedará rechazada. No se podrán emitir facturas con este reparto."}</p>
                 )}
+                {["EXPENSE_RESPOND", "AGREEMENT_RESPOND"].includes(modal) &&
+                  <HomeField label="Motivo (opcional)"><textarea maxLength={500} value={form.reason || ""}
+                    onChange={event => change("reason", event.target.value)} /></HomeField>}
                 {modal === "AGREEMENT_CANCEL" && (
                   <p>{form.name}. Se cerrará esta propuesta. Si existe un reparto aprobado, volverá a estar disponible.</p>
                 )}

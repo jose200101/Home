@@ -30,7 +30,8 @@
       return { resourceId, expectedVersion, name, provider,
         mode, participants, ...(total && { fixedAmount: total.value }) };
     }
-    return { resourceId, version, ...(type !== "AGREEMENT_CANCEL" && { decision }) };
+    return { resourceId, version, ...(type !== "AGREEMENT_CANCEL" &&
+      { decision, ...(form.reason?.trim() && { reason: form.reason.trim() }) }) };
   }
 
   function homeServiceRows(data, personId) {

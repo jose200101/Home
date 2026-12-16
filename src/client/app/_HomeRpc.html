@@ -46,6 +46,8 @@
 
   // Solo mensajes conocidos pueden cruzar al navegador como texto de error visible.
   const homeRpcPublicErrors = new Set([
+    "Confirma que actúas en representación del integrante.",
+    "El integrante vinculado debe responder con su propia cuenta.",
     "Sesión vencida. Vuelve a ingresar.",
     "Cambia tu contraseña temporal para continuar.",
     "Usuario o contraseña inválidos.",
@@ -267,7 +269,7 @@
       const { id, type, payload } = request;
       const generatedResource = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE"].includes(type) && payload.resourceId === id;
       const intent = generatedResource ? { ...payload, resourceId: null } : payload;
-      const bytes = new TextEncoder().encode(JSON.stringify([token, type, intent]));
+      const bytes = new TextEncoder().encode(JSON.stringify([token, type, intent, request.representation || null]));
       const digest = await crypto.subtle.digest("SHA-256", bytes);
       const key = "HOME_PENDING_COMMAND:" + Array.from(new Uint8Array(digest),
         byte => byte.toString(16).padStart(2, "0")).join("");

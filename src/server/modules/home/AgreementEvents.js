@@ -56,6 +56,10 @@ function homeAgreementLatestVersion_(agreement) {
 
 /** La cuenta y la persona son identidades diferentes; no aceptar un vínculo del cliente. */
 function homeAgreementMember_(state, session, activeOnly) {
+  if (session.representedPerson) {
+    const person = session.representedPerson;
+    return !activeOnly || person.active ? person : null;
+  }
   const matches = state.people.filter((person) => person.userId === session.id);
   if (matches.length > 1)
     throw new Error("La cuenta tiene una vinculación ambigua con integrantes.");
