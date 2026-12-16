@@ -202,6 +202,35 @@ test("login revalida la fila tras bcrypt antes de emitir una sesión", () => {
   assert.equal(result.token, undefined);
 });
 
+test("login comparte la referencia de la hoja pero vuelve a leer filas y detecta identificadores duplicados", () => {
+  const { context: c, db, userRows } = createAuthHarness();
+  const sheet = db.getSheetByName("USUARIOS");
+  const open = c.homeUsersSheet_;
+  const read = sheet.getDataRange.bind(sheet);
+  let opens = 0;
+  let reads = 0;
+  c.homeUsersSheet_ = () => { opens++; return open(); };
+  sheet.getDataRange = () => { reads++; return read(); };
+  const verify = c.homeVerifyPassword_;
+  c.homeVerifyPassword_ = (password, credential) => {
+    const ok = verify(password, credential);
+    const index = userRows.findIndex(row => row[0] === "ana");
+    userRows.push(userRows.splice(index, 1)[0]);
+    return ok;
+  };
+  assert.equal(c.login(" ANA ", DEMO_PASSWORD).user.id, "ana");
+  assert.equal(opens, 1);
+  assert.equal(reads, 2);
+  c.homeVerifyPassword_ = (password, credential) => {
+    const ok = verify(password, credential);
+    const duplicate = [...userRows.find(row => row[0] === "ana")];
+    duplicate[2] = "otro-nombre";
+    userRows.push(duplicate);
+    return ok;
+  };
+  assert.equal(c.login("ana", DEMO_PASSWORD).ok, false);
+});
+
 test("el login entrega el mismo resumen sin adjuntar el registro financiero al cliente", () => {
   const h = createHarness();
   const [ana, luis] = h.seed();

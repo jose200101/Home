@@ -84,26 +84,29 @@ function homeLoginBucket_(username) {
   return parseInt(homeDigest_(username).slice(0, 2), 16) % 128;
 }
 
-function homeLoginBudget_(username, reservation) {
-  // 128 fixed buckets bound persistent storage even for arbitrary unknown names.
+function homeLoginBudget_(username) {
   const bucket = homeLoginBucket_(username);
-  return homeWithAuthLock_(() => {
-    const key = "HOME_LOGIN_LIMIT_1";
-    const props = PropertiesService.getScriptProperties();
-    const now = Date.now();
-    let state = JSON.parse(props.getProperty(key) || "null");
-    if (reservation !== undefined && (!state || state.start !== reservation)) return null;
-    if (!state || now - state.start >= HOME_LOGIN_WINDOW_MS_)
-      state = { start: now, total: 0, counts: {} };
-    const count = state.counts[bucket] || 0;
-    if (reservation === undefined && (count >= HOME_LOGIN_LIMIT_ || state.total >= HOME_GLOBAL_LOGIN_LIMIT_))
-      return null;
-    const step = reservation === undefined ? 1 : -1;
-    state.total = Math.max(0, state.total + step);
-    state.counts[bucket] = Math.max(0, count + step);
-    props.setProperty(key, JSON.stringify(state));
-    return state.start;
-  });
+  return homeWithAuthLock_(() => homeLoginBudgetLocked_(bucket));
+}
+
+// Read and update the budget only under the authorization lock.
+function homeLoginBudgetLocked_(bucket, reservation) {
+  // 128 fixed buckets bound persistent storage even for arbitrary unknown names.
+  const key = "HOME_LOGIN_LIMIT_1";
+  const props = PropertiesService.getScriptProperties();
+  const now = Date.now();
+  let state = JSON.parse(props.getProperty(key) || "null");
+  if (reservation !== undefined && (!state || state.start !== reservation)) return null;
+  if (!state || now - state.start >= HOME_LOGIN_WINDOW_MS_)
+    state = { start: now, total: 0, counts: {} };
+  const count = state.counts[bucket] || 0;
+  if (reservation === undefined && (count >= HOME_LOGIN_LIMIT_ || state.total >= HOME_GLOBAL_LOGIN_LIMIT_))
+    return null;
+  const step = reservation === undefined ? 1 : -1;
+  state.total = Math.max(0, state.total + step);
+  state.counts[bucket] = Math.max(0, count + step);
+  props.setProperty(key, JSON.stringify(state));
+  return state.start;
 }
 
 // Call only while holding the same lock as homeLoginBudget_.
@@ -122,23 +125,24 @@ function login(username, password, format) {
   if (!name || typeof password !== "string" || password.length > 72) return rejected;
   const reservation = homeLoginBudget_(name);
   if (reservation === null) return rejected;
-  const user = homeLookupUser_("nombre_usuario", name);
+  const sh = homeUsersSheet_();
+  const user = homeLookupUser_("nombre_usuario", name, sh);
   const credential = homeCredential_(user?.contrasenia);
   const usable = homeUserActive_(user) && credential &&
     (!credential.temporaryUntil || credential.temporaryUntil > Date.now());
   if (!homeVerifyPassword_(password, usable ? credential : null)) return rejected;
   const issued = homeWithAuthLock_(() => {
-    const fresh = homeLookupUser_("nombre_usuario", name);
+    const fresh = homeLookupUser_("nombre_usuario", name, sh);
     const current = homeCredential_(fresh?.contrasenia);
     // A reset, disablement or rename while bcrypt was running invalidates the attempt.
     if (!homeUserActive_(fresh) || fresh.id !== user.id ||
         fresh.contrasenia !== user.contrasenia || !current ||
         (current.temporaryUntil && current.temporaryUntil <= Date.now())) return rejected;
-    return homeIssueSession_(fresh, current);
+    const result = homeIssueSession_(fresh, current);
+    if (result.ok) homeLoginBudgetLocked_(homeLoginBucket_(name), reservation);
+    return result;
   });
-  if (issued.ok) {
-    homeLoginBudget_(name, reservation);
-    if (!issued.user.mustChangePassword) Object.assign(issued, homeStartState_(issued.user, format));
-  }
+  if (issued.ok && !issued.user.mustChangePassword)
+    Object.assign(issued, homeStartState_(issued.user, format));
   return issued;
 }

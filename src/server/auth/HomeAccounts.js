@@ -46,7 +46,7 @@ function homeChangePassword(token, current, next) {
   const reservation = homeLoginBudget_(name);
   if (reservation === null || !homeVerifyPassword_(current, session.credential))
     throw new Error("No se pudo verificar la contraseña actual. Intenta más tarde.");
-  homeLoginBudget_(name, reservation);
+  homeWithAuthLock_(() => homeLoginBudgetLocked_(homeLoginBucket_(name), reservation));
   if (current === next) throw new Error("Elige una contraseña diferente.");
   const encoded = homeHashPassword_(next, false);
   return homeWithAuthLock_(() => {
