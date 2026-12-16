@@ -47,5 +47,35 @@ Cada celda indica los recorridos de administrador e integrante. Se verificaron p
 - `npm test` pasó 144/144, incluidas las 141 pruebas existentes. También pasaron `npm run smoke`, `npm run build` con 47 archivos y `npm run check:deployment`.
 - Los recorridos anteriores de Fijos, Variables y Netos pasaron a 375 y 1280 px. El gasto fijo quedó liquidado, el abono de L 15.00 dejó L 85.00 pendientes en el gasto variable y Netos mostró el movimiento correspondiente.
 - Una compra ficticia de L 6.300,00 en modo oscuro pasó la validación de importes, conservó el borrador al corregir un monto y se reintentó con el mismo comando tras simular una respuesta perdida. El reintento conservó exactamente una compra. Tras la aceptación del integrante se registró una sola obligación por L 6.300,00. El recorrido mostró los cinco tipos de aviso y verificó el aviso de error dentro del diálogo. [Aviso en móvil](evidence/b10/modal-error-oscuro.png) · [Aceptación en escritorio](evidence/b10/compra-aprobada-oscuro.png)
-- Queda pendiente la prueba con Safari y teclado virtual en un iPhone físico. La emulación de WebKit valida el comportamiento al reducir el viewport. La integración visual dentro del contenedor publicado de Apps Script se reserva para una validación autorizada.
-- El único cambio de servidor añade `viewport-fit=cover` al HTML. Las pruebas se ejecutaron sin acceder a Sheets, HOME-QA o producción.
+- Queda pendiente la prueba con Safari y teclado virtual en un iPhone físico. La emulación de WebKit cubrió un viewport reducido. La validación posterior en el contenedor real se describe abajo.
+- El único cambio de servidor añade `viewport-fit=cover` al HTML. La matriz anterior usó la vista previa local. La prueba posterior usó exclusivamente HOME-CONCURRENCY-TEST.
+
+## Cierre en el contenedor real de Apps Script
+
+La versión privada 7 sirvió los 47 archivos del candidato `0c556467ef7ee85ae900a1fb3103bc66d6ff0115`. Los temas se conservaron al recargar en el iframe. También pasaron el borrador en el diálogo, el aviso en su capa superior, el retorno de foco, los permisos de los dos perfiles y el escenario de compra ficticia de L 100.01.
+
+### Destello de carga
+
+La secuencia de recarga muestra primero la página blanca del contenedor de Google con su aviso visible. En ese cuadro todavía falta el contenido de HOME. El siguiente cuadro observado del documento de HOME ya tiene fondo oscuro y precede al formulario de ingreso. El destello corresponde a la espera en la envoltura de Apps Script. En la captura no se observó una pintura blanca de la interfaz de HOME. [Contenedor previo al arranque](evidence/b10/apps-script-antes-del-iframe.png) · [Primera pintura oscura del contenido](evidence/b10/apps-script-primera-pintura.png)
+
+### Opciones oficiales
+
+La API revisada no documenta una opción compatible para pintar el documento exterior o ajustar el ancho de su aviso. `HtmlService` usa el sandbox `IFRAME`. `addMetaTag` permite `viewport`, que HOME ya envía, y su lista no incluye `theme-color` ni `color-scheme`. `setWidth`, `setHeight` y `google.script.host` se aplican a diálogos de los editores. `setXFrameOptionsMode` regula quién puede incrustar la salida, con efectos de seguridad, y no estiliza el contenedor de Google. El aislamiento entre orígenes delimita dónde puede actuar el CSS de HOME. [HtmlOutput](https://developers.google.com/apps-script/reference/html/html-output) · [Restricciones del sandbox](https://developers.google.com/apps-script/guides/html/restrictions) · [API de diálogos de editor](https://developers.google.com/apps-script/guides/html/reference/host) · [Política de mismo origen](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy)
+
+### Uso táctil a 320 px
+
+En Chromium con eventos táctiles emulados, el documento exterior midió 320 px de viewport y 337 px de ancho desplazable. El aviso de Google y su iframe midieron aproximadamente 337 px. En las 24 mediciones, el documento de HOME tuvo 337 px de ancho visible y de ancho desplazable, con cero desbordamiento interno.
+
+| Perfil | Resultado |
+| --- | --- |
+| Administración | 30 pulsaciones en 10 secciones, incluidos Más, filtros, Configuración, las siete vistas históricas, el formulario de alta de Personas y cierre de sesión. |
+| Integrante | 22 pulsaciones en 7 recorridos, incluidos Más, filtros, compra ocasional, préstamo, abono y cierre de sesión. El aviso de compra se pudo cerrar con la altura exterior reducida a 420 px y el borrador se conservó. |
+
+Los centros de los controles pulsados quedaron dentro de los 320 px visibles. Ningún paso requirió desplazar horizontalmente el documento exterior. Las operaciones financieras llegaron hasta la revisión o la apertura del formulario según el caso. Las pruebas terminaron sin guardar movimientos. [Mediciones y pulsaciones](evidence/b10/apps-script-uso-tactil-320.json) · [Formulario a 320 × 420](evidence/b10/apps-script-formulario-320.png)
+
+### Limitaciones residuales y decisión
+
+- El arranque blanco del contenedor externo puede seguir apareciendo al abrir o recargar la página. Mantener la pestaña abierta evita repetir el arranque cuando se cambia el tema. HOME ya aplica la preferencia antes de mostrar el formulario de entrada.
+- El margen exterior de 17 px es visible a 320 px. A 375 px, el iframe real ocupó el ancho disponible. Usar una ventana más ancha o girar el teléfono puede reducir el recorte si se presenta. Las pulsaciones verificadas a 320 px funcionaron con el margen presente.
+- No se identificó un defecto propio de HOME en los recorridos de cierre. El cambio de cierre es documental y el despliegue privado queda en la versión 7.
+- **GO técnico para los recorridos de Chromium. NO-GO de publicación hasta completar Safari en el iPhone físico.** La prueba física queda a cargo del propietario y debe cubrir teclado, desplazamiento, persistencia del tema y alcance táctil.

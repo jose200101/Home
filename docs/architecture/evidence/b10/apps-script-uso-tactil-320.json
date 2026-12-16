@@ -1,0 +1,645 @@
+{
+  "version": 7,
+  "sha": "0c556467ef7ee85ae900a1fb3103bc66d6ff0115",
+  "roles": {
+    "admin": {
+      "entries": [
+        {
+          "control": "Ingresar",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Navegación Inicio",
+          "centerX": 46.6,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Quitar período",
+          "centerX": 72.1,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Navegación Gastos",
+          "centerX": 127.9,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Navegación Préstamos",
+          "centerX": 209.1,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más",
+          "centerX": 290.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más → Créditos",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más",
+          "centerX": 290.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más → Historial",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más",
+          "centerX": 290.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más → Integrantes",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más",
+          "centerX": 290.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más → Configuración",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más",
+          "centerX": 290.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más → Personas anteriores",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Personas anteriores / Personas",
+          "centerX": 61.3,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Nueva persona anterior",
+          "centerX": 93.6,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Cancelar persona anterior",
+          "centerX": 177.9,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Personas anteriores / Usuarios",
+          "centerX": 159.1,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más",
+          "centerX": 290.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más → Gastos anteriores",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Gastos anteriores / Fijos",
+          "centerX": 47.6,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Gastos anteriores / Variables",
+          "centerX": 132.9,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Gastos anteriores / Netos",
+          "centerX": 222.6,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más",
+          "centerX": 290.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más → Préstamos anteriores",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Préstamos anteriores / Solicitar",
+          "centerX": 59,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Préstamos anteriores / Otorgar",
+          "centerX": 152.3,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más al cerrar sesión",
+          "centerX": 290.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Cerrar sesión",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        }
+      ],
+      "screens": [
+        "Inicio",
+        "Gastos",
+        "Préstamos",
+        "Créditos",
+        "Historial",
+        "Integrantes",
+        "Configuración",
+        "Personas anteriores",
+        "Gastos anteriores",
+        "Préstamos anteriores"
+      ],
+      "touchFailures": [],
+      "geometry": [
+        {
+          "section": "Inicio",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Gastos",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Préstamos",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Créditos",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Historial",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Integrantes",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Configuración",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Personas anteriores",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Personas anteriores / Personas",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Personas anteriores / Usuarios",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Gastos anteriores",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Gastos anteriores / Fijos",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Gastos anteriores / Variables",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Gastos anteriores / Netos",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Préstamos anteriores",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Préstamos anteriores / Solicitar",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Préstamos anteriores / Otorgar",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        }
+      ],
+      "pass": true
+    },
+    "member": {
+      "entries": [
+        {
+          "control": "Ingresar",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Navegación Inicio",
+          "centerX": 46.6,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Quitar período",
+          "centerX": 264.9,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Navegación Gastos",
+          "centerX": 127.9,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Registrar compra",
+          "centerX": 134.7,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Revisar datos de compra",
+          "centerX": 233.6,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Cerrar aviso de compra",
+          "centerX": 271.6,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Cancelar compra",
+          "centerX": 119.9,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Navegación Préstamos",
+          "centerX": 209.1,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Solicitar préstamo",
+          "centerX": 91.2,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Cerrar préstamo",
+          "centerX": 281,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Navegación Gastos",
+          "centerX": 127.9,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Registrar abono",
+          "centerX": 177.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Cerrar abono",
+          "centerX": 281,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más",
+          "centerX": 290.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más → Créditos",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más",
+          "centerX": 290.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más → Historial",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más",
+          "centerX": 290.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más → Integrantes",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Más al cerrar sesión",
+          "centerX": 290.4,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        },
+        {
+          "control": "Cerrar sesión",
+          "centerX": 168.5,
+          "outerScrollXBefore": 0,
+          "outerScrollXAfter": 0
+        }
+      ],
+      "screens": [
+        "Inicio",
+        "Gastos",
+        "Préstamos",
+        "Gastos",
+        "Créditos",
+        "Historial",
+        "Integrantes"
+      ],
+      "touchFailures": [],
+      "geometry": [
+        {
+          "section": "Inicio",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Gastos",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Préstamos",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Gastos",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Créditos",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Historial",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        },
+        {
+          "section": "Integrantes",
+          "outer": {
+            "screen": 320,
+            "scroll": 337,
+            "warning": 337
+          },
+          "inner": {
+            "visible": 337,
+            "scroll": 337
+          }
+        }
+      ],
+      "reimbursement": "opened",
+      "pass": true
+    }
+  },
+  "errors": []
+}
