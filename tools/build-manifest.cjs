@@ -152,6 +152,7 @@ module.exports = [
     "Backend/CreditEvents.js"
   ],
   ["src/server/modules/home/HomeActivity.js", "Backend/HomeActivity.js"],
+  ["src/shared/home/DashboardModel.js", "Backend/domain/DashboardModel.js"],
   ["src/client/pages/home/HomeInbox.html", "Frontend/views/HomeInbox.html"],
   ["src/client/pages/home/HomeHistory.html", "Frontend/views/HomeHistory.html"],
 ];

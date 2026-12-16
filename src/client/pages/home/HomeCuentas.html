@@ -163,6 +163,7 @@
       [errorField, setErrorField] = React.useState("");
     const [inboxAction, setInboxAction] = React.useState(null);
     const [inboxLoading, setInboxLoading] = React.useState(false);
+    const loadSequence = React.useRef(0);
     const submitLock = React.useRef(false);
     const pageHeading = React.useRef(null);
     const dialogTrigger = React.useRef(null);
@@ -172,7 +173,8 @@
     const inboxReadAt = React.useRef(0);
     const currentData = React.useRef(data);
     currentData.current = data;
-    const inboxRows = React.useMemo(() => homeInboxRows(data), [data]);
+    const summaryOnly = !!data?.summaryView;
+    const inboxRows = React.useMemo(() => homeInboxRows(summaryOnly ? null : data), [data, summaryOnly]);
     const agreementAction = homeAgreementActions.includes(modal);
     const isPurchase = modal === "EXPENSE_PURCHASE";
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
@@ -192,22 +194,30 @@
         month: "2-digit",
         day: "2-digit",
       }).format(new Date());
+    const loadSummary = tab === "summary" && (!data || summaryOnly);
+    const summarySelected = loadSummary ? selected : "";
+    const summaryPeriod = loadSummary ? period : "";
+    const summaryCurrent = summaryOnly && data.summaryFilters.selected === summarySelected &&
+      data.summaryFilters.period === summaryPeriod;
+    const incomplete = summaryOnly && tab !== "summary";
     async function load() {
+      const sequence = ++loadSequence.current;
       setLoading(true);
       setError("");
       try {
-        const state = await homeRpc("homeGetState", token, "compact");
-        setData(state);
+        const state = await homeRpc("homeGetState", token, loadSummary ? "summary" : "compact",
+          loadSummary ? { selected: summarySelected, period: summaryPeriod } : null);
+        if (sequence === loadSequence.current) setData(state);
       } catch (e) {
-        setError(e.message || String(e));
+        if (sequence === loadSequence.current) setError(e.message || String(e));
       } finally {
-        setLoading(false);
+        if (sequence === loadSequence.current) setLoading(false);
       }
     }
     React.useEffect(() => {
-      // Reingresar desde un módulo anterior requiere datos nuevos.
-      if (!initial) load();
-    }, [token]);
+      if (!data || incomplete || (loadSummary && !summaryCurrent)) load();
+      return () => { loadSequence.current++; };
+    }, [token, loadSummary, summarySelected, summaryPeriod, incomplete]);
     function open(event, type, values = {}, onFailure) {
       dialogTrigger.current = event.currentTarget;
       pendingRequest.current = null;
@@ -279,7 +289,7 @@
       return inboxRead.current;
     }
     React.useEffect(() => {
-      if (tab !== "inbox") return;
+      if (tab !== "inbox" || incomplete || !data) return;
       function refreshOnReturn() {
         if (document.visibilityState === "visible" && Date.now() - inboxReadAt.current >= 15000)
           refreshInbox();
@@ -287,7 +297,7 @@
       refreshOnReturn();
       document.addEventListener("visibilitychange", refreshOnReturn);
       return () => document.removeEventListener("visibilitychange", refreshOnReturn);
-    }, [tab, token]);
+    }, [tab, token, incomplete, !data]);
     async function inboxResolved(row, error) {
       if (error.outcome !== "failed") return false;
       const state = await refreshInbox();
@@ -470,7 +480,9 @@
       </div>
     );
 
-    if (loading && !data)
+    if (incomplete && error) return <section className="home-shell"><HomeNotice>{error}</HomeNotice>
+      <button className="home-btn" onClick={load}>Reintentar</button></section>;
+    if (incomplete || (loading && !data))
       return (
         <div className="home-shell home-loading" role="status">
           <SpinnerInline label="Cargando las cuentas del hogar…" />
@@ -577,10 +589,12 @@
                 )}
               </div>
             )}
-            {tab === "summary" && (
+            {tab === "summary" && summaryOnly && !summaryCurrent && !error &&
+              <SpinnerInline label="Actualizando el resumen…" />}
+            {tab === "summary" && (!summaryOnly || summaryCurrent) && (
               <HomeDashboard data={data} period={period} selected={selected}
                 name={name} onNavigate={setTab}
-                pendingCount={inboxRows.filter(row => row.scope === "personal").length}
+                pendingCount={summaryOnly ? data.personalPendingCount : inboxRows.filter(row => row.scope === "personal").length}
                 onAttention={(destination) => { setPeriod(""); setTab(destination); }}
                 onProposeService={(event) => open(event, "EXPENSE_SERVICE")}
                 onRegisterPurchase={(event) => open(event, "EXPENSE_PURCHASE")} />

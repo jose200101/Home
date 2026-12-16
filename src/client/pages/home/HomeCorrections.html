@@ -207,7 +207,7 @@
     const records = data.corrections.filter((c) => {
       const ob = byId.get(c.obligationId);
       return matches(ob) && (!personId || [c.debtorId, c.creditorId].includes(personId)) &&
-        (!period || (tab === "history" ? homeDashboardDate(c.date) : ob.period || ob.date).slice(0, 7) === period);
+        (!period || (tab === "history" ? homeDashboardDate_(c.date) : ob.period || ob.date).slice(0, 7) === period);
     }).slice().reverse();
     const credits = new Map(data.credits.map((credit) => [credit.id, credit]));
     const describe = (ob) => [ob.name, name(ob.debtorId), name(ob.creditorId), ob.period || ob.date,

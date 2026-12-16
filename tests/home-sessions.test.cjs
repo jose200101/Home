@@ -201,3 +201,30 @@ test("login revalida la fila tras bcrypt antes de emitir una sesión", () => {
   assert.equal(result.ok, false);
   assert.equal(result.token, undefined);
 });
+
+test("el login entrega el mismo resumen sin adjuntar el registro financiero al cliente", () => {
+  const h = createHarness();
+  const [ana, luis] = h.seed();
+  h.execute("LOAN_REQUEST", {
+    debtorId: luis.id, name: "Préstamo ficticio pendiente", amount: "100.01", date: "2026-11-10",
+  }, "ana");
+  h.execute("DEBT", {
+    debtorId: luis.id, creditorId: ana.id, name: "Saldo de ejemplo", amount: "50.01",
+    date: "2026-10-12", due: "2026-10-16",
+  });
+  createAuthHarness(h);
+  const res = h.context.login("luis", DEMO_PASSWORD, "summary");
+  assert.equal(res.ok, true);
+  assert.equal(res.state.personalPendingCount, 1);
+  assert.equal(res.state.summaryView.memberDue, 5001);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(Object.keys(res.state).sort())),
+    ["admin","household","initialized","me","people","personalPendingCount","summaryFilters","summaryView","today"].sort(),
+  );
+  const compact = h.context.homeGetState(res.token, "compact");
+  const filtered = h.context.homeGetState(res.token, "summary", { selected: ana.id, period: "2026-11" });
+  assert.equal(filtered.summaryView.personId, luis.id);
+  assert.equal(filtered.summaryView.memberDue, 0);
+  assert.equal(compact.obligations.length, 1);
+  assert.equal(h.context.homeStart(res.token, "summary").state.summaryView.memberDue, 5001);
+});

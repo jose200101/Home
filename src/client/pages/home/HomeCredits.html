@@ -154,7 +154,7 @@
             <article className="home-list-row" key={operation.id} aria-label={labels.get(operation.id)}>
               <div>
                 <strong>{homeCreditKind(operation)} · {origin(credit)}</strong>
-                <small>{name(operation.personId)} → {name(operation.deciderId)} · {homeDashboardDate(operation.decidedAt || operation.declaredAt)}</small>
+                <small>{name(operation.personId)} → {name(operation.deciderId)} · {homeDashboardDate_(operation.decidedAt || operation.declaredAt)}</small>
                 {operation.obligationId && <small>Gasto: {obligationName(operation.obligationId)}</small>}
                 {operation.note && <small>Nota: {operation.note}</small>}
                 {operation.reason && <small>Motivo: {operation.reason}</small>}
@@ -197,7 +197,7 @@
     const origin = (credit) => credit ? obligationLabels.get(credit.obligationId) || "Crédito por corrección" : "Crédito por corrección";
     const creditLabels = homeDistinctLabels(credits, (c) => [origin(c), name(c.beneficiaryId), name(c.holderId), homeMoney(c.available)].join(", "));
     const operationLabels = homeDistinctLabels(operations, (op) =>
-      [homeCreditKind(op), origin(creditById.get(op.creditId)), name(op.personId), homeDashboardDate(op.declaredAt), homeMoney(op.cents)].join(", "));
+      [homeCreditKind(op), origin(creditById.get(op.creditId)), name(op.personId), homeDashboardDate_(op.declaredAt), homeMoney(op.cents)].join(", "));
     const operationProps = { labels: operationLabels, credits: creditById, origin, obligationName, name, onAction: setAction };
     return (
       <>

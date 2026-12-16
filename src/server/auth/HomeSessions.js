@@ -57,14 +57,14 @@ function validateToken(token) {
   return session ? { ok: true, user: homeSessionUser_(session.user, session.credential) } : { ok: false };
 }
 
-function homeStart(token) {
+function homeStart(token, format) {
   const result = validateToken(token);
   if (!result.ok || result.user.mustChangePassword) return result;
-  return { ...result, ...homeStartState_(result.user) };
+  return { ...result, ...homeStartState_(result.user, format) };
 }
 
-function homeStartState_(user) {
-  try { return { state: homeStateForActor_(homeActor_(user)) }; }
+function homeStartState_(user, format) {
+  try { return { state: homeStateForActor_(homeActor_(user), format === "summary" ? "summary" : undefined) }; }
   catch (_) { return { stateError: "No se pudieron cargar las cuentas. Usa Actualizar para reintentar." }; }
 }
 
@@ -115,7 +115,7 @@ function homeClearAccountLoginBudget_(username) {
   props.setProperty("HOME_LOGIN_LIMIT_1", JSON.stringify(state));
 }
 
-function login(username, password) {
+function login(username, password, format) {
   const rejected = { ok: false, message: "Usuario o contraseña inválidos." };
   const name = typeof username === "string" && username.length <= 100
     ? username.trim().toLowerCase() : "";
@@ -138,7 +138,7 @@ function login(username, password) {
   });
   if (issued.ok) {
     homeLoginBudget_(name, reservation);
-    if (!issued.user.mustChangePassword) Object.assign(issued, homeStartState_(issued.user));
+    if (!issued.user.mustChangePassword) Object.assign(issued, homeStartState_(issued.user, format));
   }
   return issued;
 }

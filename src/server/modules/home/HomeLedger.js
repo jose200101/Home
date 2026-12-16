@@ -396,25 +396,53 @@ function homeVisible_(state, session, format) {
       active: p.active,
     }));
     result.plan = []; // Un neteo global podría revelar deudas de terceros.
-  } else result.plan = homePlan_(state.obligations.filter((item) => !homeUsesParticipantPayments_(item)));
+  } else if (format !== "summary") result.plan = homePlan_(state.obligations.filter((item) => !homeUsesParticipantPayments_(item)));
   homeProviderPaymentsVisible_(state, result, session, me);
   result.loans = homeLoansVisible_(state, session, result.loans);
   homeReimbursementsVisible_(state, result, session);
   homeCreditsVisible_(state, result, session);
   homeCorrectionsVisible_(state, result, session);
   result.creditTotals = homeCreditTotals_(result.credits);
-  result.inbox = homeInboxMetadata_(state, result, session);
-  if (format !== "compact") result.activity = homeFinancialActivity_(state, result, session);
+  if (format !== "summary") result.inbox = homeInboxMetadata_(state, result, session);
+  if (format !== "compact" && format !== "summary") result.activity = homeFinancialActivity_(state, result, session);
   return result;
 }
 
-function homeGetState(token, format) {
+function homeGetState(token, format, filters) {
   const session = homeSession_(token);
-  return homeStateForActor_(session, format);
+  return homeStateForActor_(session, format, filters);
 }
 
-function homeStateForActor_(session, format) {
-  return homeVisible_(homeProject_(homeRead_()), session, format);
+function homeStateForActor_(session, format, filters) {
+  const state = homeProject_(homeRead_());
+  if (format === "summary") return homeSummaryProjection_(homeVisible_(state, session, "summary"), filters);
+  return homeVisible_(state, session, format);
+}
+
+function homeSummaryProjection_(data, filters) {
+  const selected = typeof filters?.selected === "string" && data.admin &&
+    data.people.some(person => person.id === filters.selected) ? filters.selected : "";
+  const period = typeof filters?.period === "string" && /^\d{4}-\d{2}$/.test(filters.period)
+    ? filters.period : "";
+  const credits = new Set(data.credits.map(credit => credit.id));
+  const agreements = data.me ? data.agreements.filter(agreement =>
+    agreement.pending?.status === "pending" &&
+    agreement.pending.participants.some(p => p.personId === data.me && p.decision === "pending")) : [];
+  const personalPendingCount = agreements.length +
+    data.loans.filter(loan => loan.status === "pending" &&
+      loan.allowedDecisions.some(decision => decision === "accept" || decision === "reject")).length +
+    data.payments.filter(payment => payment.status === "pending" && payment.creditorId &&
+      (Object.hasOwn(payment, "canDecideReimbursement") ? payment.canDecideReimbursement
+        : !payment.expenseKind && !payment.loanId && !!data.me && data.me === payment.creditorId)).length +
+    data.corrections.filter(item => item.status === "pending" && item.canDecide).length +
+    data.creditOperations.filter(item => item.status === "pending" && item.canDecide && credits.has(item.creditId)).length;
+  return {
+    initialized: data.initialized, household: data.household, admin: data.admin,
+    me: data.me, today: data.today,
+    people: data.people.map(({ id, name, active }) => ({ id, name, active })),
+    summaryView: homeDashboardModel_(data, selected, period),
+    summaryFilters: { selected, period }, personalPendingCount,
+  };
 }
 
 function homeCommand_(request, state, events, session) {
