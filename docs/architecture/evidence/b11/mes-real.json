@@ -1,0 +1,81 @@
+{
+  "deployedVersion": 7,
+  "checks": {
+    "Compra individual pendiente y aprobada desde la interfaz": 10001,
+    "Compra compartida": {
+      "total": 10001,
+      "debtorShare": 5001
+    },
+    "Servicio, dos aceptaciones, factura y pago al proveedor": {
+      "invoice": 120000,
+      "allocated": 60000
+    },
+    "Abono rechazado libera reserva": 10000,
+    "Abono parcial confirmado": {
+      "paid": 50000,
+      "pending": 10000
+    },
+    "Corrección bilateral y crédito": {
+      "pending": 0,
+      "credit": 10000
+    },
+    "Devolución de crédito": {
+      "returned": 6000,
+      "remaining": 4000
+    },
+    "Préstamo aceptado y liquidado": {
+      "principal": 30000,
+      "paid": 30000,
+      "pending": 0
+    },
+    "Préstamo rechazado y solicitud por decidir": {
+      "obligations": 0,
+      "pending": 1
+    }
+  },
+  "browser": {
+    "attentionLinksBefore": 0,
+    "admin:resumen": {
+      "inner": 1280,
+      "scroll": 1280,
+      "theme": "dark"
+    },
+    "admin:historial": {
+      "inner": 1280,
+      "scroll": 1280,
+      "theme": "dark"
+    },
+    "admin:creditos": {
+      "inner": 1280,
+      "scroll": 1280,
+      "theme": "dark"
+    },
+    "admin:prestamos": {
+      "inner": 1280,
+      "scroll": 1280,
+      "theme": "dark"
+    },
+    "member:resumen": {
+      "inner": 375,
+      "scroll": 375,
+      "theme": "light"
+    },
+    "member:historial": {
+      "inner": 375,
+      "scroll": 375,
+      "theme": "light"
+    },
+    "member:creditos": {
+      "inner": 375,
+      "scroll": 375,
+      "theme": "light"
+    },
+    "member:prestamos": {
+      "inner": 375,
+      "scroll": 375,
+      "theme": "light"
+    }
+  },
+  "period": "2026-11",
+  "pageErrors": 0
+}
