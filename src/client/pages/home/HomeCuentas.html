@@ -178,15 +178,16 @@
     const agreementAction = homeAgreementActions.includes(modal);
     const isPurchase = modal === "EXPENSE_PURCHASE";
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
+    const showsSplitEditor = definesSplit || modal === "TEMPLATE" || modal === "CHARGE";
     const people = React.useMemo(() => new Map((data?.people || []).map(p => [p.id, p.name])), [data?.people]);
     const name = React.useCallback((id) => people.get(id) ||
       (id ? "Integrante archivado" : "Proveedor"), [people]);
     const activePeople = React.useMemo(() => (data?.people || []).filter(p => p.active), [data?.people]);
     const participantById = React.useMemo(() => new Map((form.participants || []).map(item =>
       [item.personId, item])), [form.participants]);
-    const participantPeople = React.useMemo(() => modal && definesSplit
+    const participantPeople = React.useMemo(() => showsSplitEditor
       ? (data?.people || []).filter(p => p.active || participantById.has(p.id)) : [],
-      [modal, definesSplit, data?.people, participantById]);
+      [showsSplitEditor, data?.people, participantById]);
     const personId = data?.admin ? selected : data?.me;
     const today =
       data?.today ||
@@ -1266,7 +1267,7 @@
                     </HomeField>
                   </>
                 )}
-                {(["TEMPLATE", "CHARGE"].includes(modal) || definesSplit) && (
+                {showsSplitEditor && (
                   <>
                     {modal === "EXPENSE_PURCHASE" ? (
                       <>
