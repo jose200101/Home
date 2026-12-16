@@ -1,7 +1,7 @@
 <script>
   const homeFormGuard = (() => {
     const selector = "dialog.home-dialog[open]:not([data-home-discard]), .modal.show, form[data-home-draft]";
-    const fields = "input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]), select, textarea";
+    const fields = "input:not([type=hidden]):not([type=button]):not([type=submit]):not([type=reset]), select:not([data-home-suggestion-picker]), textarea";
     const states = new Map();
     let confirmation = null;
 

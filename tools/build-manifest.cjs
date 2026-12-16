@@ -64,6 +64,8 @@ module.exports = [
   ],
   ["src/client/app/_HomeTheme.html", "Frontend/_HomeTheme.html"],
   ["src/client/app/_HomeNotifications.html", "Frontend/_HomeNotifications.html"],
+  ["src/server/modules/home/HomeSuggestions.js", "Backend/HomeSuggestions.js"],
+  ["src/client/app/_HomeSuggestions.html", "Frontend/_HomeSuggestions.html"],
   ["src/client/app/_HomeFormGuard.html", "Frontend/_HomeFormGuard.html"],
   ["src/client/app/_HomeRpc.html", "Frontend/_HomeRpc.html"],
   [

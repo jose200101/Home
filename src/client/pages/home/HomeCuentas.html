@@ -450,6 +450,8 @@
           type={type}
           required={required}
           value={form[key] || ""}
+          data-home-suggest={type === "text" && modal !== "PERSON" && modal !== "INIT"
+            ? ({ name:"description", provider:"provider" })[key] : undefined}
           onChange={(e) => change(key, e.target.value)}
           {...(type === "number" ? { min: "0.01", step: "0.01" } : {})}
         />

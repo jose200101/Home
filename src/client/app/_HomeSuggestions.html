@@ -1,0 +1,91 @@
+<script>
+  const homeSuggestions = (() => {
+    const sources = new Map();
+    const duration = 60000;
+    const pickers = new Map();
+    let session = "";
+    let generation = 0;
+
+    function clear() {
+      generation++;
+      for (const record of sources.values()) for (const list of record.lists.values()) list.remove();
+      sources.clear();
+      for (const picker of pickers.values()) picker.remove();
+      pickers.clear();
+    }
+    function initialize(token) {
+      clear();
+      session = token;
+      return () => { session = ""; clear(); };
+    }
+    function populate(source, data, record) {
+      for (const [kind, list] of record.lists) {
+        list.replaceChildren(...(data[kind] || []).map(value => {
+          const option = document.createElement("option");
+          option.value = value;
+          return option;
+        }));
+      }
+      for (const [field,picker] of pickers) {
+        if (!field.isConnected) { pickers.delete(field); continue; }
+        if (field.dataset.homeSuggestSource !== source) continue;
+        const options = data.description || [];
+        picker.replaceChildren(new Option("Usar descripción anterior", ""),
+          ...options.map(value => new Option(value,value)));
+        picker.hidden = !options.length;
+      }
+    }
+    document.addEventListener("focusin", event => {
+      const field = event.target;
+      const source = field.dataset?.homeSuggestSource || "modern";
+      const kind = field.dataset?.homeSuggest;
+      if (!session || !["description","provider"].includes(kind) ||
+          (field.type !== "text" && field.tagName !== "TEXTAREA")) return;
+      let record = sources.get(source);
+      if (!record) {
+        record = { data:null, pending:false, last:0, lists:new Map() };
+        sources.set(source,record);
+      }
+      if (field.tagName === "TEXTAREA" && !pickers.has(field)) {
+        const picker = document.createElement("select");
+        picker.className = "form-select";
+        picker.dataset.homeSuggestionPicker = "";
+        picker.setAttribute("aria-label","Descripciones anteriores");
+        picker.hidden = true;
+        picker.addEventListener("change", () => {
+          if (!picker.value) return;
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(field,picker.value);
+          field.dispatchEvent(new Event("input",{bubbles:true}));
+          field.focus({preventScroll:true});
+          picker.value = "";
+        });
+        field.after(picker);
+        pickers.set(field,picker);
+      }
+      if (field.tagName !== "TEXTAREA" && !record.lists.has(kind)) {
+        const list = document.createElement("datalist");
+        list.id = "home-suggestions-" + source + "-" + kind;
+        document.body.append(list);
+        record.lists.set(kind,list);
+      }
+      if (field.tagName !== "TEXTAREA") field.setAttribute("list",record.lists.get(kind).id);
+      if (record.data && Date.now()-record.last < duration) {
+        populate(source,record.data,record);
+        return;
+      }
+      if (record.pending || Date.now()-record.last < duration) return;
+      for (const list of record.lists.values()) list.replaceChildren();
+      record.data = null;
+      record.pending = true;
+      record.last = Date.now();
+      const active = generation;
+      homeRpc("homeGetSuggestions",session,source).then(response => {
+        if (active !== generation) return;
+        record.data = response;
+        populate(source,response,record);
+      }).catch(() => {}).finally(() => { record.pending = false; });
+    });
+    window.addEventListener("home-session-expired", clear);
+    return { initialize, clear };
+  })();
+</script>

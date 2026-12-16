@@ -261,6 +261,7 @@
     const currentLegacyTab = legacyTab[page] || 0;
     const LegacyView = legacy ? legacy.views[currentLegacyTab][1] : null;
     React.useEffect(() => { setFirstState(null); }, []);
+    React.useEffect(() => homeSuggestions.initialize(token), [token]);
 
     function navigate(id) {
       if (id === page) { setMore(false); return; }

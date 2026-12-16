@@ -26,6 +26,7 @@
     homeStart: "verificar la sesión",
     homeGetState: "cargar las cuentas",
     homeGetHistory: "cargar el historial",
+    homeGetSuggestions: "cargar las sugerencias",
     homeMigrationPreview: "consultar el inventario",
     listarPersonas: "cargar las personas",
     listarPersonasActivas: "cargar las personas activas",
@@ -338,6 +339,7 @@
           if (!finish()) return;
           recovery?.confirm();
           settleDraft?.("saved");
+          if (mutation && typeof homeSuggestions !== "undefined") homeSuggestions.clear();
           if (mutation) {
             homeNotifications.show("success", homeRpcSuccess(name, result, args[1]));
           }

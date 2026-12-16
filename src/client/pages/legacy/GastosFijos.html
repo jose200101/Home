@@ -925,6 +925,7 @@
                         id="gfProveedor"
                         className="form-control"
                         placeholder="Ej. ENEE / Claro / Cablecolor"
+                        data-home-suggest="provider" data-home-suggest-source="legacyFixed"
                         value={form.proveedor}
                         onChange={(e) => setForm(f => ({ ...f, proveedor: e.target.value }))}
                       />
@@ -949,6 +950,7 @@
                         className="form-control"
                         rows="2"
                         placeholder="Opcional: número de factura, notas, etc."
+                        data-home-suggest="description" data-home-suggest-source="legacyFixed"
                         value={form.descripcion}
                         onChange={(e) => setForm(f => ({ ...f, descripcion: e.target.value }))}
                       />

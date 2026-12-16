@@ -784,6 +784,7 @@
                         className="form-control"
                         rows="3"
                         placeholder="Ej. Compra en Amazon de accesorios..."
+                        data-home-suggest="description" data-home-suggest-source="legacyVariable"
                         value={form.descripcion}
                         onChange={e => setForm(prev => ({ ...prev, descripcion: e.target.value }))}
                       />

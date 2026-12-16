@@ -198,7 +198,7 @@
                     </select>
                   </HomeField>
                   <HomeField label="Concepto">
-                    <input type="text" required maxLength={500} value={form.name} onChange={change("name")} />
+                    <input type="text" required maxLength={500} data-home-suggest="description" value={form.name} onChange={change("name")} />
                   </HomeField>
                   <HomeField label="Monto en lempiras" hint="Hasta dos decimales, sin separadores de miles.">
                     <input required inputMode="decimal" value={form.amount} onChange={change("amount")} />
