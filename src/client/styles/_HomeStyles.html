@@ -168,8 +168,8 @@
     background: var(--home-soft);
     border-color: var(--home-line);
   }
-  .home-stat-detail, .home-attention-list { margin: 0; }
-  .home-stat-detail > div, .home-attention-list > div {
+  .home-stat-detail { margin: 0; }
+  .home-stat-detail > div {
     display: flex;
     justify-content: space-between;
     gap: .75rem;
@@ -180,13 +180,26 @@
     font-size: .75rem;
   }
   .home-stat-detail dt { font-weight: 500; }
-  .home-stat-detail dd, .home-attention-list dd { margin: 0; font-weight: 650; }
-  .home-attention-list > div {
-    border-bottom: 1px solid var(--home-line);
-    padding: .65rem 0;
+  .home-stat-detail dd { margin: 0; font-weight: 650; }
+  .home-attention-list { margin: 0; padding: 0; list-style: none; }
+  .home-attention-list li + li { border-top: 1px solid var(--home-line); }
+  .home-attention-list button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    width: 100%;
+    min-height: var(--home-touch);
+    padding: .55rem .4rem;
+    border: 0;
+    background: none;
+    color: var(--home-green);
+    font: inherit;
     font-size: .9rem;
+    text-align: start;
   }
-  .home-attention-list > div:last-child { border-bottom: 0; }
+  .home-attention-list button:hover { background: var(--home-soft); }
+  .home-attention-list button span { text-decoration: underline; text-underline-offset: .15em; }
   .home-panel {
     background: var(--home-surface);
     border: 1px solid var(--home-line);

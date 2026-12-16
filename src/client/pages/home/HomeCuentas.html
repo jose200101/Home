@@ -525,7 +525,10 @@
             )}
             {tab === "summary" && (
               <HomeDashboard data={data} period={period} selected={selected}
-                name={name} onNavigate={setTab} onCreate={(event) => open(event, "EXPENSE_SERVICE")} />
+                name={name} onNavigate={setTab}
+                onAttention={(destination) => { setPeriod(""); setTab(destination); }}
+                onProposeService={(event) => open(event, "EXPENSE_SERVICE")}
+                onRegisterPurchase={(event) => open(event, "EXPENSE_PURCHASE")} />
             )}
             {tab === "debts" && (
               <HomeLoans

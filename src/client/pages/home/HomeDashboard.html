@@ -135,6 +135,16 @@
     const attention = Object.values(counts).reduce((sum, count) => sum + count, 0);
     return { household, personId, scoped, memberDue, providerDue, receivable, credits, upcoming: upcoming.slice(0, 5), counts, attention, activity: activity.slice(0, 6) };
   }
+
+  function homeDashboardAttention(counts) {
+    return [
+      ["payments", "Pagos por confirmar", "debts"],
+      ["loans", "Solicitudes de préstamo", "debts"],
+      ["agreements", "Acuerdos por responder", "charges"],
+      ["corrections", "Correcciones por responder", "history"],
+      ["credits", "Decisiones sobre créditos", "credits"],
+    ].filter(([key]) => counts[key] > 0);
+  }
 </script>
 
 <script type="text/babel">
@@ -152,15 +162,11 @@
     return state ? <HomeBadge tone={state[1]}>{state[0]}</HomeBadge> : null;
   }
 
-  function HomeDashboard({ data, selected, period, name, onNavigate, onCreate }) {
-    const view = homeDashboardModel(data, selected, period);
+  function HomeDashboard({ data, selected, period, name, onNavigate, onAttention, onProposeService, onRegisterPurchase }) {
+    const view = React.useMemo(() => homeDashboardModel(data, selected, period), [data, selected, period]);
     const activityDate = (at) => homeDashboardDateLabel.format(new Date(homeDashboardDate(at) + "T12:00:00Z"));
     const scope = view.household ? "Todo el hogar" : view.personId ? name(view.personId) : "";
-    const attendance = [
-      ["payments", "Pagos por confirmar"], ["loans", "Solicitudes de préstamo"],
-      ["agreements", "Acuerdos por responder"], ["corrections", "Correcciones por responder"],
-      ["credits", "Decisiones sobre créditos"],
-    ].filter(([key]) => view.counts[key] > 0);
+    const attendance = homeDashboardAttention(view.counts);
 
     if (!view.scoped) return (
       <section className="home-panel">
@@ -210,8 +216,11 @@
               <i className={"bi " + icon} aria-hidden="true" /> {label}
             </button>
           ))}
-          {data.admin && <button type="button" className="home-btn" onClick={onCreate}>
-            <i className="bi bi-plus-lg" aria-hidden="true" /> Crear gasto
+          {data.me && <button type="button" className="home-btn" onClick={onRegisterPurchase}>
+            <i className="bi bi-plus-lg" aria-hidden="true" /> Registrar compra ocasional
+          </button>}
+          {data.admin && <button type="button" className={data.me ? "home-btn home-btn-light" : "home-btn"} onClick={onProposeService}>
+            <i className="bi bi-calendar-plus" aria-hidden="true" /> Proponer servicio
           </button>}
         </nav>
 
@@ -234,9 +243,19 @@
           <section className="home-panel">
             <h2>Atención pendiente</h2>
             {attendance.length ? (
-              <dl className="home-attention-list">
-                {attendance.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{view.counts[key]}</dd></div>)}
-              </dl>
+              <>
+                {period && <p>Al abrir los pendientes se quita el filtro de período.</p>}
+                <ul className="home-attention-list">
+                  {attendance.map(([key, label, destination]) => (
+                    <li key={key}>
+                      <button type="button" onClick={() => onAttention(destination)}>
+                        <span>{label}</span>
+                        <strong>{view.counts[key]}</strong>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
             ) : <p>No hay decisiones pendientes para esta vista.</p>}
           </section>
         </div>

@@ -6,9 +6,20 @@ const vm = require("node:vm");
 const { createHarness } = require("../tools/harness.cjs");
 
 const html = fs.readFileSync(path.join(__dirname, "../dist/Frontend/views/HomeDashboard.html"), "utf8");
-const model = vm.runInNewContext(html.match(/<script>([\s\S]*?)<\/script>/)[1] + "\nhomeDashboardModel");
+const { homeDashboardModel: model, homeDashboardAttention: attention } = vm.runInNewContext(
+  html.match(/<script>([\s\S]*?)<\/script>/)[1] + "\n({ homeDashboardModel, homeDashboardAttention })",
+);
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const people = ["ana", "luis", "maria"].map((id) => ({ id, active: true, userId: id }));
+
+test("los accesos de atención omiten categorías vacías y apuntan a sus módulos existentes", () => {
+  const counts = { payments: 1, loans: 2, agreements: 0, corrections: 3, credits: 1 };
+  assert.deepEqual(plain(attention(counts).map(([key, , destination]) => [key, destination])), [
+    ["payments", "debts"], ["loans", "debts"], ["corrections", "history"], ["credits", "credits"],
+  ]);
+  assert.equal(attention({ agreements: 1 })[0][2], "charges");
+  assert.equal(attention({}).length, 0);
+});
 
 function obligation(id, debtorId, creditorId, pending, due = "", period = "2026-11") {
   return { id, debtorId, creditorId, pending, due, period };
