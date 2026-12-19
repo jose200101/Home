@@ -587,6 +587,15 @@
     }
 
     async function handleSave(nextEstado) {
+      if (saving) return;
+      if (!form.idPersona) {
+        homeFieldFeedback.show(document.getElementById("home-prestamossolicitar-field-6"), "Selecciona a la persona deudora.");
+        return;
+      }
+      if (!(_prNum(form.montoPrincipal) > 0)) {
+        homeFieldFeedback.show(document.getElementById("home-prestamossolicitar-field-8"), "Ingresa un monto mayor que cero.");
+        return;
+      }
       setSaving(true);
       setError("");
       try {
@@ -848,6 +857,10 @@
                     <input id="home-prestamossolicitar-field-10" className="form-control" inputMode="decimal" value={form.tasaMensualPct} onChange={(e)=>setForm(f=>({...f, tasaMensualPct: e.target.value}))} placeholder="Ej. 3" />
                   </div>
 
+                </div>
+                <details className="home-detail-panel mt-3">
+                  <summary>Mora, cargos y calendario</summary>
+                  <div className="row g-2">
                   <div className="col-12 col-md-6">
                     <label className="form-label tiny" htmlFor="home-prestamossolicitar-field-11">Interés moratorio</label>
                     <select id="home-prestamossolicitar-field-11" className="form-select" value={form.moratorioModo} onChange={(e)=>setForm(f=>({...f, moratorioModo: e.target.value}))}>
@@ -855,14 +868,14 @@
                       <option value="50">50% sobre la tasa corriente</option>
                       <option value="manual">Manual</option>
                     </select>
-                    <div className="tiny text-muted mt-1">Se aplicará solo sobre saldo vencido (Parte 2).</div>
+                    <HomeHelp label="Cuándo se aplica la mora">El interés moratorio se cobra solo sobre el saldo vencido.</HomeHelp>
                   </div>
                   <div className="col-12 col-md-6">
-                    <label className="form-label tiny" htmlFor="home-legacy-overdue-rate">Tasa moratoria mensual (%)</label>
+                    <label className="form-label tiny" htmlFor={form.moratorioModo === "manual" ? "home-legacy-overdue-rate" : undefined}>Tasa moratoria mensual (%)</label>
                     {form.moratorioModo === "manual" ? (
                       <input id="home-legacy-overdue-rate" className="form-control" inputMode="decimal" value={form.tasaMoratoriaMensualPct} onChange={(e)=>setForm(f=>({...f, tasaMoratoriaMensualPct: e.target.value}))} placeholder="Ej. 4.5" />
                     ) : (
-                      <input id="home-legacy-overdue-rate" className="form-control" value={_prPct(amortPreview.moraMensual)} disabled />
+                      <p className="fw-semibold mb-0">{_prPct(amortPreview.moraMensual)}</p>
                     )}
                   </div>
 
@@ -885,12 +898,13 @@
                     <label className="form-label tiny" htmlFor="home-prestamossolicitar-field-13">Día de pago</label>
                     <input id="home-prestamossolicitar-field-13" className="form-control" type="number" min="1" max="28" value={form.diaPago} onChange={(e)=>setForm(f=>({...f, diaPago: e.target.value}))} />
                   </div>
-                </div>
+                  </div>
+                </details>
 
                 <div className="wbs-card p-3 mt-3" >
                   <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div>
-                      <div className="fw-bold">Preview</div>
+                      <div className="fw-bold">Estimación del préstamo</div>
                       <div className="tiny text-muted">Estimación sin mora (saldo insoluto).</div>
                     </div>
                     <button type="button" className="btn btn-outline-dark btn-sm" onClick={()=>setShowAmortPreview(v=>!v)}>

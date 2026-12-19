@@ -173,7 +173,8 @@
       } finally { sending.current = false; setBusy(false); }
     }
     return <HomeDialog title="Registrar decisión en representación" trigger={row.trigger} busy={busy} onClose={onClose}>
-      <form className="home-form" onSubmit={save}>
+      <form className="home-dialog-form" onSubmit={save}>
+          <div className="home-form-body" data-home-dialog-scroll>
         {context === undefined ? <p role="status">Cargando el detalle de la solicitud…</p>
           : review ? <HomeAdministrativeReview review={review} row={row} choices={choices} name={name} />
             : <p>La solicitud ya no está disponible para representación.</p>}
@@ -188,12 +189,13 @@
             {" "}Revisé los datos y confirmo esta decisión en representación de {row.name}.</label>
         </fieldset>
         {error && <HomeNotice>{error}</HomeNotice>}
-        <div className="home-actions">
+        </div>
+          <footer className="home-dialog-actions">
           <button type="button" className="home-btn home-btn-light" disabled={busy} onClick={onClose}>Cancelar</button>
           <button type="submit" className="home-btn" disabled={busy || !canSend}>
             {busy ? "Registrando…" : envelope.current ? "Reintentar la misma decisión" : "Registrar decisión"}
           </button>
-        </div>
+        </footer>
       </form>
     </HomeDialog>;
   }

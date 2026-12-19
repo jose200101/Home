@@ -210,37 +210,39 @@
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
   }
+  .modal-content {
+    --bs-modal-bg: var(--home-surface);
+    --bs-modal-color: var(--home-ink);
+    --bs-modal-border-color: var(--home-line);
+    --bs-modal-border-radius: var(--home-modal-radius);
+    --bs-modal-header-padding: var(--home-modal-padding);
+    --bs-modal-padding: var(--home-modal-padding);
+    --bs-modal-footer-bg: var(--home-background);
+    --bs-modal-footer-border-color: var(--home-line);
+    --bs-modal-header-border-color: var(--home-line);
+    max-height: calc(var(--home-viewport-height, 100dvh) - var(--bs-modal-margin) * 2);
+    overflow: hidden;
+  }
+  .modal-content > form { display: flex; flex-direction: column; min-height: 0; }
+  .modal-header, .modal-footer { flex: none; gap: .5rem; }
+  .modal-title { font-size: 1.25rem; font-weight: 700; }
+  .modal.fade, .modal.fade .modal-dialog, .modal-backdrop.fade { transition-duration: 120ms; }
+  @media (prefers-reduced-motion: reduce) {
+    .modal.fade, .modal.fade .modal-dialog, .modal-backdrop.fade { transition-duration: 0s; }
+  }
+  .modal-body { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior-y: contain; scroll-padding-block: .75rem; }
   .modal-dialog-scrollable { height: calc(var(--home-viewport-height, 100dvh) - var(--bs-modal-margin) * 2); }
   @media (max-width: 600px) {
-    .modal.show {
-      height: 100vh;
-      height: min(100dvh, var(--home-viewport-height, 100dvh));
-      overflow-y: auto;
-      overscroll-behavior-y: contain;
-      scroll-padding-block: .75rem;
+    .modal.show { height: min(100dvh, var(--home-viewport-height, 100dvh)); overflow: hidden; }
+    .modal.show .modal-dialog { height: 100%; min-height: 0; width: 100%; max-width: none; margin: 0; }
+    .modal.show .modal-content { height: 100%; max-height: none; border: 0; border-radius: 0; }
+    .modal.show .modal-header { padding-block-start: max(.5rem, env(safe-area-inset-top)); }
+    .modal.show .modal-footer { padding-block-end: max(.65rem, env(safe-area-inset-bottom)); }
+    .modal.show .modal-content:not(:has(.modal-footer)) .modal-body {
+      padding-block-end: max(.65rem, env(safe-area-inset-bottom));
     }
-    .modal.show .modal-dialog {
-      height: auto;
-      min-height: 100%;
-      max-width: none;
-      width: 100%;
-      margin: 0;
-    }
-    .modal.show .modal-content {
-      min-height: min(100dvh, var(--home-viewport-height, 100dvh));
-      max-height: none;
-      overflow: visible;
-      border: 0;
-      border-radius: 0;
-      padding-block-end: env(safe-area-inset-bottom);
-    }
-    .modal.show .modal-body {
-      overflow: visible;
-      min-inline-size: 0;
-    }
-    .modal.show .modal-dialog-scrollable .modal-content { overflow: visible; }
   }
-  .modal-header { gap: .5rem; flex-wrap: wrap; }
+  .modal-header { flex-wrap: wrap; }
   .modal-header .btn-close { box-sizing: border-box; width: 44px; height: 44px; padding: 0; }
   :is(.home-legacy,.modal) .table-responsive > .table { min-width: max-content; }
   :is(.home-legacy,.modal) .table-responsive { overscroll-behavior-inline: contain; }

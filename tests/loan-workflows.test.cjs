@@ -105,3 +105,12 @@ test("integrantes inactivos pueden cerrar sus solicitudes pendientes sin adquiri
   assert.deepEqual(allowed(cancelled, cancelId), []);
   assert.equal(state("admin").obligations.length, 0);
 });
+
+
+test("identifica el campo de una solicitud de préstamo inválida", () => {
+  const valid = { debtorId: "member", name: "Préstamo", amount: "50.01", date: "2026-11-16", due: "" };
+  const people = [{ id: "member" }];
+  const invalid = { debtorId: "", name: " ", amount: "0", date: "2026-11-17", due: "2026-11-15" };
+  for (const [field, value] of Object.entries(invalid))
+    assert.throws(() => homeLoanRequestPayload({ ...valid, [field]: value }, people, "2026-11-16"), { field });
+});

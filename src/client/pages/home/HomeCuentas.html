@@ -69,12 +69,15 @@
     return { ...request, representation: { personId: person.id, confirmed: true, reason } };
   }
 
-  function HomeField({ label, children, hint, error }) {
+  function HomeField({ label, children, hint, help, error }) {
     const id = React.useId();
     const description = [hint && id + "-hint", error && id + "-error"].filter(Boolean).join(" ");
     return (
       <div className="home-field">
-        <label htmlFor={id}>{label}</label>
+        {help ? <div className="home-field-heading">
+          <label htmlFor={id}>{label}</label>
+          <HomeHelp label={"Ayuda sobre " + label}>{help}</HomeHelp>
+        </div> : <label htmlFor={id}>{label}</label>}
         {React.cloneElement(children, { id, ...(description && { "aria-describedby": description }),
           ...(error && { "aria-invalid": true }) })}
         {hint && <small id={id + "-hint"}>{hint}</small>}
@@ -124,7 +127,7 @@
             </button>
           </div>
         </div>
-        <div className="home-dialog-content">{children}</div>
+        <div className="home-dialog-content" data-home-dialog-scroll>{children}</div>
       </dialog>
     );
   }
@@ -205,6 +208,9 @@
     const pageHeading = React.useRef(null);
     const dialogTrigger = React.useRef(null);
     const pendingRequest = React.useRef(null);
+    const reviewHeading = React.useRef(null);
+    const reviewSource = React.useRef(null);
+    React.useEffect(() => { if (review) reviewHeading.current?.focus(); }, [review]);
     const inboxFailure = React.useRef(null);
     const inboxRead = React.useRef(null);
     const inboxReadAt = React.useRef(0);
@@ -235,6 +241,8 @@
       rows: administrative, open: (event, row) => setRepresentedAction({ ...row, trigger: event.currentTarget }),
     } : null;
     const agreementAction = homeAgreementActions.includes(modal);
+    const simpleForm = !representing && ["INIT", "PERSON", "TEMPLATE", "PROVIDER_PAYER_ACCESS",
+      "CONFIRM", "REJECT", "VOID", "AGREEMENT_CANCEL"].includes(modal);
     const isPurchase = modal === "EXPENSE_PURCHASE";
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
     const showsSplitEditor = definesSplit || modal === "TEMPLATE" || modal === "CHARGE";
@@ -308,8 +316,14 @@
       }
       return () => { loadSequence.current++; };
     }, [token, viewKey]);
-    function open(event, type, values = {}, onFailure) {
+    function open(event, type, values = {}, onFailure, source) {
       dialogTrigger.current = event.currentTarget;
+      const agreement = data.agreements?.find(row => row.resourceId === (values.resourceId || values.reuseResourceId));
+      const charge = values.chargeId && data.charges?.find(row => row.id === values.chargeId);
+      const terms = values.version ? [agreement?.pending, agreement?.active].find(version => version?.version === values.version)
+        : values.reuseResourceId ? agreement?.active : null;
+      reviewSource.current = charge ? { cents: charge.cents, mode: charge.mode, shares: charge.shares }
+        : terms ? { cents: terms.amountCents, mode: terms.mode, shares: terms.participants } : source || null;
       pendingRequest.current = null;
       inboxFailure.current = onFailure;
       setModal(type);
@@ -395,7 +409,9 @@
     }
     function reviewInbox(event, row, decision) {
       if (row.kind === "agreement") {
-        open(event, row.command, { ...row.values, decision }, error => inboxResolved(row, error));
+        open(event, row.command, { ...row.values, decision }, error => inboxResolved(row, error), {
+          cents: row.cents, myCents: row.myCents,
+        });
       } else if (row.kind === "legacyPayment") {
         open(event, decision === "confirm" ? "CONFIRM" : "REJECT", {
           paymentId: row.payment.id, amount: (row.payment.cents / 100).toFixed(2), name: row.concept,
@@ -413,12 +429,13 @@
           const payload = homeAgreementPayload(modal, form, data.me, requestId, today);
           request = { id: requestId, type: modal, payload };
         } catch (err) {
-          setErrorField(isPurchase ? err.field || "" : "");
+          if (homeFieldFeedback.issue(e.currentTarget, err)) return;
+          setErrorField(err.field === "participants" ? "participants" : "");
           setFormError(err.message);
           return;
         }
       }
-      if (!review) {
+      if (!review && !simpleForm) {
         setReview(true);
         setFormError("");
         return;
@@ -498,10 +515,11 @@
         ))}
       </>
     );
-    const input = (label, key, type = "text", hint, required = true) => (
-      <HomeField label={label} hint={hint} error={errorField === key ? formError : ""}>
+    const input = (label, key, type = "text", help, required = true) => (
+      <HomeField label={label} help={help} error={errorField === key ? formError : ""}>
         <input
           type={type}
+          data-home-field={key}
           required={required}
           value={form[key] || ""}
           data-home-suggest={type === "text" && modal !== "PERSON" && modal !== "INIT"
@@ -1240,15 +1258,16 @@
             trigger={dialogTrigger.current}
             returnFocusRef={pageHeading}
           >
-            <form onSubmit={submit} noValidate={isPurchase}>
-              <fieldset disabled={busy || review} className="home-form">
+            <form className="home-dialog-form" onSubmit={submit} noValidate={isPurchase}>
+          <div className="home-form-body" data-home-dialog-scroll>
+              <fieldset disabled={busy || review || !!pendingRequest.current} hidden={review} className="home-form">
                 {modal === "INIT" && input("Nombre del hogar", "name")}
                 {modal === "PERSON" && (
                   <>
                     {input("Nombre del integrante", "name")}
                     <HomeField
                       label="Cuenta de acceso vinculada"
-                      hint="La cuenta solo podrá consultar las obligaciones de este integrante. Puedes vincularla después."
+                      help="La cuenta podrá consultar solo las obligaciones de este integrante. Puedes vincularla después."
                     >
                       <select
                         value={form.userId || ""}
@@ -1301,11 +1320,11 @@
                       {form.fixedTotal ? <p>Importe aprobado: {homeMoney(Number(form.amount) * 100)}</p>
                         : input("Total de la factura (L)", "amount", "number")}
                       <HomeField label="Fecha de emisión">
-                        <input type="date" required max={today} value={form.date}
+                        <input type="date" required data-home-field="date" max={today} value={form.date}
                           onChange={e => change("date", e.target.value)} />
                       </HomeField>
                       <HomeField label="Vencimiento">
-                        <input type="date" required min={form.date} value={form.due}
+                        <input type="date" required data-home-field="due" min={form.date} value={form.due}
                           onChange={e => change("due", e.target.value)} />
                       </HomeField>
                     </div>
@@ -1317,7 +1336,7 @@
                       : "Confirma que pagaste la factura completa al proveedor."}</p>
                     <p>Pagó {name(data.me)} · {homeMoney(Number(form.amount) * 100)}</p>
                     <HomeField label="Fecha del pago al proveedor">
-                      <input type="date" required min={form.minDate} max={today} value={form.date}
+                      <input type="date" required data-home-field="date" min={form.minDate} max={today} value={form.date}
                         onChange={e => change("date", e.target.value)} />
                     </HomeField>
                     <label className="home-check">
@@ -1357,13 +1376,13 @@
                         {input("Proveedor (opcional)", "provider", "text", null, false)}
                         <div className="home-form-grid">
                           {form.fixedTotal ? <p>Importe del reparto de origen: {homeMoney(Number(form.amount) * 100)}</p>
-                            : <HomeField label="Monto en lempiras" hint="Por ejemplo, 6,300.00 o 6300.00."
+                            : <HomeField label="Monto en lempiras" help="Por ejemplo, 6,300.00 o 6300.00."
                                 error={errorField === "amount" ? formError : ""}>
-                              <input type="text" inputMode="decimal" required value={form.amount || ""}
+                              <input type="text" inputMode="decimal" required data-home-field="amount" value={form.amount || ""}
                                 onChange={e => change("amount", e.target.value)} />
                             </HomeField>}
                           <HomeField label="Fecha de compra" error={errorField === "date" ? formError : ""}>
-                            <input type="date" required max={today} value={form.date}
+                            <input type="date" required data-home-field="date" max={today} value={form.date}
                               onChange={(e) => change("date", e.target.value)} />
                           </HomeField>
                         </div>
@@ -1462,8 +1481,9 @@
                       "Concepto",
                       "name",
                       "text",
-                      "Ejemplo: préstamo para una compra. Registra solo dinero ya entregado; sin intereses en este módulo.",
+                      "Ejemplo: dinero prestado para una compra.",
                     )}
+                    <p className="home-info">Registra solo dinero ya entregado. Esta deuda no incluye intereses.</p>
                     {personSelect("¿Quién debe?", "debtorId")}
                     {personSelect("¿A quién le debe?", "creditorId")}
                     <div className="home-form-grid">
@@ -1518,54 +1538,72 @@
                   </>
                 )}
               </fieldset>
-              {review && (
-                <div className="home-review" role="status">
-                  <strong>Revisa los datos antes de confirmar</strong>
-                  <p>
-                    La operación quedará registrada en el historial del hogar.
-                  </p>
-                  {form.amount && (
-                    <strong>
-                      {homeMoney(Math.round(Number(isPurchase
-                        ? homePurchaseMoneyInput(form.amount).replace(",", ".") : form.amount) * 100))}
-                    </strong>
-                  )}
-                  {form.participants?.length > 0 && (
-                    <p>
-                      {form.participants
-                        .map(
-                          (p) =>
-                            name(p.personId) +
-                            (form.mode === "equal"
-                              ? ""
-                              : ": " +
-                                p.value +
-                                (form.mode === "percent" ? " %" : " L")),
-                        )
-                        .join(" · ")}
-                    </p>
-                  )}
-                </div>
-              )}
+              {review && (() => {
+                const source = reviewSource.current;
+                const shares = source?.shares?.length ? source.shares : form.participants;
+                const mode = source?.mode || form.mode;
+                const amount = form.amount ? Math.round(Number(isPurchase
+                  ? homePurchaseMoneyInput(form.amount).replace(",", ".") : form.amount) * 100) : source?.cents;
+                const parties = [form.debtorId || debtPayment?.debtorId, form.creditorId || debtPayment?.creditorId];
+                const payer = form.payerId || (["EXPENSE_PAY", "EXPENSE_PURCHASE"].includes(modal) && data.me);
+                const effect = {
+                  EXPENSE_PURCHASE: "El reparto requiere la aceptación de todos los participantes antes de generar obligaciones.",
+                  EXPENSE_RESPOND: form.decision === "accept" ? "Las obligaciones se crean cuando todos aceptan." : "La compra quedará rechazada y no generará obligaciones.",
+                  AGREEMENT_RESPOND: form.historicalPurchase ? "Esta decisión se conserva como parte del reparto anterior."
+                    : form.decision === "accept" ? "La facturación se habilita cuando todos aceptan." : "No se podrán emitir facturas con el reparto rechazado.",
+                  AGREEMENT_PROPOSE: "El nuevo reparto requerirá la aceptación de sus participantes.",
+                  EXPENSE_SERVICE: "El reparto quedará pendiente de aprobación.",
+                  EXPENSE_INVOICE: "La factura se registrará con el reparto aprobado.",
+                  EXPENSE_PAY: "Se registrará el pago completo al proveedor.",
+                  CHARGE: "La factura conservará el reparto indicado.",
+                  DEBT: "Se registrará una deuda por dinero ya entregado, sin intereses.",
+                  PAYMENT: debtPayment?.creditorId ? "El saldo se reduce cuando el receptor confirma."
+                    : "Confirma únicamente dinero ya pagado al proveedor.",
+                  FUND: "Confirma el pago completo de una factura sin abonos. Los aportes pendientes serán reembolsos a quien pagó.",
+                }[modal];
+                return <section className="home-review">
+                  <h3 tabIndex={-1} ref={reviewHeading}>Revisa antes de confirmar</h3>
+                  {(form.name || debtPayment?.name) && <p><strong>{form.name || debtPayment.name}</strong></p>}
+                  {Number.isSafeInteger(amount) && <p>Total <strong>{homeMoney(amount)}</strong></p>}
+                  {Number.isSafeInteger(source?.myCents) && <p>Tu parte <strong>{homeMoney(source.myCents)}</strong></p>}
+                  {parties[0] && <p>{name(parties[0])} → {name(parties[1])}</p>}
+                  {payer && <p>Pagó {name(payer)}</p>}
+                  {!["EXPENSE_RESPOND", "AGREEMENT_RESPOND"].includes(modal) && form.date && <p>Fecha {form.date}
+                    {["CHARGE", "EXPENSE_INVOICE", "DEBT"].includes(modal) && form.due && " · Vence " + form.due}</p>}
+                  {shares?.length > 0 && <>
+                    <p><strong>{homeMode[mode] || "Reparto"}</strong></p>
+                    <ul>{shares.map(p => <li key={p.personId}>{name(p.personId)}{
+                      Number.isSafeInteger(p.cents) ? " · " + homeMoney(p.cents)
+                        : Number.isSafeInteger(p.basis) ? " · " + (p.basis / 100) + " %"
+                        : p.value && mode !== "equal" ? " · " + p.value + (mode === "percent" ? " %" : " L") : ""
+                    }</li>)}</ul>
+                  </>}
+                  {form.reason && <p>Motivo: {form.reason}</p>}
+                  {effect && <p>{effect}</p>}
+                </section>;
+              })()}
               {review && <HomeRepresentationFields locked={busy || !!pendingRequest.current} />}
               {formError && !errorField && <HomeNotice>{formError}</HomeNotice>}
-              <div className="home-dialog-actions">
+              </div>
+          <footer className="home-dialog-actions">
                 <button
                   type="button"
                   className="home-btn home-btn-light"
                   disabled={busy || (!!pendingRequest.current && review)}
                   onClick={() => (review ? setReview(false) : close())}
                 >
-                  {review ? "Volver a editar" : "Cancelar"}
+                  {review ? "Volver a editar" : pendingRequest.current ? "Cerrar" : "Cancelar"}
                 </button>
                 <button type="submit" className="home-btn" disabled={busy}>
                   {busy
                     ? "Guardando…"
-                    : review
-                      ? "Confirmar y guardar"
-                      : "Revisar datos"}
+                    : pendingRequest.current ? "Reintentar envío"
+                      : review ? "Confirmar y guardar" : simpleForm
+                        ? ({ CONFIRM: "Confirmar recepción", REJECT: "Rechazar pago", VOID: "Anular movimiento",
+                          AGREEMENT_CANCEL: "Cancelar propuesta" }[modal] || "Guardar")
+                        : "Revisar datos"}
                 </button>
-              </div>
+              </footer>
             </form>
           </HomeDialog>
         )}

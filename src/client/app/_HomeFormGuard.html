@@ -54,8 +54,8 @@
       dialog.dataset.homeDiscard = "";
       dialog.setAttribute("aria-labelledby", "home-discard-title");
       dialog.innerHTML = '<h2 id="home-discard-title"></h2><p></p><div class="home-actions">' +
-        '<button type="button" class="home-btn home-btn-light" autofocus>Continuar editando</button>' +
-        '<button type="button" class="home-btn"></button></div>';
+        '<button type="button" class="home-btn" autofocus>Continuar editando</button>' +
+        '<button type="button" class="home-btn home-btn-light home-discard-confirm"></button></div>';
       dialog.querySelector("h2").textContent = unknown ? "Resultado del envío sin confirmar" : "¿Descartar cambios?";
       dialog.querySelector("p").textContent = unknown
         ? "La operación podría estar registrada. Puedes reintentar el mismo envío o cerrar y verificar su estado antes de registrar otra operación."
@@ -84,8 +84,9 @@
       keep.focus({ preventScroll:true });
     }
 
-    new MutationObserver(refresh).observe(document.body, { subtree:true, childList:true, attributes:true,
-      attributeFilter:["class","open"] });
+    new MutationObserver(records => {
+      if (records.some(({target}) => target.matches("dialog.home-dialog, .modal"))) refresh();
+    }).observe(document.body, { subtree:true, attributes:true, attributeFilter:["class","open"] });
     for (const type of ["input","change"]) document.addEventListener(type, event => {
       const scope = event.target.closest(selector);
       if (scope) queueMicrotask(() => update(scope));
@@ -101,7 +102,7 @@
         event.preventDefault();
         event.stopImmediatePropagation();
         proceed(() => button.click(), scope);
-      } else {
+      } else if (button.hasAttribute("data-home-draft-change")) {
         queueMicrotask(() => update(scope));
       }
     }, true);
@@ -143,6 +144,68 @@
             record.dirty = false;
           }
         };
+      },
+    };
+  })();
+
+  const homeFieldFeedback = (() => {
+    let sequence = 0;
+    let firstInvalid = null;
+    const errors = new WeakMap();
+    function clear(field) {
+      const error = errors.get(field);
+      if (!error) return;
+      error.node.remove();
+      for (const [key, value] of error.previous) {
+        if (value === null) field.removeAttribute(key);
+        else field.setAttribute(key, value);
+      }
+      errors.delete(field);
+    }
+    function show(field, message, focus = true) {
+      if (!field || field.disabled || !field.isConnected) return false;
+      clear(field);
+      const node = document.createElement("small");
+      node.id = "home-field-validation-" + ++sequence;
+      node.className = "home-field-error home-native-error";
+      node.textContent = message;
+      const previous = ["aria-invalid", "aria-describedby"].map(key => [key, field.getAttribute(key)]);
+      field.setAttribute("aria-invalid", "true");
+      field.setAttribute("aria-describedby", [previous[1][1], node.id].filter(Boolean).join(" "));
+      (field.closest("label") || field).after(node);
+      errors.set(field, { node, previous });
+      if (focus) field.focus();
+      return true;
+    }
+    function validationMessage(field) {
+      const { validity } = field;
+      if (validity.valueMissing) return field.type === "checkbox" ? "Confirma esta opción."
+        : field.tagName === "SELECT" ? "Selecciona una opción." : "Completa este campo.";
+      if (validity.rangeUnderflow || validity.rangeOverflow) return field.type === "date"
+        ? "Elige una fecha dentro del período permitido." : "Ingresa un valor dentro del rango permitido.";
+      if (validity.tooShort || validity.tooLong) return "Revisa la longitud permitida.";
+      return "Revisa el valor de este campo.";
+    }
+    document.addEventListener("invalid", event => {
+      const field = event.target;
+      if (!field.closest("dialog.home-dialog, .modal, .auth-wrap")) return;
+      if (!show(field, validationMessage(field), false)) return;
+      event.preventDefault();
+      if (!firstInvalid) {
+        firstInvalid = field;
+        queueMicrotask(() => {
+          firstInvalid?.focus();
+          firstInvalid = null;
+        });
+      }
+    }, true);
+    for (const event of ["input", "change"]) document.addEventListener(event, event => clear(event.target), true);
+    return {
+      show,
+      issue(form, error) {
+        if (!error.field) return false;
+        const field = Array.from(form.querySelectorAll("[data-home-field]")).find(input => input.dataset.homeField === error.field);
+        return show(field, error.message);
       },
     };
   })();

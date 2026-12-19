@@ -12,14 +12,18 @@
       const amount = homeExpenseDecimal(form.amount, 10000000000, "El importe").value;
       if (date > today || (type === "EXPENSE_PAY" && date < form.minDate) ||
           (type === "EXPENSE_INVOICE" && due < date))
-        throw new Error("Revisa las fechas de la factura o del pago.");
+        throw Object.assign(new Error("Revisa las fechas de la factura o del pago."), {
+          field: type === "EXPENSE_INVOICE" && due < date ? "due" : "date",
+        });
       return type === "EXPENSE_INVOICE" ? { resourceId, version, period, amount, date, due }
         : { chargeId: form.chargeId, payerId: me, amount, date,
           ...(form.confirmedOwnPayment && { confirmedOwnPayment: true }) };
     }
     if (type === "EXPENSE_SERVICE" || type === "AGREEMENT_PROPOSE") {
       const total = mode === "amount" ? homeExpenseDecimal(form.amount, 10000000000, "El total fijo") : null;
-      const participants = homeExpenseParticipants(form, total);
+      let participants;
+      try { participants = homeExpenseParticipants(form, total); }
+      catch (error) { throw Object.assign(error, { field: "participants" }); }
       const expectedVersion = form.expectedVersion || 0;
       if (type === "AGREEMENT_PROPOSE") return { expectedVersion, proposal: {
         resourceId, kind: "recurring", mode, participants, ...(total && { amountCents: total.units }),

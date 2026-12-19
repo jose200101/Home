@@ -284,7 +284,7 @@
       return {
         recovered: !!saved,
         request: operationId === id ? request : {
-          id: operationId, type, payload: generatedResource ? { ...payload, resourceId: operationId } : payload,
+          ...request, id: operationId, payload: generatedResource ? { ...payload, resourceId: operationId } : payload,
         },
         confirm() {
           try {

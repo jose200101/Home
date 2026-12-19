@@ -176,7 +176,7 @@
       if (sending.current) return;
       const fields = new FormData(event.currentTarget);
       if (fields.get("nuevo") !== fields.get("confirmar")) {
-        setError("Las contraseñas nuevas no coinciden.");
+        homeFieldFeedback.show(event.currentTarget.elements.confirmar, "Las contraseñas nuevas no coinciden.");
         return;
       }
       sending.current = true;
@@ -193,7 +193,8 @@
       }
     }
 
-    return <form onSubmit={submit} className="home-form">
+    return <form onSubmit={submit} className={required ? "home-form" : "home-dialog-form"}>
+      <div className={required ? "home-form-fields" : "home-form-body"} data-home-dialog-scroll>
       {required && <p>Cambia tu contraseña temporal para acceder a HOME.</p>}
       <HomeField label="Contraseña actual">
         <input name="actual" type="password" autoComplete="current-password" required />
@@ -205,10 +206,13 @@
         <input name="confirmar" type="password" autoComplete="new-password" required minLength={12} maxLength={72} />
       </HomeField>
       {error && <p role="alert">{error}</p>}
-      <button className="home-btn" disabled={busy}>{busy ? "Guardando…" : "Cambiar contraseña"}</button>
-      <button type="button" className="home-btn home-btn-light" disabled={busy} onClick={onClose}>
-        {required ? "Cerrar sesión" : "Cancelar"}
-      </button>
+      </div>
+      <footer className={required ? "home-actions" : "home-dialog-actions"}>
+        <button type="button" className="home-btn home-btn-light" disabled={busy} onClick={onClose}>
+          {required ? "Cerrar sesión" : "Cancelar"}
+        </button>
+        <button className="home-btn" disabled={busy}>{busy ? "Guardando…" : "Cambiar contraseña"}</button>
+      </footer>
     </form>;
   }
 

@@ -19,13 +19,13 @@
     const name = form.name.trim();
     const amount = form.amount.trim().replace(",", ".");
     if (!debtors.some((person) => person.id === debtorId)) {
-      throw new Error("Selecciona otro integrante activo.");
+      throw Object.assign(new Error("Selecciona otro integrante activo."), { field: "debtorId" });
     }
     if (!name || name.length > 500) {
-      throw new Error("Escribe un concepto de hasta 500 caracteres.");
+      throw Object.assign(new Error("Escribe un concepto de hasta 500 caracteres."), { field: "name" });
     }
     if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0 || Number(amount) > 100000000) {
-      throw new Error("Ingresa un monto entre L 0.01 y L 100,000,000.00, con hasta dos decimales y sin separadores de miles.");
+      throw Object.assign(new Error("Ingresa un monto entre L 0.01 y L 100,000,000.00, con hasta dos decimales y sin separadores de miles."), { field: "amount" });
     }
     const validDate = (value) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -33,10 +33,10 @@
       return Number.isFinite(instant.getTime()) && instant.toISOString().slice(0, 10) === value;
     };
     if (!validDate(date) || date > today) {
-      throw new Error("La fecha del préstamo debe ser válida y no puede ser posterior a hoy.");
+      throw Object.assign(new Error("La fecha del préstamo debe ser válida y no puede ser posterior a hoy."), { field: "date" });
     }
     if (due && (!validDate(due) || due < date)) {
-      throw new Error("La fecha acordada de pago debe ser igual o posterior a la del préstamo.");
+      throw Object.assign(new Error("La fecha acordada de pago debe ser igual o posterior a la del préstamo."), { field: "due" });
     }
     return { debtorId, name, amount, date, ...(due ? { due } : {}) };
   }
@@ -117,6 +117,7 @@
     const representing = React.useContext(HomeRepresentationContext);
     const decision = homeLoanDecision[action.decision];
     const [form, setForm] = React.useState({ debtorId: "", name: "", amount: "", date: today, due: "", reason: "" });
+    const directDecision = !representing && !!decision;
     const [payload, setPayload] = React.useState(null);
     const [busy, setBusy] = React.useState(false);
     const [error, setError] = useHomeError();
@@ -127,7 +128,6 @@
     const confirm = React.useRef(null);
     React.useEffect(() => {
       if (payload) reviewHeading.current?.focus();
-      else firstField.current?.focus();
     }, [payload]);
     React.useEffect(() => {
       if (error && request.current && !busy) confirm.current?.focus();
@@ -145,19 +145,20 @@
       event.preventDefault();
       if (sending.current) return;
       setError("");
-      if (!payload) {
-        try {
-          setPayload(decision
+      let submitted = payload;
+      if (!submitted && !request.current) {
+        try { submitted = decision
             ? { loanId: action.loan.id, decision: action.decision, reason: form.reason.trim() }
-            : homeLoanRequestPayload(form, debtors, today));
-        } catch (err) {
-          setError(err.message);
+            : homeLoanRequestPayload(form, debtors, today); }
+        catch (err) {
+          if (!homeFieldFeedback.issue(event.currentTarget, err)) setError(err.message);
+          return;
         }
-        return;
+        if (!directDecision) { setPayload(submitted); return; }
       }
       if (!request.current) {
         try {
-          request.current = homeRepresentationEnvelope({ id: homeRequestId(), type: decision ? "LOAN_DECIDE" : "LOAN_REQUEST", payload }, event.currentTarget, representing);
+          request.current = homeRepresentationEnvelope({ id: homeRequestId(), type: decision ? "LOAN_DECIDE" : "LOAN_REQUEST", payload: submitted }, event.currentTarget, representing);
         } catch (err) { setError(err.message); return; }
       }
       sending.current = true;
@@ -166,6 +167,7 @@
         const result = await homeRpc("homeExecute", token, request.current, format);
         onResult(result.state, decision?.notice || "Solicitud enviada.");
       } catch (err) {
+        if (err.outcome !== "unknown") request.current = null;
         if (!(await onFailure?.(err))) setError(err.message);
       } finally {
         sending.current = false;
@@ -179,9 +181,10 @@
         title={decision?.title || "Solicitar préstamo"} busy={busy} onClose={onClose}
         returnFocusRef={returnFocusRef} trigger={action.trigger}
       >
-        <form onSubmit={submit} aria-busy={busy}>
+        <form className="home-dialog-form" onSubmit={submit} aria-busy={busy}>
+          <div className="home-form-body" data-home-dialog-scroll>
           {!payload && (
-            <fieldset className="home-form" disabled={busy}>
+            <fieldset className="home-form" disabled={busy || !!request.current}>
               {decision ? (
                 <>
                   <div className="home-info" ref={firstField} tabIndex={-1}>
@@ -191,30 +194,30 @@
                   </div>
                   {action.decision !== "accept" && (
                     <HomeField label="Motivo (opcional)">
-                      <input type="text" maxLength={500} value={form.reason} onChange={change("reason")} />
+                      <input type="text" maxLength={500} data-home-field="reason" value={form.reason} onChange={change("reason")} />
                     </HomeField>
                   )}
                 </>
               ) : (
                 <>
                   <HomeField label="Deudor" hint={"Acreedor: " + name(me)}>
-                    <select ref={firstField} required value={form.debtorId} onChange={change("debtorId")}>
+                    <select ref={firstField} required data-home-field="debtorId" value={form.debtorId} onChange={change("debtorId")}>
                       <option value="">Selecciona un integrante</option>
                       {debtors.map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}
                     </select>
                   </HomeField>
                   <HomeField label="Concepto">
-                    <input type="text" required maxLength={500} data-home-suggest="description" value={form.name} onChange={change("name")} />
+                    <input type="text" required maxLength={500} data-home-suggest="description" data-home-field="name" value={form.name} onChange={change("name")} />
                   </HomeField>
-                  <HomeField label="Monto en lempiras" hint="Hasta dos decimales, sin separadores de miles.">
-                    <input required inputMode="decimal" value={form.amount} onChange={change("amount")} />
+                  <HomeField label="Monto en lempiras" help="Hasta dos decimales, sin separadores de miles.">
+                    <input required inputMode="decimal" data-home-field="amount" value={form.amount} onChange={change("amount")} />
                   </HomeField>
                   <div className="home-form-grid">
                     <HomeField label="Fecha del préstamo">
-                      <input type="date" required max={today} value={form.date} onChange={change("date")} />
+                      <input type="date" required max={today} data-home-field="date" value={form.date} onChange={change("date")} />
                     </HomeField>
                     <HomeField label="Fecha acordada de pago (opcional)">
-                      <input type="date" min={form.date} value={form.due} onChange={change("due")} />
+                      <input type="date" min={form.date} data-home-field="due" value={form.due} onChange={change("due")} />
                     </HomeField>
                   </div>
                 </>
@@ -232,16 +235,17 @@
           )}
           {error && <HomeNotice>{error}</HomeNotice>}
           {payload && <HomeRepresentationFields locked={busy || !!request.current} />}
-          <div className="home-dialog-actions">
+          </div>
+          <footer className="home-dialog-actions">
             <button type="button" className="home-btn home-btn-light" disabled={busy}
               onClick={payload && !request.current ? edit : onClose}>
               {payload && !request.current ? "Volver a editar" : "Cerrar"}
             </button>
             <button type="submit" className="home-btn" disabled={busy} ref={confirm}>
               {busy ? "Guardando…" : error && request.current ? "Reintentar envío"
-                : payload ? decision?.confirm || "Confirmar y enviar" : "Revisar datos"}
+                : (payload || directDecision) ? decision?.confirm || "Confirmar y enviar" : "Revisar datos"}
             </button>
-          </div>
+          </footer>
         </form>
       </HomeDialog>
     );

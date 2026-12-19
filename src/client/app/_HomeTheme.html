@@ -62,7 +62,7 @@
         return;
       }
       if (height >= Math.max(restingHeight, window.innerHeight) - 80) return;
-      const scroll = field.closest(".home-dialog-content, .modal.show, .home-discard-dialog");
+      const scroll = field.closest("[data-home-dialog-scroll], .modal-body, .home-discard-dialog");
       if (!scroll) return;
       const outer = scroll.getBoundingClientRect();
       const bounds = field.getBoundingClientRect();
