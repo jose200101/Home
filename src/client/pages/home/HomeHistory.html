@@ -28,6 +28,7 @@
   });
 
   function HomeHistory({ token, data, revision, name, onReview, onVoid }) {
+    const representing = React.useContext(HomeRepresentationContext);
     const [filters, setFilters] = React.useState({
       type: "", status: "", person: "", from: "", to: "", criterion: "activity",
     });
@@ -43,7 +44,7 @@
       setError(false);
       if (invalidRange) return;
       const timer = setTimeout(() => {
-        homeRpc("homeGetHistory", token, filters, page).then(response => {
+        homeRpc("homeGetHistory", token, { ...filters, ...(representing && { representedId: representing.id }) }, page).then(response => {
           if (!current) return;
           setResult(response);
           setPeople(response.people);

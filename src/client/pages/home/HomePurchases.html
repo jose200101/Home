@@ -86,7 +86,7 @@
       if (!details || (period && details.date.slice(0, 7) !== period)) return [];
       if (personId && personId !== version.payerId &&
           !version.participants.some(participant => participant.personId === personId)) return [];
-      const canRespond = version.status === "pending" && version.participants.some(
+      const canRespond = !data.representation && version.status === "pending" && version.participants.some(
         participant => participant.personId === data.me && participant.decision === "pending",
       );
       return [{ resourceId: resource.resourceId, version, details, canRespond, agreement }];
@@ -111,7 +111,7 @@
     function card({ resourceId, version, details, canRespond, agreement }) {
       const [label, tone] = homePurchaseStatus[version.status] || ["Cerrado", "neutral"];
       const own = !!data.me && data.me === details.payerId &&
-        (version.createdByMe || (data.admin && data.people.some(p => p.id === data.me && p.userId === version.createdBy)));
+        (data.representation || version.createdByMe || (data.admin && data.people.some(p => p.id === data.me && p.userId === version.createdBy)));
       return (
         <article className="home-list-row" key={resourceId} aria-label={details.name}>
           <div>
@@ -119,6 +119,7 @@
             <small>{details.provider && details.provider + " · "}<time dateTime={details.date}>{details.date}</time></small>
             <small>Pagó {name(details.payerId)} · {homeMode[version.mode]}</small>
             <HomeDecisionDetails token={token} requestKey={"agreement:"+resourceId+":"+version.version} />
+            <HomeRepresentedActions requestKey={"agreement:"+resourceId+":"+version.version} />
             <ul>
               {version.participants.map(participant => (
                 <li key={participant.personId}>
@@ -144,7 +145,7 @@
                 </button>
               ))}
             </div>}
-            {agreement.pending === version && (version.createdByMe || data.admin) && (
+            {!data.representation && agreement.pending === version && (version.createdByMe || data.admin) && (
               <button type="button" className="home-btn home-btn-light"
                 onClick={(event) => onOpen(event, "AGREEMENT_CANCEL", { resourceId, version: version.version, name: details.name })}>
                 Cancelar propuesta

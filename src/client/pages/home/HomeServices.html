@@ -46,11 +46,11 @@
       const waiting = agreement.pending?.status === "pending";
       const mine = agreement.pending?.participants.find(p => p.personId === data.me);
       return [{ agreement, current, resource, template, details,
-        canRespond: !!data.me && waiting && mine?.decision === "pending",
+        canRespond: !data.representation && !!data.me && waiting && mine?.decision === "pending",
         alreadyAccepted: waiting && mine?.decision === "accepted",
         canCancel: data.admin && !!agreement.pending,
-        canRevise: data.admin && !waiting && (!!resource || !!template?.active),
-        canInvoice: data.admin && agreement.canInvoice && (!!resource || !!template?.active),
+        canRevise: (data.admin || data.representation) && !waiting && (!!resource || !!template?.active),
+        canInvoice: (data.admin || data.representation) && agreement.canInvoice && (!!resource || !!template?.active),
       }];
     });
   }
@@ -64,8 +64,8 @@
           !current.participants.some(p => p.personId === personId))) return [];
       const mine = agreement.pending?.participants.find(p => p.personId === data.me);
       return [{ agreement, current,
-        canRespond: Boolean(data.me && agreement.pending?.status === "pending" && mine?.decision === "pending"),
-        canCancel: Boolean(agreement.pending && (data.admin || agreement.pending.createdByMe)),
+        canRespond: Boolean(!data.representation && data.me && agreement.pending?.status === "pending" && mine?.decision === "pending"),
+        canCancel: Boolean(!data.representation && agreement.pending && (data.admin || agreement.pending.createdByMe)),
       }];
     });
   }
@@ -89,6 +89,7 @@
               <div>
                 <strong>{title}</strong>
                 <HomeDecisionDetails token={token} requestKey={"agreement:"+resourceId+":"+current.version} />
+                <HomeRepresentedActions requestKey={"agreement:"+resourceId+":"+current.version} />
                 <small>Pagó {name(current.payerId)} · {homeMode[current.mode]} · Versión {current.version}</small>
                 <ul>{current.participants.map(p => <li key={p.personId}>
                   {name(p.personId)}
@@ -124,7 +125,7 @@
       <section className="home-panel">
         <div className="home-section-head">
           <h2>Servicios recurrentes</h2>
-          {data.admin && <button type="button" className="home-btn" onClick={(event) => onOpen(event, "EXPENSE_SERVICE")}>
+          {(data.admin || data.representation) && <button type="button" className="home-btn" onClick={(event) => onOpen(event, "EXPENSE_SERVICE")}>
             Proponer servicio
           </button>}
         </div>
@@ -147,6 +148,7 @@
               <div>
                 <strong>{title}</strong>
                 <HomeDecisionDetails token={token} requestKey={"agreement:"+resourceId+":"+current.version} />
+                <HomeRepresentedActions requestKey={"agreement:"+resourceId+":"+current.version} />
                 <small>{details?.provider && details.provider + " · "}{homeMode[current.mode]} · Versión {current.version}</small>
                 <ul>
                   {current.participants.map(p => <li key={p.personId}>

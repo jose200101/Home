@@ -92,7 +92,7 @@ function homeAgreementApply_(state, command, actor) {
     if (next && next.kind === "occasional" && next.active)
       throw new Error("Un gasto aprobado requiere una corrección formal.");
     if (next && next.kind === "occasional" && next.pending &&
-        next.pending.createdBy !== actor.id && actor.admin !== true)
+        next.pending.createdBy !== actor.id && !(actor.personId && next.pending.payerId === actor.personId) && actor.admin !== true)
       throw new Error("Solo quien registró la compra puede reenviar.");
     const result = next || { resourceId: proposal.resourceId, kind: proposal.kind,
       active: null, pending: null, history: [] };
@@ -126,7 +126,7 @@ function homeAgreementApply_(state, command, actor) {
   if (command.type === "CANCEL") {
     if (next.kind === "recurring" && actor.admin !== true)
       throw new Error("Solo el administrador puede cancelar acuerdos recurrentes.");
-    if (next.kind === "occasional" && actor.id !== next.pending.createdBy && actor.admin !== true)
+    if (next.kind === "occasional" && actor.id !== next.pending.createdBy && !(actor.personId && next.pending.payerId === actor.personId) && actor.admin !== true)
       throw new Error("No puedes cancelar el gasto de otra persona.");
     next.history.push(Object.assign({}, next.pending, { status: "cancelled" }));
     next.pending = null;

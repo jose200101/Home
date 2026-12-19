@@ -354,7 +354,7 @@ function homePlan_(obligations) {
 }
 
 function homeVisible_(state, session, format) {
-  const me = state.people.find((p) => p.userId === session.id && p.active);
+  const me = session.representedPerson || state.people.find((p) => p.userId === session.id && p.active);
   const result = Object.assign({}, state, {
     admin: session.admin,
     me: me ? me.id : "",
@@ -364,8 +364,8 @@ function homeVisible_(state, session, format) {
   if (format !== "summary") result.expenseResources = homeExpenseResourcesVisible_(state, result.agreements);
   if (!session.admin) {
     const id = me ? me.id : "__unlinked__";
-    const linked = state.expenseResources.length || state.loans.length
-      ? homeAgreementMember_(state, session, false) : null;
+    const linked = session.representedPerson || (state.expenseResources.length || state.loans.length
+      ? homeAgreementMember_(state, session, false) : null);
     const personId = (item) => homeUsesParticipantPayments_(item) && linked ? linked.id : id;
     result.loans = linked ? state.loans.filter(
       (loan) => loan.debtorId === linked.id || loan.creditorId === linked.id,
@@ -390,6 +390,10 @@ function homeVisible_(state, session, format) {
         }),
       );
     result.templates = [];
+    if (session.representedPerson) {
+      const visibleResources = new Set(result.agreements.map(agreement => agreement.resourceId));
+      result.templates = state.templates.filter(template => visibleResources.has(template.id));
+    }
     result.audit = [];
     result.people = state.people.map((p) => ({
       id: p.id,
@@ -580,12 +584,12 @@ function homeCommand_(request, state, events, session) {
     if (!ob) throw new Error("La obligación no existe.");
     if (homeUsesParticipantPayments_(ob))
       throw new Error("Usa el comando de reembolsos para esta obligación.");
-    const me = state.people.find(
-      (person) => person.userId === session.id && person.active,
+    const me = session.representedPerson || state.people.find(
+      person => person.userId === session.id && person.active,
     );
-    if (!session.admin && (!me || ob.debtorId !== me.id))
+    if ((!session.admin || session.representedPerson) && (!me || ob.debtorId !== me.id))
       throw new Error("Solo puedes registrar pagos de tus obligaciones.");
-    if (!session.admin && !ob.creditorId)
+    if ((!session.admin || session.representedPerson) && !ob.creditorId)
       throw new Error("Un administrador debe registrar el pago al proveedor.");
     const cents = homeCents_(p.amount);
     if (cents > ob.pending - ob.reserved)
@@ -701,12 +705,14 @@ function homeExecute(token, request, format) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    if (versioned) session = homeSession_(token);
+    if (versioned || request.representation !== undefined) session = homeSession_(token);
     const ss = conexion_();
     let sh = ss.getSheetByName(HOME_SHEET_);
     const events = homeRead_(sh);
     const state = homeProject_(events);
     const representation = homeRepresentation_(request, state, session);
+    if (format?.representedId && format.representedId !== representation?.person.id)
+      throw new Error("Selecciona el integrante que corresponde a la representación.");
     const authorized = representation ? { ...session, representedPerson: representation.person } : session;
     const representationJson = representation ? JSON.stringify(request.representation) : undefined;
     const previous = events.find((e) => e.id === request.id);
@@ -719,7 +725,7 @@ function homeExecute(token, request, format) {
           "La operación original ya está registrada. Actualiza las cuentas antes de registrar datos diferentes.",
         );
       if (request.type === "EXPENSE_PAY" &&
-          homeAgreementMember_(state, session, true)?.id !== previous.data.payerId)
+          homeAgreementMember_(state, authorized, true)?.id !== previous.data.payerId)
         throw new Error("Solo puedes registrar un pago que realizaste tú.");
       if (reimbursement)
         homeReimbursementAccess_(state, authorized, previous.type === "REIMBURSEMENT_DECLARE"
@@ -754,7 +760,7 @@ function homeExecute(token, request, format) {
       type: request.type,
       data,
     };
-    if (HOME_DECISIONS_.has(request.type)) {
+    if (HOME_DECISIONS_.has(request.type) || representation) {
       data.decisionAudit = homeDecisionAudit_(request.type, data, event, session, representation, state);
       if (!representation && request.payload?.reason && !data.decisionAudit.reason)
         data.decisionAudit.reason = homeText_(request.payload.reason, "Motivo", 500);

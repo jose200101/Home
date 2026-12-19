@@ -25,7 +25,7 @@
           Tus saldos y movimientos estarán disponibles cuando se vincule tu cuenta.
         </HomeEmpty>
         <button type="button" className="home-btn home-btn-light" onClick={() => onNavigate("inbox")}>
-          Mis pendientes ({pendingCount})
+          {data.representation ? "Pendientes administrativos" : "Mis pendientes (" + pendingCount + ")"}
         </button>
       </section>
     );
@@ -37,7 +37,7 @@
           <span className="home-badge">{scope}</span>
         </div>
         <button type="button" className="home-btn home-btn-light" onClick={() => onNavigate("inbox")}>
-          <i className="bi bi-inbox" aria-hidden="true" /> Mis pendientes ({pendingCount})
+          <i className="bi bi-inbox" aria-hidden="true" /> {data.representation ? "Pendientes administrativos" : "Mis pendientes (" + pendingCount + ")"}
         </button>
         <div className="home-stats">
           <HomeSummaryCard label="Por pagar" value={homeMoney(view.memberDue + view.providerDue)} icon="bi-arrow-up-right">
@@ -57,7 +57,7 @@
               </dl>
             )}
           </HomeSummaryCard>
-          <HomeSummaryCard label={data.admin ? "Requieren atención" : "Requieren tu atención"} value={view.attention} icon="bi-bell">
+          <HomeSummaryCard label={data.admin || data.representation ? "Requieren atención" : "Requieren tu atención"} value={view.attention} icon="bi-bell">
             <small>{view.attention === 1 ? "Operación pendiente" : "Operaciones pendientes"}</small>
           </HomeSummaryCard>
         </div>

@@ -36,6 +36,7 @@
   const homeCreditKind = (operation) => operation.kind === "refund" ? "Devolución" : "Aplicación de crédito";
 
   function HomeCreditDialog({ action, token, format, name, origin, obligationName, fallback, onClose, onResult, onFailure }) {
+    const representing = React.useContext(HomeRepresentationContext);
     const { kind, operation, credit, trigger } = action;
     const copy = homeCreditWorkflow[kind];
     const [form, setForm] = React.useState({ obligationId: "", amount: "", note: "", reason: "" });
@@ -68,7 +69,9 @@
         catch (err) { setError(err.message); }
         return;
       }
-      if (!command.current) command.current = { id: homeRequestId(), type: copy.type, payload };
+      if (!command.current) try {
+          command.current = homeRepresentationEnvelope({ id: homeRequestId(), type: copy.type, payload }, event.currentTarget, representing);
+        } catch (err) { setError(err.message); return; }
       lock.current = true;
       setBusy(true);
       try {
@@ -128,6 +131,7 @@
             </div>
           )}
           {error && <HomeNotice>{error}</HomeNotice>}
+          {payload && <HomeRepresentationFields locked={busy || !!command.current} />}
           <div className="home-dialog-actions">
             <button type="button" className="home-btn home-btn-light" disabled={busy}
               onClick={payload && !command.current ? () => { setPayload(null); setError(""); } : onClose}>
@@ -143,6 +147,7 @@
   }
 
   function HomeCreditOperations({ token, title, entries, labels, credits, origin, obligationName, name, onAction }) {
+    const representing = React.useContext(HomeRepresentationContext);
     return (
       <section className="home-panel home-credit-operations">
         <h2>{title}</h2>
@@ -159,12 +164,13 @@
                 {operation.note && <small>Nota: {operation.note}</small>}
                 {operation.reason && <small>Motivo: {operation.reason}</small>}
                 <HomeDecisionDetails token={token} requestKey={"credit:"+operation.id} />
+                <HomeRepresentedActions requestKey={"credit:"+operation.id} />
               </div>
               <div className="home-right">
                 <strong>{homeMoney(operation.cents)}</strong>
                 <HomeBadge tone={tone}>{status}</HomeBadge>
-                {operation.status === "pending" && <small>{operation.canDecide ? "Pendiente de tu respuesta" : "Respuesta pendiente de " + name(operation.deciderId)}</small>}
-                {operation.canDecide && credit && <div className="home-actions">
+                {operation.status === "pending" && <small>{operation.canDecide && !representing ? "Pendiente de tu respuesta" : "Respuesta pendiente de " + name(operation.deciderId)}</small>}
+                {!representing && operation.canDecide && credit && <div className="home-actions">
                   {["accept", "reject"].map((kind) => <button type="button" key={kind}
                     className={kind === "accept" ? "home-btn" : "home-btn home-btn-light"}
                     aria-label={homeCreditWorkflow[kind].label + ": " + labels.get(operation.id)}

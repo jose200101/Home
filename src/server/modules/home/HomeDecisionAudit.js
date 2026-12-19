@@ -3,34 +3,53 @@ const HOME_DECISIONS_ = new Set([
   "CORRECTION_DECIDE", "CREDIT_DECIDE", "CONFIRM", "REJECT",
 ]);
 
+const HOME_REPRESENTED_CREATIONS_ = new Set([
+  "EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE", "EXPENSE_INVOICE", "EXPENSE_PAY",
+  "LOAN_REQUEST", "REIMBURSEMENT_DECLARE", "PAYMENT", "CORRECTION_PROPOSE", "CREDIT_APPLY_PROPOSE", "CREDIT_REFUND_DECLARE",
+]);
+
+function homeRepresentedMember_(state, session, personId) {
+  if (!session.admin) throw new Error("Esta operación requiere administrador.");
+  const person = homePerson_(state, personId, true);
+  if (person.userId) throw new Error("El integrante vinculado debe responder con su propia cuenta.");
+  return person;
+}
+
+function homeRepresentationView_(state, session, personId) {
+  if (personId === undefined || personId === "") return session;
+  return { ...session, admin: false, representedPerson: homeRepresentedMember_(state, session, personId) };
+}
+
 function homeRepresentation_(request, state, session) {
   const input = request.representation;
   if (input === undefined) return null;
-  if (!HOME_DECISIONS_.has(request.type) || !session.admin)
+  if (!(HOME_DECISIONS_.has(request.type) || HOME_REPRESENTED_CREATIONS_.has(request.type) ||
+      request.type === "AGREEMENT_CANCEL") || !session.admin)
     throw new Error("Esta operación requiere administrador.");
   if (input?.confirmed !== true)
     throw new Error("Confirma que actúas en representación del integrante.");
   const reason = homeText_(input.reason, "Motivo", 500);
-  const person = homePerson_(state, input.personId, false);
-  if (person.userId) throw new Error("El integrante vinculado debe responder con su propia cuenta.");
+  const person = homeRepresentedMember_(state, session, input.personId);
   return { person, reason };
 }
 
 function homeDecisionAudit_(type, data, event, session, representation, state) {
   const agreement = type === "AGREEMENT_RESPOND" ? data : data.agreement;
-  const personId = agreement?.actor?.personId || data.personId || data.creditorId || "";
+  const personId = representation?.person.id || agreement?.actor?.personId || data.personId || data.creditorId || "";
   const personName = state.people.find(person => person.id === personId)?.name || "";
-  const decision = agreement?.command?.decision || data.decision || (type === "CONFIRM" ? "confirm" : "reject");
+  const decision = agreement?.command?.decision || data.decision ||
+    ({ CONFIRM: "confirm", REJECT: "reject", AGREEMENT_CANCEL: "cancel" })[type] || "create";
   return {
     actorId: event.actor, actorName: session.nombre || "", actorRole: session.role || "",
     personId, personName, mode: representation ? "administrative" : "personal",
-    at: event.at, decision, reason: representation?.reason || data.reason || "",
+    at: event.at, ...(representation && { operation: type }), decision, reason: representation?.reason || data.reason || "",
   };
 }
 
 function homeVisibleDecision_(event, session, personId) {
   const recorded = event.data.decisionAudit;
   if (!recorded) return null;
+  if (session.representedPerson) return recorded.personId === session.representedPerson.id ? recorded : null;
   return session.admin || recorded.actorId === session.id || (personId && personId === recorded.personId)
     ? recorded : null;
 }
@@ -58,14 +77,15 @@ function homeAdministrativeAgreementReview_(agreement, version, details, templat
   };
 }
 
-function homeAdministrativeInbox_(data) {
+function homeAdministrativeInbox_(data, represented) {
   const administrativePending = [], administrativeReviews = Object.create(null);
-  if (!data.admin) return { administrativePending, administrativeReviews };
-  const persons = new Map(data.people.filter(p => !p.userId).map(p => [p.id, p]));
-  function append(personId, key, command, payload, decisions, review) {
+  if (!data.admin && !represented) return { administrativePending, administrativeReviews };
+  const eligiblePeople = represented ? [represented] : data.people.filter(p => p.active && !p.userId);
+  const persons = new Map(eligiblePeople.map(p => [p.id, p]));
+  function append(personId, key, command, payload, decisions, review, requestKey = key) {
     const person = persons.get(personId);
     if (!person) return;
-    administrativePending.push({ key, personId, name: person.name, label: review.concept, command, payload, decisions });
+    administrativePending.push({ key, requestKey, personId, name: person.name, label: review.concept, command, payload, decisions });
     administrativeReviews[key] = review;
   }
   const resources = new Map(data.expenseResources.map(r => [r.resourceId, r]));
@@ -76,16 +96,24 @@ function homeAdministrativeInbox_(data) {
   const paidBy = ob => charges.get(ob?.sourceId)?.payerId;
   for (const a of data.agreements) {
     const v = a.pending;
-    if (!v || v.status !== "pending") continue;
-    const eligible = v.participants.filter(p => p.decision === "pending" && persons.get(p.personId)?.active);
-    if (!eligible.length) continue;
+    if (!v) continue;
+    const eligible = v.status === "pending"
+      ? v.participants.filter(p => p.decision === "pending" && persons.has(p.personId)) : [];
+    const cancellable = a.kind === "occasional" ? [v.payerId]
+      : v.participants.map(p => p.personId);
+    const cancellers = represented ? cancellable.filter(id => persons.has(id)) : [];
+    if (!eligible.length && !cancellers.length) continue;
     const resource = resources.get(a.resourceId);
     const command = a.kind === "occasional" && resource ? "EXPENSE_RESPOND" : "AGREEMENT_RESPOND";
     const details = resource?.versions.find(r => r.version === v.version);
     const review = homeAdministrativeAgreementReview_(a, v, details, templates.get(a.resourceId),
       data.inbox?.agreements?.[a.resourceId]?.registeredAt, command);
-    for (const p of eligible) append(p.personId, "agreement:" + a.resourceId + ":" + v.version,
-      command, { resourceId: a.resourceId, version: v.version }, ["accept", "reject"], review);
+    const key = "agreement:" + a.resourceId + ":" + v.version;
+    const payload = { resourceId: a.resourceId, version: v.version };
+    for (const p of eligible) append(p.personId, key, command, payload, ["accept", "reject"], review);
+    for (const id of cancellers) append(id, key + ":cancel", "AGREEMENT_CANCEL", payload, ["cancel"], {
+      ...review, effects: { cancel: "Se retira la propuesta sin crear nuevas deudas. Se conserva el acuerdo aprobado anterior, si existía." },
+    }, key);
   }
   const active = new Set(data.people.filter(p => p.active).map(p => p.id));
   for (const l of data.loans) if (l.status === "pending") {

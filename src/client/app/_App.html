@@ -248,6 +248,7 @@
   function ProtectedApp({ user, token, initial, onLogout, onPasswordChanged }) {
     const admin = ["admin", "administrador", "propietario", "super_admin"].includes(String(user?.rol || "").trim().toLowerCase());
     const [page, setPage] = React.useState("summary");
+    const [representation, setRepresentative] = React.useState(null);
     const [firstState, setFirstState] = React.useState(initial);
     const [more, setMore] = React.useState(false);
     const [passwordDialog, setPasswordDialog] = React.useState(false);
@@ -256,12 +257,23 @@
     const main = React.useRef(null);
     const moreButton = React.useRef(null);
     const moveFocus = React.useRef(false);
-    const legacy = admin && legacyPages.find((item) => item.id === page);
-    const visiblePages = homePages.filter((item) => !item.admin || admin);
+    const legacy = admin && !representation && legacyPages.find((item) => item.id === page);
+    const visiblePages = homePages.filter(item => !item.admin || (admin && !representation))
+      .map(item => representation && item.id === "inbox" ? { ...item, label: "Pendientes administrativos" } : item);
     const currentLegacyTab = legacyTab[page] || 0;
     const LegacyView = legacy ? legacy.views[currentLegacyTab][1] : null;
     React.useEffect(() => { setFirstState(null); }, []);
     React.useEffect(() => homeSuggestions.initialize(token), [token]);
+
+    function changeRepresentation(person) {
+      if (!admin) return;
+      homeFormGuard.proceed(() => {
+        setMore(false);
+        moveFocus.current = true;
+        setRepresentative(person);
+        setPage(person ? "summary" : "people");
+      });
+    }
 
     function navigate(id) {
       if (id === page) { setMore(false); return; }
@@ -280,6 +292,7 @@
     }, [page]);
 
     return (
+      <HomeRepresentationContext.Provider value={representation}>
       <div className="home-layout">
         <a className="home-skip" href="#home-main">Saltar al contenido</a>
         <aside className="home-sidebar">
@@ -299,6 +312,10 @@
         </aside>
         <main id="home-main" ref={main} tabIndex={-1} className="home-main">
           <div className="home-topbar">
+            {representation && <div className="home-representation-bar" role="status">
+              <strong>En representación de {representation.name}</strong>
+              <button type="button" className="home-link" onClick={() => changeRepresentation(null)}>Salir de representación</button>
+            </div>}
             <span className="home-topbar-brand"><i className="bi bi-house-heart" aria-hidden="true" /> Home</span>
             <span className="home-account"><i className="bi bi-person-circle" aria-hidden="true" /> {user?.nombreCompleto || user?.nombre_usuario}</span>
             <HomeThemeSelect />
@@ -319,7 +336,8 @@
                 <LegacyView user={user} />
               </div>
             ) : (
-              <HomeCuentasView token={token} tab={page} setTab={navigate} initial={firstState} />
+              <HomeCuentasView key={representation?.id || "personal"} token={token} tab={page} setTab={navigate}
+                initial={representation ? null : firstState} setRepresentation={changeRepresentation} />
             )}
           </div>
         </main>
@@ -332,7 +350,7 @@
                   <HomeNavigationItem key={item.id} page={item} current={page} onNavigate={navigate} />
                 ))}
               </nav>
-              {admin && (
+              {admin && !representation && (
                 <nav aria-label="Módulos anteriores">
                   <h3>Módulos anteriores</h3>
                   {legacyPages.map((item) => (
@@ -361,6 +379,7 @@
           <HomePasswordForm token={token} onChanged={onPasswordChanged} onClose={() => setPasswordDialog(false)} />
         </HomeDialog>}
       </div>
+      </HomeRepresentationContext.Provider>
     );
   }
 

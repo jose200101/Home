@@ -102,6 +102,7 @@
   }
 
   function HomeReimbursementDialog({ action, token, format, today, name, fallback, onClose, onResult, onFailure }) {
+    const representing = React.useContext(HomeRepresentationContext);
     const { obligation, payment, decision, title, trigger } = action;
     const copy = homeReimbursementCopy[decision || "declare"];
     const [form, setForm] = React.useState({ amount: "", date: today, note: "", reason: "" });
@@ -138,11 +139,13 @@
         return;
       }
       if (!command.current) {
-        command.current = {
+        try {
+          command.current = homeRepresentationEnvelope({
           id: homeRequestId(),
           type: decision ? "REIMBURSEMENT_DECIDE" : "REIMBURSEMENT_DECLARE",
           payload,
-        };
+        }, event.currentTarget, representing);
+        } catch (err) { setError(err.message); return; }
       }
       lock.current = true;
       setPending(true);
@@ -206,6 +209,7 @@
             </div>
           )}
           {error && <HomeNotice>{error}</HomeNotice>}
+          {payload && <HomeRepresentationFields locked={pending || !!command.current} />}
           <div className="home-dialog-actions">
             <button type="button" className="home-btn home-btn-light" disabled={pending}
               onClick={payload && !command.current ? () => { setPayload(null); setError(""); } : onClose}>
@@ -221,6 +225,7 @@
   }
 
   function HomeReimbursements({ format, tab, obligations, allObligations, payments, token, today, name, onState }) {
+    const representing = React.useContext(HomeRepresentationContext);
     const { balances, entries } = React.useMemo(() => homeReimbursementScope(tab, obligations, payments),
       [tab, obligations, payments]);
     const obligationNames = React.useMemo(() => new Map(allObligations.map(ob => [ob.id, ob.name])),
@@ -269,11 +274,12 @@
                 {p.note && <small>Nota: {p.note}</small>}
                 {p.reason && <small>Motivo: {p.reason}</small>}
                 <HomeDecisionDetails token={token} requestKey={"payment:"+p.id} />
+                <HomeRepresentedActions requestKey={"payment:"+p.id} />
               </div>
               <div className="home-right">
                 <strong>{homeMoney(p.cents)}</strong>
                 <HomeBadge tone={tone}>{label}</HomeBadge>
-                {p.canDecideReimbursement && (
+                {!representing && p.canDecideReimbursement && (
                   <div className="home-actions">
                     {["confirm", "reject"].map((decision) => (
                       <button type="button" key={decision}

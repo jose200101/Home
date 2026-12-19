@@ -136,3 +136,128 @@ test("la revisión administrativa presenta importes exactos de compras, acuerdos
   assert.equal(c.homeExecute("token-admin",request).duplicate,true);
   assert.equal(c.homeGetState("token-admin","compact").obligations.find(o=>o.loanId===loan.id).pending,9012);
 });
+
+test("el modo representado conserva el alcance y atiende compras, servicios y préstamos entrantes", () => {
+  const h = createHarness(), [ana,luis,maria] = h.seed(), c = h.context;
+  const subject = h.execute("PERSON",{name:"Sin cuenta"}).state.people.at(-1);
+  const archived = h.execute("PERSON",{name:"Archivado",active:false}).state.people.at(-1);
+  const buy = { resourceId:"represent-entering-purchase", expectedVersion:0, name:"Compra compartida",
+    date:"2026-11-04", mode:"equal", amount:"100.01", payerId:ana.id,
+    participants:[{personId:subject.id},{personId:luis.id}] };
+  h.execute("EXPENSE_PURCHASE",buy,"ana");
+  const resourceId = "represent-entering-service";
+  h.execute("EXPENSE_SERVICE",{resourceId,expectedVersion:0,name:"Servicio",mode:"equal",
+    participants:[{personId:subject.id},{personId:luis.id}]});
+  const loan=h.execute("LOAN_REQUEST",{name:"Anticipo",debtorId:subject.id,date:"2026-11-05",amount:"30.01"},"ana");
+  h.execute("LOAN_REQUEST",{name:"Ajeno",debtorId:maria.id,date:"2026-11-05",amount:"50"},"luis");
+  const mode = view => ({view,representedId:subject.id});
+  const token = "token-admin";
+  h.users[0].rol = "super_admin";
+  const inbox = c.homeGetState(token,mode("inbox"));
+  assert.equal(inbox.representation.id,subject.id);
+  assert.equal(inbox.admin,false);
+  assert.deepEqual([...inbox.inboxRows],[]);
+  const kinds = [...inbox.administrativePending].map(row=>row.command);
+  for (const type of ["EXPENSE_RESPOND","AGREEMENT_RESPOND","LOAN_DECIDE"]) assert.ok(kinds.includes(type));
+  assert.deepEqual(Array.from(c.homeGetState(token,mode("debts")).loans, l=>l.id),[loan.id]);
+  assert.equal(c.homeGetHistory(token,{representedId:subject.id,type:"loan"},1).rows.some(row=>row.concept==="Ajeno"),false);
+  assert.throws(()=>c.homeGetState("token-ana",mode("debts")),/administrador/);
+  assert.throws(()=>c.homeGetState(token,{view:"charges",representedId:luis.id}),/vinculado/);
+  assert.throws(()=>c.homeGetState(token,{view:"charges",representedId:archived.id}),/desactivado/);
+  function decide(type, payload, id, view) {
+    const request={type,payload,id,representation:{personId:subject.id,confirmed:true,reason:"Decisión ficticia"}};
+    assert.equal(c.homeExecute(token,request,mode(view)).ok,true);
+    assert.equal(c.homeExecute(token,request,mode(view)).duplicate,true);
+  }
+  decide("EXPENSE_RESPOND",{resourceId:buy.resourceId,version:1,decision:"accept"},"mode-buy-approve-01","charges");
+  decide("AGREEMENT_RESPOND",{resourceId,version:1,decision:"accept"},"mode-service-approve-01","charges");
+  decide("LOAN_DECIDE",{loanId:loan.id,decision:"accept"},"mode-loan-approve-01","debts");
+  const result=c.homeGetState(token,"compact");
+  assert.equal(result.agreements.filter(a=>a.pending?.status==="pending").length,2);
+  assert.equal(result.obligations.filter(o=>o.loanId===loan.id).length,1);
+  assert.equal(result.charges.length,0);
+  assert.equal(result.agreements[0].pending.participants.find(p=>p.personId===luis.id).decision,"pending");
+});
+
+test("la creación, facturación y cancelación representadas respetan la parte y conservan autoría real", () => {
+  const h=createHarness(),[ana,luis]=h.seed(),c=h.context;
+  const subject=h.execute("PERSON",{name:"Sin cuenta"}).state.people.at(-1);
+  h.users[0].rol="admin";
+  const token="token-admin";
+  const representation={personId:subject.id,confirmed:true,reason:"Instrucción documentada"};
+  const mode={view:"charges",representedId:subject.id};
+  const apply=(type,payload,id,format=mode)=>c.homeExecute(token,{type,payload,id,representation},format);
+  const service={resourceId:"mode-new-service",expectedVersion:0,name:"Servicio ficticio",mode:"equal",
+    participants:[{personId:subject.id},{personId:ana.id}]};
+  assert.throws(()=>apply("EXPENSE_SERVICE",{...service,participants:[{personId:luis.id}]},"mode-unrelated-001"),/disponible/);
+  assert.throws(()=>c.homeExecute(token,{type:"EXPENSE_SERVICE",payload:service,id:"mode-no-confirming"},mode),/corresponde/);
+  const creation=apply("EXPENSE_SERVICE",service,"mode-create-service");
+  assert.deepEqual(Array.from(creation.state.agreements[0].pending.participants, p=>p.personId),[subject.id,ana.id]);
+  assert.equal(creation.state.agreements[0].pending.participants[0].decision,"pending");
+  apply("AGREEMENT_RESPOND",{resourceId:service.resourceId,version:1,decision:"accept"},"mode-own-service-vote");
+  h.execute("AGREEMENT_RESPOND",{resourceId:service.resourceId,version:1,decision:"accept"},"ana");
+  const invoice=apply("EXPENSE_INVOICE",{resourceId:service.resourceId,version:1,period:"2026-11",amount:"81.01",
+    date:"2026-11-05",due:"2026-11-30"},"mode-create-invoice");
+  const paying={chargeId:invoice.id,payerId:subject.id,date:"2026-11-07",amount:"81.01"};
+  assert.ok(apply("EXPENSE_PAY",paying,"mode-confirm-provider").ok);
+  assert.ok(apply("EXPENSE_PAY",paying,"mode-confirm-provider").duplicate);
+  const buy={resourceId:"mode-new-purchase",expectedVersion:0,name:"Compra cancelable",date:"2026-11-05",
+    mode:"equal",amount:"40",payerId:subject.id,participants:[{personId:ana.id}]};
+  assert.throws(()=>apply("EXPENSE_PURCHASE",{...buy,payerId:luis.id},"mode-wrong-payer-01"),/pagaste tú/);
+  const purchase=apply("EXPENSE_PURCHASE",buy,"mode-create-purchase");
+  assert.ok(purchase.state.administrativePending.some(r=>r.command==="AGREEMENT_CANCEL" && r.personId===subject.id));
+  apply("AGREEMENT_CANCEL",{resourceId:buy.resourceId,version:1},"mode-withdraw-purchase");
+  const loan=apply("LOAN_REQUEST",{name:"Anticipo cancelable",debtorId:luis.id,date:"2026-11-05",amount:"26.01"},
+    "mode-create-loan",{view:"debts",representedId:subject.id});
+  assert.throws(()=>apply("LOAN_DECIDE",{loanId:loan.id,decision:"accept"},"mode-cannot-vote-both"),/no disponible/);
+  apply("LOAN_DECIDE",{loanId:loan.id,decision:"cancel"},"mode-withdraw-loan");
+  const history=c.homeGetHistory(token,{},1).rows.map(r=>r.decisionAudit).filter(r=>r?.mode==="administrative");
+  for (const type of ["EXPENSE_SERVICE","EXPENSE_INVOICE","EXPENSE_PAY","EXPENSE_PURCHASE","AGREEMENT_CANCEL","LOAN_REQUEST","LOAN_DECIDE"]) {
+    const item=history.find(r=>r.operation===type);
+    assert.equal(item.actorId,"admin");
+    assert.equal(item.actorRole,"admin");
+    assert.equal(item.personId,subject.id);
+    assert.equal(item.reason,"Instrucción documentada");
+    assert.ok(item.at);
+  }
+});
+
+test("un vínculo nuevo invalida la representación abierta y conserva la decisión anterior", () => {
+  const h = createHarness(), [ana, luis] = h.seed(), app = h.context;
+  const subject = h.execute("PERSON", { name: "Persona pendiente de vínculo" }).state.people.at(-1);
+  const token = "token-admin";
+  const mode = { view: "debts", representedId: subject.id };
+  const rep = { personId: subject.id, confirmed: true, reason: "Decisión antes de vincular" };
+  const loan = h.execute("LOAN_REQUEST", {
+    name: "Anticipo ficticio", debtorId: subject.id, date: "2026-11-05", amount: "15",
+  }, "ana");
+  const request = { id: "mode-loan-before-link", type: "LOAN_DECIDE",
+    payload: { loanId: loan.id, decision: "accept" }, representation: rep };
+  assert.equal(app.homeExecute(token, request, mode).ok, true);
+  assert.equal(app.homeExecute(token, request, mode).duplicate, true);
+  h.execute("PERSON", { id: luis.id, name: luis.name, userId: "", active: true });
+  h.execute("PERSON", { id: subject.id, name: subject.name, userId: luis.userId, active: true });
+  assert.throws(() => app.homeExecute(token, request, mode), /vinculado/);
+  assert.throws(() => app.homeGetState(token, mode), /vinculado/);
+  const history = app.homeGetHistory("token-luis", { type: "loan" }, 1);
+  const previous = history.rows.find(row => row.decisionAudit?.personId === subject.id);
+  assert.equal(previous.decisionAudit.actorId, "admin");
+  assert.equal(previous.decisionAudit.reason, rep.reason);
+  const state = app.homeGetState(token, "compact");
+  assert.equal(state.obligations.filter(ob => ob.loanId === loan.id).length, 1);
+});
+
+test("el mismo administrador no puede reasignar el pagador de una compra anterior por representación", () => {
+  const h = createHarness(), [ana] = h.seed(), app = h.context;
+  const first = h.execute("PERSON", { name: "Pagador original" }).state.people.at(-1);
+  const second = h.execute("PERSON", { name: "Otro integrante sin cuenta" }).state.people.at(-1);
+  const resourceId = "mode-legacy-purchase";
+  const body = payer => ({ resourceId, kind: "occasional", mode: "equal", payerId: payer,
+    amountCents: 1234, participants: [{ personId: ana.id }] });
+  const represent = personId => ({ personId, confirmed: true, reason: "Instrucción de prueba" });
+  app.homeExecute("token-admin", { id: "mode-original-purchase", type: "AGREEMENT_PROPOSE",
+    payload: { expectedVersion: 0, proposal: body(first.id) }, representation: represent(first.id) });
+  h.execute("AGREEMENT_RESPOND", { resourceId, version: 1, decision: "reject" }, "ana");
+  assert.throws(() => app.homeExecute("token-admin", { id: "mode-invalid-purchase-edit", type: "AGREEMENT_PROPOSE",
+    payload: { expectedVersion: 1, proposal: body(second.id) }, representation: represent(second.id) }), /registró la compra/);
+});

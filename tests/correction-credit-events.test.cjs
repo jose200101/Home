@@ -571,3 +571,46 @@ test("admin representa abonos, correcciones, devoluciones y aplicaciones sin dup
   for (const category of ["payment","correction","refund","credit"])
     assert.equal(history.rows.some(r=>r.category===category && r.decisionAudit?.mode==="administrative"),true,category);
 });
+
+test("la representación registra abonos y propuestas de corrección, aplicación y devolución", () => {
+  const f=fixture(),c=f.h.context;
+  f.h.users[0].rol="admin";
+  const target=f.expense("destino-representado",f.luis,f.ana,"200");
+  const token="token-admin";
+  const detach=(person)=>f.h.execute("PERSON",{id:person.id,name:person.name,userId:"",active:true});
+  const apply=(person,type,payload,id,view="charges")=>{
+    const envelope={type,payload,id,representation:{personId:person.id,confirmed:true,reason:"Registro documentado"}};
+    const mode={view,representedId:person.id};
+    const first=c.homeExecute(token,envelope,mode);
+    assert.equal(first.ok,true);
+    assert.equal(c.homeExecute(token,envelope,mode).duplicate,true);
+    return first;
+  };
+  detach(f.luis);
+  const payment=apply(f.luis,"REIMBURSEMENT_DECLARE",{obligationId:f.source.obligation,amount:"500",date:"2026-11-15"},
+    "mode-record-reimbursement");
+  assert.equal(f.balance().paid,0);
+  assert.equal(f.balance().reserved,50000);
+  assert.throws(()=>c.homeExecute(token,{type:"CORRECTION_PROPOSE",id:"mode-no-scope-correction",
+    payload:{obligationId:f.source.obligation,amount:"400",expectedVersion:0,reason:"Conciliación"},
+    representation:{personId:f.maria.id,confirmed:true,reason:"Fuera de alcance"}}),/vinculado/);
+  f.receive(payment.id);
+  detach(f.ana);
+  const proposal=apply(f.ana,"CORRECTION_PROPOSE",{obligationId:f.source.obligation,amount:"400",
+    expectedVersion:0,reason:"Importe conciliado"},"mode-create-correction");
+  assert.equal(f.state().corrections[0].decisions.length,0);
+  apply(f.ana,"CORRECTION_DECIDE",{correctionId:proposal.id,version:1,decision:"accept"},"mode-correction-party-a");
+  assert.equal(f.state().corrections[0].status,"pending");
+  apply(f.luis,"CORRECTION_DECIDE",{correctionId:proposal.id,version:1,decision:"accept"},"mode-correction-party-b");
+  const credit=f.state().credits[0];
+  assert.equal(credit.available,10000);
+  const refund=apply(f.ana,"CREDIT_REFUND_DECLARE",{creditId:credit.id,amount:"25"},"mode-create-refund","credits");
+  const application=apply(f.luis,"CREDIT_APPLY_PROPOSE",{creditId:credit.id,obligationId:target.obligation,amount:"75"},
+    "mode-create-application","credits");
+  assert.equal(f.state().creditOperations.every(op=>op.status==="pending"),true);
+  assert.equal(f.state().credits[0].reserved,10000);
+  apply(f.luis,"CREDIT_DECIDE",{operationId:refund.id,decision:"accept"},"mode-decide-refund","credits");
+  apply(f.ana,"CREDIT_DECIDE",{operationId:application.id,decision:"accept"},"mode-decide-application","credits");
+  assert.equal(f.state().credits[0].pending,0);
+  assert.equal(f.balance(target.obligation).pending,12500);
+});

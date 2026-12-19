@@ -13,8 +13,20 @@
 
 <script type="text/babel">
   const homeDecisionLabels = {
-    accept: "Aceptar", reject: "Rechazar", confirm: "Confirmar", cancel: "Cancelar solicitud",
+    accept: "Aceptar", reject: "Rechazar", confirm: "Confirmar", cancel: "Cancelar solicitud", create: "Registrar",
   };
+
+  const HomeRepresentationDecisions = React.createContext(null);
+
+  function HomeRepresentedActions({ requestKey }) {
+    const context = React.useContext(HomeRepresentationDecisions);
+    const rows = context?.rows.filter(row => row.requestKey === requestKey) || [];
+    return rows.length ? <div className="home-actions">{rows.map(row => <button key={row.key}
+      type="button" className="home-btn home-btn-light" onClick={event => context.open(event, row)}>
+      {row.decisions.length === 1 && row.decisions[0] === "cancel"
+        ? "Revisar cancelación en representación" : "Revisar en representación"}
+    </button>)}</div> : null;
+  }
 
   function HomeDecisionRecord({ record }) {
     return record ? <dl className="home-history-dates">
@@ -22,6 +34,7 @@
       <div><dt>Rol al decidir</dt><dd>{record.actorRole || "No disponible"}</dd></div>
       <div><dt>Integrante</dt><dd>{record.personName || "No disponible"}</dd></div>
       <div><dt>Modalidad</dt><dd>{record.mode === "administrative" ? "Representación administrativa" : "Respuesta personal"}</dd></div>
+      {record.operation && <div><dt>Operación</dt><dd>{homeLabels[record.operation] || record.operation}</dd></div>}
       <div><dt>Decisión</dt><dd>{homeDecisionLabels[record.decision] || "No disponible"}</dd></div>
       <div><dt>Fecha y hora</dt><dd>{homeFormatTimestamp(record.at)}</dd></div>
       <div><dt>Motivo</dt><dd>{record.reason || "No disponible"}</dd></div>
@@ -29,6 +42,7 @@
   }
 
   function HomeDecisionDetails({ token, requestKey }) {
+    const representing = React.useContext(HomeRepresentationContext);
     const [result, setResult] = React.useState(null);
     const [loading, setLoading] = React.useState(false);
     const [error, setError] = React.useState(false);
@@ -37,7 +51,7 @@
       setLoading(true);
       setError(false);
       try {
-        setResult(await homeRpc("homeGetHistory", token, { requestKey }, page));
+        setResult(await homeRpc("homeGetHistory", token, { requestKey, ...(representing && { representedId: representing.id }) }, page));
       } catch (_) { setError(true); }
       finally { setLoading(false); }
     }
@@ -165,9 +179,9 @@
     </HomeDialog>;
   }
 
-  function HomeInbox({ rows, admin, administrative, administrativeReviews, token, format, onState, name, onReview, onRefresh, refreshing }) {
+  function HomeInbox({ rows, admin, administrative, administrativeReviews, representationMode, token, format, onState, name, onReview, onRefresh, refreshing }) {
     const personal = rows.filter(row => row.scope === "personal");
-    const [scope, setScope] = React.useState("personal");
+    const [scope, setScope] = React.useState(representationMode ? "administrative" : "personal");
     const [action, setAction] = React.useState(null);
     const currentAction = action && administrative.find(row => row.key === action.key && row.personId === action.personId);
     const visible = scope === "general" ? rows : rows.filter(row => row.scope === scope);
@@ -179,9 +193,10 @@
       </div>
       <div className="home-actions" aria-label="Vista de pendientes" role="group">
         {[
-          ["personal", "Mis pendientes (" + personal.length + ")"],
-          ["waiting", "Esperando respuesta de otros"],
-          ...(admin ? [["general", "Pendientes generales"], ["administrative", "Pendientes de gestión administrativa (" + administrative.length + ")"]] : []),
+          ...(!representationMode ? [["personal", "Mis pendientes (" + personal.length + ")"],
+            ["waiting", "Esperando respuesta de otros"]] : []),
+          ...(admin ? [["general", "Pendientes generales"]] : []),
+          ...(admin || representationMode ? [["administrative", "Pendientes de gestión administrativa (" + administrative.length + ")"]] : []),
         ].map(([key, title]) => (
           <button key={key} type="button" className={scope === key ? "home-btn" : "home-btn home-btn-light"}
             aria-pressed={scope === key} onClick={() => setScope(key)}>{title}</button>
@@ -192,7 +207,7 @@
         {administrative.map(row => <article className="home-list-row" key={row.key + ":" + row.personId}>
           <div><strong>{row.label}</strong>
             <small>{administrativeReviews[row.key]?.type} · {row.name}</small>
-            <HomeDecisionDetails token={token} requestKey={row.key} /></div>
+            <HomeDecisionDetails token={token} requestKey={row.requestKey || row.key} /></div>
           <button type="button" className="home-btn home-btn-light" onClick={event =>
             setAction({ ...row, trigger: event.currentTarget })}>Revisar representación</button>
         </article>)}

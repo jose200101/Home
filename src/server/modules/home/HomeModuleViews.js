@@ -9,6 +9,7 @@ function homeModuleRequest_(format) {
     selected: typeof format.selected === "string" && format.selected.length <= 100 ? format.selected : "",
     period: typeof format.period === "string" && /^\d{4}-\d{2}$/.test(format.period) ? format.period : "",
     page: Number.isSafeInteger(format.page) && format.page > 0 ? format.page : 1,
+    ...(format.representedId && { representedId: format.representedId }),
   };
 }
 
@@ -86,7 +87,18 @@ function homeModuleState_(data, request) {
 
 function homeResponseState_(state, session, format) {
   const request = homeModuleRequest_(format);
-  if (request) return homeModuleState_(
-    homeVisible_(state, session, request.view === "summary" ? "summary" : "compact"), request);
+  if (request) {
+    const viewer = homeRepresentationView_(state, session, request.representedId);
+    const represented = viewer.representedPerson;
+    const visible = homeVisible_(state, viewer, request.view === "summary" ? "summary" : "compact");
+    const result = homeModuleState_(visible, request);
+    if (!represented) return result;
+    const context = { id: represented.id, name: represented.name };
+    if (["charges", "debts", "credits", "inbox"].includes(request.view)) {
+      const administrative = homeAdministrativeInbox_(visible, represented);
+      return { ...result, ...administrative, representation: context, inboxRows: [] };
+    }
+    return { ...result, representation: context, personalPendingCount: 0 };
+  }
   return homeVisible_(state, session, format);
 }

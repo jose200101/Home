@@ -794,6 +794,19 @@
     background: var(--home-surface);
     border-bottom: 1px solid var(--home-line);
   }
+  .home-topbar:has(.home-representation-bar) { flex-wrap: wrap; }
+  .home-representation-bar {
+    order: 1;
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .25rem .75rem;
+    padding-top: .35rem;
+    border-top: 1px solid var(--home-line);
+    overflow-wrap: anywhere;
+  }
   .home-topbar .home-theme-select { margin-inline-start: auto; flex-shrink: 0; }
   html:has(.home-layout) { scroll-padding-top: calc(60px + env(safe-area-inset-top)); }
   .home-topbar-brand, .home-brand {

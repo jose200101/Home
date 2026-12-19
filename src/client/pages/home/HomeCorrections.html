@@ -58,6 +58,7 @@
   }
 
   function HomeCorrectionDialog({ action, token, format, name, fallback, onClose, onResult, onFailure }) {
+    const representing = React.useContext(HomeRepresentationContext);
     const { kind, obligation: ob, correction, label, trigger } = action;
     const copy = homeCorrectionActions[kind];
     const [form, setForm] = React.useState({ amount: "", reason: "" });
@@ -84,9 +85,11 @@
         catch (err) { setError(err.message); }
         return;
       }
-      if (!envelope.current) envelope.current = {
+      if (!envelope.current) try {
+          envelope.current = homeRepresentationEnvelope({
         id: homeRequestId(), type: correction ? "CORRECTION_DECIDE" : "CORRECTION_PROPOSE", payload,
-      };
+      }, event.currentTarget, representing);
+        } catch (err) { setError(err.message); return; }
       sending.current = true;
       setBusy(true);
       try {
@@ -134,6 +137,7 @@
             </div>
           )}
           {error && <HomeNotice>{error}</HomeNotice>}
+          {payload && <HomeRepresentationFields locked={busy || !!envelope.current} />}
           <div className="home-dialog-actions">
             <button type="button" className="home-btn home-btn-light" disabled={busy}
               onClick={payload && !envelope.current ? () => { setPayload(null); setError(""); } : onClose}>
@@ -149,6 +153,7 @@
   }
 
   function HomeCorrectionRecords({ token, title, records, name, labels, credits, onCredits, onAction }) {
+    const representing = React.useContext(HomeRepresentationContext);
     return (
       <div>
         <h3>{title}</h3>
@@ -164,6 +169,7 @@
                 <small>Deudor: {name(c.debtorId)} · Acreedor: {name(c.creditorId)}</small>
                 <small>Motivo: {c.reason}</small>
                 <HomeDecisionDetails token={token} requestKey={"correction:"+c.id} />
+                <HomeRepresentedActions requestKey={"correction:"+c.id} />
                 <small>Propuesta: <time dateTime={c.date}>{homeCorrectionTimestamp(c.date)}</time>
                   {c.decidedAt && <> · Resolución: <time dateTime={c.decidedAt}>{homeCorrectionTimestamp(c.decidedAt)}</time></>}
                 </small>
@@ -182,7 +188,7 @@
               <div className="home-right">
                 <HomeBadge tone={tone}>{status}</HomeBadge>
                 <HomeCorrectionAmounts original={c.originalCents} previous={c.previousCents} proposed={c.proposedCents} />
-                {c.canDecide && <div className="home-actions">
+                {!representing && c.canDecide && <div className="home-actions">
                   {["accept", "reject"].map((kind) => <button type="button" key={kind}
                     className={kind === "accept" ? "home-btn" : "home-btn home-btn-light"}
                     aria-label={homeCorrectionActions[kind].title + ": " + label}

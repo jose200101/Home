@@ -71,18 +71,20 @@
   }
 
   function HomeLoanList({ token, title, empty, loans, name, onDecision }) {
+    const representing = React.useContext(HomeRepresentationContext);
     return (
       <section className="home-panel home-loan-list">
         <h3>{title}</h3>
         {!loans.length && <p>{empty}</p>}
         {loans.map((loan) => {
-          const actions = loan.allowedDecisions || [];
+          const actions = representing ? [] : loan.allowedDecisions || [];
           const [label, tone] = homeLoanStatus[loan.status];
           return (
             <article className="home-list-row" key={loan.id} aria-label={loan.name}>
               <div>
                 <strong>{loan.name}</strong>
                 <HomeDecisionDetails token={token} requestKey={"loan:"+loan.id} />
+                <HomeRepresentedActions requestKey={"loan:"+loan.id} />
                 <small><HomeLoanDetails loan={loan} name={name} /></small>
                 {loan.reason && <small>Motivo: {loan.reason}</small>}
               </div>
@@ -112,6 +114,7 @@
   }
 
   function HomeLoanDialog({ action, token, format, today, debtors, me, name, onClose, onResult, onFailure, returnFocusRef }) {
+    const representing = React.useContext(HomeRepresentationContext);
     const decision = homeLoanDecision[action.decision];
     const [form, setForm] = React.useState({ debtorId: "", name: "", amount: "", date: today, due: "", reason: "" });
     const [payload, setPayload] = React.useState(null);
@@ -153,7 +156,9 @@
         return;
       }
       if (!request.current) {
-        request.current = { id: homeRequestId(), type: decision ? "LOAN_DECIDE" : "LOAN_REQUEST", payload };
+        try {
+          request.current = homeRepresentationEnvelope({ id: homeRequestId(), type: decision ? "LOAN_DECIDE" : "LOAN_REQUEST", payload }, event.currentTarget, representing);
+        } catch (err) { setError(err.message); return; }
       }
       sending.current = true;
       setBusy(true);
@@ -226,6 +231,7 @@
             </div>
           )}
           {error && <HomeNotice>{error}</HomeNotice>}
+          {payload && <HomeRepresentationFields locked={busy || !!request.current} />}
           <div className="home-dialog-actions">
             <button type="button" className="home-btn home-btn-light" disabled={busy}
               onClick={payload && !request.current ? edit : onClose}>

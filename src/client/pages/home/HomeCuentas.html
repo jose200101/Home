@@ -41,6 +41,34 @@
       ? window.crypto.randomUUID()
       : "op_" + Date.now() + "_" + Math.random().toString(36).slice(2);
 
+  const HomeRepresentationContext = React.createContext(null);
+
+  function HomeRepresentationLabel() {
+    const person = React.useContext(HomeRepresentationContext);
+    return person ? <small>En representación de {person.name}</small> : null;
+  }
+
+  function HomeRepresentationFields({ locked }) {
+    const person = React.useContext(HomeRepresentationContext);
+    if (!person) return null;
+    return <fieldset disabled={locked}>
+      <HomeField label="Motivo de la representación">
+        <textarea name="home-representation-reason" required maxLength={500} />
+      </HomeField>
+      <label><input type="checkbox" name="home-representation-confirmed" required />
+        {" "}Confirmo esta operación en representación de {person.name}.</label>
+    </fieldset>;
+  }
+
+  function homeRepresentationEnvelope(request, form, person) {
+    if (!person) return request;
+    const values = new FormData(form);
+    const reason = String(values.get("home-representation-reason") || "").trim();
+    if (!reason || reason.length > 500 || !values.has("home-representation-confirmed"))
+      throw new Error("Escribe el motivo y confirma la representación.");
+    return { ...request, representation: { personId: person.id, confirmed: true, reason } };
+  }
+
   function HomeField({ label, children, hint, error }) {
     const id = React.useId();
     const description = [hint && id + "-hint", error && id + "-error"].filter(Boolean).join(" ");
@@ -83,7 +111,7 @@
         }}
       >
         <div className="home-dialog-head">
-          <h2 id={titleId}>{title}</h2>
+          <div><h2 id={titleId}>{title}</h2><HomeRepresentationLabel /></div>
           <div className="home-dialog-tools">
             <button
               type="button"
@@ -144,7 +172,9 @@
     );
   }
 
-  function HomeCuentasView({ token, tab, setTab, initial }) {
+  function HomeCuentasView({ token, tab, setTab, initial, setRepresentation }) {
+    const representing = React.useContext(HomeRepresentationContext);
+    const [representedAction, setRepresentedAction] = React.useState(null);
     const [data, setData] = React.useState(initial?.state || null);
     const [error, setError] = useHomeError(initial?.stateError || ""),
       [notice, setNotice] = React.useState(""),
@@ -178,7 +208,8 @@
     const moduleSelected = tab === "credits" ? creditSelected : filteredModule ? selected : "";
     const pageKey = JSON.stringify([tab, moduleSelected, modulePeriod]);
     const viewRequest = { view: tab, selected: moduleSelected, period: modulePeriod,
-      page: listPage.key === pageKey ? listPage.page : 1 };
+      page: listPage.key === pageKey ? listPage.page : 1,
+      ...(representing && { representedId: representing.id }) };
     const viewKey = JSON.stringify(viewRequest);
     const activeView = React.useRef(viewKey);
     activeView.current = viewKey;
@@ -187,6 +218,13 @@
     currentData.current = data;
     const summaryOnly = !!data?.summaryView;
     const inboxRows = data?.inboxRows || [];
+    const administrative = data?.administrativePending || [];
+    const administrativeReviews = data?.administrativeReviews || {};
+    const currentRepresentedAction = representedAction && administrative.find(row =>
+      row.key === representedAction.key && row.personId === representedAction.personId);
+    const representedActions = representing ? {
+      rows: administrative, open: (event, row) => setRepresentedAction({ ...row, trigger: event.currentTarget }),
+    } : null;
     const agreementAction = homeAgreementActions.includes(modal);
     const isPurchase = modal === "EXPENSE_PURCHASE";
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
@@ -271,7 +309,7 @@
         period: today.slice(0, 7),
         active: true,
         mode: "equal",
-        participants: [],
+        participants: representing && type === "EXPENSE_SERVICE" ? [{personId: representing.id, value: ""}] : [],
         ...values,
       });
       setRequestId(homeRequestId());
@@ -314,7 +352,8 @@
       if (inboxRead.current) return inboxRead.current;
       const previous = currentData.current;
       setInboxLoading(true);
-      const request = { view: "inbox", selected: "", period: "", page: 1 };
+      const request = { view: "inbox", selected: "", period: "", page: 1,
+        ...(representing && { representedId: representing.id }) };
       inboxRead.current = readView(request).then(state => {
         if (activeView.current === JSON.stringify(request) && currentData.current === previous) {
           const fresh = new Set(state.inboxRows.filter(row => row.scope === "personal").map(row => row.key));
@@ -381,8 +420,13 @@
         setFormError("");
         return;
       }
+      if (!pendingRequest.current) {
+        try {
+          pendingRequest.current = homeRepresentationEnvelope(
+            request || { id: requestId, type: modal, payload: form }, e.currentTarget, representing);
+        } catch (err) { setFormError(err.message); return; }
+      }
       submitLock.current = true;
-      pendingRequest.current = request || { id: requestId, type: modal, payload: form };
       setBusy(true);
       setFormError("");
       try {
@@ -550,11 +594,13 @@
         </div>
       );
     return (
+      <HomeRepresentationDecisions.Provider value={representedActions}>
       <div className="home-shell">
         <header className="home-header">
           <div>
             {tab !== "summary" && <p className="home-context">{data.household}</p>}
-            <h1 ref={pageHeading} tabIndex={-1}>{tab === "summary" ? data.household : homePages.find((page) => page.id === tab)?.label}</h1>
+            <h1 ref={pageHeading} tabIndex={-1}>{tab === "summary" ? data.household
+              : representing && tab === "inbox" ? "Pendientes administrativos" : homePages.find(page => page.id === tab)?.label}</h1>
           </div>
           <button type="button" className="home-btn home-btn-light" onClick={load} disabled={loading || busy}>
             <i className="bi bi-arrow-clockwise" aria-hidden="true" />{" "}
@@ -649,8 +695,8 @@
                 onRegisterPurchase={(event) => open(event, "EXPENSE_PURCHASE")} />
             )}
             {tab === "inbox" && (
-              <HomeInbox rows={inboxRows} admin={data.admin} administrative={data.administrativePending || []}
-                administrativeReviews={data.administrativeReviews || {}}
+              <HomeInbox rows={inboxRows} admin={data.admin} administrative={administrative}
+                administrativeReviews={administrativeReviews} representationMode={!!representing}
                 token={token} format={viewRequest} onState={applyResult} name={name} onReview={reviewInbox}
                 onRefresh={refreshInbox} refreshing={inboxLoading} />
             )}
@@ -906,8 +952,9 @@
                             <small>
                               {p.date} · {p.note}
                             </small>
+                            <HomeRepresentedActions requestKey={"payment:"+p.id} />
                           </div>
-                          {!p.expenseKind && !p.loanId &&
+                          {!representing && !p.expenseKind && !p.loanId &&
                           ((!p.creditorId && data.admin) || (data.me && data.me === p.creditorId)) ? (
                             <div className="home-actions">
                               <button
@@ -1074,6 +1121,8 @@
                       <div className="home-actions">
                         {data.admin ? (
                           <>
+                            {p.active && !p.userId && <button type="button" className="home-btn"
+                              onClick={() => setRepresentation(p)}>Gestionar en su representación</button>}
                             <button
                               className="home-btn home-btn-light"
                               onClick={() => {
@@ -1185,6 +1234,9 @@
             )}
           </>
         )}
+        {representedAction && <HomeAdministrativeDecision row={representedAction} currentRow={currentRepresentedAction}
+          review={administrativeReviews[representedAction.key]} name={name} token={token} format={viewRequest}
+          onState={applyResult} onClose={() => setRepresentedAction(null)} />}
         {inboxAction && (
           <HomeInboxReview action={inboxAction} token={token} today={today} name={name}
             obligations={allObs} format={viewRequest} fallback={pageHeading} onClose={() => setInboxAction(null)}
@@ -1298,7 +1350,8 @@
                 )}
                 {modal === "EXPENSE_PAY" && (
                   <>
-                    <p>{form.name}. Confirma que tú pagaste la factura completa al proveedor.</p>
+                    <p>{form.name}. {representing ? "Confirma que el integrante realizó el pago completo al proveedor."
+                      : "Confirma que pagaste la factura completa al proveedor."}</p>
                     <p>Pagó {name(data.me)} · {homeMoney(Number(form.amount) * 100)}</p>
                     <HomeField label="Fecha del pago al proveedor">
                       <input type="date" required min={form.minDate} max={today} value={form.date}
@@ -1307,7 +1360,9 @@
                     <label className="home-check">
                       <input type="checkbox" required checked={!!form.confirmedOwnPayment}
                         onChange={e => change("confirmedOwnPayment", e.target.checked)} />
-                      Confirmo que pagué el total de esta factura al proveedor.
+                      {representing
+                        ? "Confirmo que el integrante representado pagó el total de esta factura al proveedor."
+                        : "Confirmo que pagué el total de esta factura al proveedor."}
                     </label>
                   </>
                 )}
@@ -1330,7 +1385,8 @@
                   <>
                     {modal === "EXPENSE_PURCHASE" ? (
                       <>
-                        <p>Registra una compra que ya pagaste tú. Pagó {name(data.me)}.</p>
+                        <p>{representing ? "Registra una compra ya pagada por el integrante representado."
+                          : "Registra una compra que ya pagaste."} Pagó {name(data.me)}.</p>
                         {form.resourceId ? (
                           <p>{form.name} · {form.date} · {homeMoney(Number(form.amount) * 100)}. Solo puedes revisar el reparto.</p>
                         ) : <>
@@ -1528,6 +1584,7 @@
                   )}
                 </div>
               )}
+              {review && <HomeRepresentationFields locked={busy || !!pendingRequest.current} />}
               {formError && !errorField && <HomeNotice>{formError}</HomeNotice>}
               <div className="home-dialog-actions">
                 <button
@@ -1550,6 +1607,7 @@
           </HomeDialog>
         )}
       </div>
+      </HomeRepresentationDecisions.Provider>
     );
   }
 </script>
