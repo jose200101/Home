@@ -14,7 +14,7 @@ function simulate(initialValue, { dark = false, blocked = false } = {}) {
     addEventListener(_, listener) { this.listener = listener; },
   };
   const context = vm.createContext({
-    document: { documentElement: root },
+    document: { documentElement: root, addEventListener() {} },
     window: {
       matchMedia: () => media,
       localStorage: {
@@ -95,7 +95,7 @@ test("el viewport del teclado limita la altura y agrupa las actualizaciones", ()
     requestAnimationFrame: callback => frames.push(callback),
   };
   vm.runInNewContext(read("_HomeTheme.html").match(/<script>([\s\S]*?)<\/script>/)[1], {
-    window, document: { documentElement: root },
+    window, document: { documentElement: root, addEventListener() {} },
   });
   viewport.height = 520;
   viewport.resize();
@@ -112,4 +112,91 @@ test("el viewport del teclado limita la altura y agrupa las actualizaciones", ()
   viewport.resize();
   frames.shift()();
   assert.deepEqual(changes.map(([, value]) => value), ["760px", "340px", "760px"]);
+});
+
+test("el teclado lleva el campo enfocado dentro del desplazamiento del diálogo", () => {
+  const callbacks = new Map(), frames = [];
+  const scroll = { scrollTop: 0, getBoundingClientRect: () => ({top:80,bottom:650}) };
+  const field = {
+    matches: () => true,
+    closest: () => scroll,
+    getBoundingClientRect: () => ({top:570,bottom:610}),
+  };
+  const viewport = {
+    height:720, scale:1, offsetTop:0,
+    addEventListener: (name, fn) => callbacks.set(name, fn),
+  };
+  const document = { documentElement:{dataset:{},style:{setProperty(){}}},
+    activeElement:null, addEventListener() {} };
+  const window = { innerHeight:720,visualViewport:viewport,matchMedia:()=>({addEventListener(){}}),
+    addEventListener(){},requestAnimationFrame:fn=>frames.push(fn) };
+  vm.runInNewContext(read("_HomeTheme.html").match(/<script>([\s\S]*?)<\/script>/)[1],{window,document});
+  document.activeElement=field;
+  window.innerHeight=370;
+  viewport.height=370;
+  callbacks.get("resize")();
+  frames.shift()();
+  assert.equal(scroll.scrollTop,256);
+});
+
+test("un desplazamiento con el teclado abierto no vuelve a centrar el campo ni fuerza layout", () => {
+  const events = {}, styles = {}, frames = [];
+  let reads = 0;
+  const scroll = { scrollTop: 0, getBoundingClientRect() { reads++; return { top: 70, bottom: 350 }; } };
+  const field = { matches: () => true, closest: () => scroll,
+    getBoundingClientRect: () => ({ top: 410, bottom: 450 }) };
+  const viewport = { height: 800, offsetTop: 0, scale: 1, addEventListener(k, fn) { events[k] = fn; } };
+  const document = { documentElement: { dataset: {}, style: { setProperty(k, v) { styles[k] = v; } } },
+    addEventListener(k, fn) { events[k] = fn; }, activeElement: null };
+  const window = { innerHeight: 800, visualViewport: viewport, addEventListener() {},
+    matchMedia: () => ({ addEventListener() {} }), requestAnimationFrame: fn => frames.push(fn) };
+  vm.runInNewContext(read("_HomeTheme.html").match(/<script>([\s\S]*?)<\/script>/)[1], { window, document });
+  document.activeElement = field;
+  viewport.height = 415;
+  events.resize();
+  frames.shift()();
+  assert.equal(scroll.scrollTop, 116);
+  scroll.scrollTop = 24;
+  viewport.offsetTop = 37;
+  events.scroll();
+  events.scroll();
+  events.resize();
+  assert.equal(frames.length, 1);
+  frames.shift()();
+  assert.equal(styles["--home-viewport-top"], "37px");
+  assert.equal(scroll.scrollTop, 24);
+  assert.equal(reads, 1);
+  document.activeElement = { ...field };
+  events.focusin();
+  frames.shift()();
+  assert.equal(reads, 2);
+  viewport.offsetTop = 0;
+  viewport.height = 800;
+  events.resize();
+  frames.shift()();
+  assert.equal(styles["--home-viewport-top"], "0px");
+  assert.equal(styles["--home-viewport-height"], "800px");
+});
+
+test("el toque responde al presionar y se libera al deslizar, soltar o perder la ventana", () => {
+  const events = {}, attributes = new Set();
+  const control = {
+    matches: () => false, setAttribute: key => attributes.add(key), removeAttribute: key => attributes.delete(key),
+  };
+  const window = { PointerEvent: class {}, matchMedia: () => ({ addEventListener() {} }),
+    addEventListener(type, fn) { events[type] = fn; } };
+  const document = { documentElement: { dataset: {}, style: {} },
+    addEventListener(type, fn, options) { assert.equal(options.passive, true); events[type] = fn; } };
+  vm.runInNewContext(read("_HomeTheme.html").match(/<script>([\s\S]*?)<\/script>/)[1], { window, document });
+  const tap = { pointerType: "touch", pointerId: 5, button: 0, isPrimary: true, target: { closest: () => control } };
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture", "visibilitychange", "blur"]) {
+    events.pointerdown(tap);
+    events.pointerup({ pointerId: 7 });
+    assert.ok(attributes.has("data-home-pressed"));
+    events[event](event.startsWith("pointer") ? tap : {});
+    assert.equal(attributes.size, 0);
+  }
+  control.matches = () => true;
+  events.pointerdown(tap);
+  assert.equal(attributes.size, 0);
 });

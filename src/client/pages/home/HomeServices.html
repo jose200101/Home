@@ -12,14 +12,18 @@
       const amount = homeExpenseDecimal(form.amount, 10000000000, "El importe").value;
       if (date > today || (type === "EXPENSE_PAY" && date < form.minDate) ||
           (type === "EXPENSE_INVOICE" && due < date))
-        throw new Error("Revisa las fechas de la factura o del pago.");
+        throw Object.assign(new Error("Revisa las fechas de la factura o del pago."), {
+          field: type === "EXPENSE_INVOICE" && due < date ? "due" : "date",
+        });
       return type === "EXPENSE_INVOICE" ? { resourceId, version, period, amount, date, due }
         : { chargeId: form.chargeId, payerId: me, amount, date,
           ...(form.confirmedOwnPayment && { confirmedOwnPayment: true }) };
     }
     if (type === "EXPENSE_SERVICE" || type === "AGREEMENT_PROPOSE") {
       const total = mode === "amount" ? homeExpenseDecimal(form.amount, 10000000000, "El total fijo") : null;
-      const participants = homeExpenseParticipants(form, total);
+      let participants;
+      try { participants = homeExpenseParticipants(form, total); }
+      catch (error) { throw Object.assign(error, { field: "participants" }); }
       const expectedVersion = form.expectedVersion || 0;
       if (type === "AGREEMENT_PROPOSE") return { expectedVersion, proposal: {
         resourceId, kind: "recurring", mode, participants, ...(total && { amountCents: total.units }),
@@ -30,7 +34,8 @@
       return { resourceId, expectedVersion, name, provider,
         mode, participants, ...(total && { fixedAmount: total.value }) };
     }
-    return { resourceId, version, ...(type !== "AGREEMENT_CANCEL" && { decision }) };
+    return { resourceId, version, ...(type !== "AGREEMENT_CANCEL" &&
+      { decision, ...(form.reason?.trim() && { reason: form.reason.trim() }) }) };
   }
 
   function homeServiceRows(data, personId) {
@@ -45,11 +50,11 @@
       const waiting = agreement.pending?.status === "pending";
       const mine = agreement.pending?.participants.find(p => p.personId === data.me);
       return [{ agreement, current, resource, template, details,
-        canRespond: !!data.me && waiting && mine?.decision === "pending",
+        canRespond: !data.representation && !!data.me && waiting && mine?.decision === "pending",
         alreadyAccepted: waiting && mine?.decision === "accepted",
         canCancel: data.admin && !!agreement.pending,
-        canRevise: data.admin && !waiting && (!!resource || !!template?.active),
-        canInvoice: data.admin && agreement.canInvoice && (!!resource || !!template?.active),
+        canRevise: (data.admin || data.representation) && !waiting && (!!resource || !!template?.active),
+        canInvoice: (data.admin || data.representation) && agreement.canInvoice && (!!resource || !!template?.active),
       }];
     });
   }
@@ -63,15 +68,15 @@
           !current.participants.some(p => p.personId === personId))) return [];
       const mine = agreement.pending?.participants.find(p => p.personId === data.me);
       return [{ agreement, current,
-        canRespond: Boolean(data.me && agreement.pending?.status === "pending" && mine?.decision === "pending"),
-        canCancel: Boolean(agreement.pending && (data.admin || agreement.pending.createdByMe)),
+        canRespond: Boolean(!data.representation && data.me && agreement.pending?.status === "pending" && mine?.decision === "pending"),
+        canCancel: Boolean(!data.representation && agreement.pending && (data.admin || agreement.pending.createdByMe)),
       }];
     });
   }
 </script>
 
 <script type="text/babel">
-  function HomeHistoricalAgreements({ data, personId, name, onOpen }) {
+  function HomeHistoricalAgreements({ token, data, personId, name, onOpen }) {
     const rows = homeHistoricalAgreementRows(data, personId);
     if (!rows.length) return null;
     return (
@@ -87,6 +92,8 @@
             <article key={resourceId} className="home-list-row" aria-label={title}>
               <div>
                 <strong>{title}</strong>
+                <HomeDecisionDetails token={token} requestKey={"agreement:"+resourceId+":"+current.version} />
+                <HomeRepresentedActions requestKey={"agreement:"+resourceId+":"+current.version} />
                 <small>Pagó {name(current.payerId)} · {homeMode[current.mode]} · Versión {current.version}</small>
                 <ul>{current.participants.map(p => <li key={p.personId}>
                   {name(p.personId)}
@@ -116,17 +123,17 @@
     );
   }
 
-  function HomeServices({ data, personId, name, onOpen }) {
+  function HomeServices({ token, data, personId, name, onOpen }) {
     const rows = homeServiceRows(data, personId);
     return (
       <section className="home-panel">
         <div className="home-section-head">
-          <h2>Servicios recurrentes</h2>
-          {data.admin && <button type="button" className="home-btn" onClick={(event) => onOpen(event, "EXPENSE_SERVICE")}>
+          {(data.admin || data.representation) && <button type="button" className="home-btn" onClick={(event) => onOpen(event, "EXPENSE_SERVICE")}>
             Proponer servicio
           </button>}
+          <HomeHelp label="Cómo se habilita la facturación">Para facturar, todos los participantes deben aprobar el reparto.</HomeHelp>
         </div>
-        {!rows.length && <p>Los servicios aparecen al proponer su reparto a los integrantes. La facturación requiere un reparto aprobado.</p>}
+        {!rows.length && <p>Sin servicios para esta selección.</p>}
         {rows.map(({ agreement, current, resource, details, canRespond, alreadyAccepted, canCancel, canRevise, canInvoice }) => {
           const title = details?.name || agreement.templateName || "Acuerdo de servicio";
           const { resourceId } = agreement;
@@ -144,6 +151,8 @@
             <article className="home-list-row" key={resourceId} aria-label={title}>
               <div>
                 <strong>{title}</strong>
+                <HomeDecisionDetails token={token} requestKey={"agreement:"+resourceId+":"+current.version} />
+                <HomeRepresentedActions requestKey={"agreement:"+resourceId+":"+current.version} />
                 <small>{details?.provider && details.provider + " · "}{homeMode[current.mode]} · Versión {current.version}</small>
                 <ul>
                   {current.participants.map(p => <li key={p.personId}>

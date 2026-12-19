@@ -333,18 +333,11 @@
               <form onSubmit={onSave}>
                 <div className="modal-header">
                   <h5 className="modal-title">{formMode === "create" ? "Nuevo Usuario" : "Editar Usuario"}</h5>
-                  <HomeThemeSelect />
                   <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo"></button>
                 </div>
                 <div className="modal-body">
                   {error && <div className="alert alert-danger">{error}</div>}
 
-                  {formMode === "edit" && (
-                    <div className="mb-3">
-                      <label className="form-label" htmlFor="home-usuarios-field-1">ID</label>
-                      <input id="home-usuarios-field-1" className="form-control" value={form.id} disabled />
-                    </div>
-                  )}
 
                   <div className="mb-3">
                     <label className="form-label" htmlFor="home-user-person"><span className="req">*</span> Persona</label>
@@ -362,9 +355,7 @@
                         </option>
                       ))}
                     </select>
-                    <div className="form-text">
-                      Solo se listan personas con estado <b>Activo</b>.
-                    </div>
+                    <HomeHelp label="Por qué faltan personas en la lista">Solo puedes elegir una persona activa.</HomeHelp>
                   </div>
 
                   <div className="mb-3">

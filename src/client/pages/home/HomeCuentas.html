@@ -41,12 +41,43 @@
       ? window.crypto.randomUUID()
       : "op_" + Date.now() + "_" + Math.random().toString(36).slice(2);
 
-  function HomeField({ label, children, hint, error }) {
+  const HomeRepresentationContext = React.createContext(null);
+
+  function HomeRepresentationLabel() {
+    const person = React.useContext(HomeRepresentationContext);
+    return person ? <small>En representación de {person.name}</small> : null;
+  }
+
+  function HomeRepresentationFields({ locked }) {
+    const person = React.useContext(HomeRepresentationContext);
+    if (!person) return null;
+    return <fieldset disabled={locked}>
+      <HomeField label="Motivo de la representación">
+        <textarea name="home-representation-reason" required maxLength={500} />
+      </HomeField>
+      <label><input type="checkbox" name="home-representation-confirmed" required />
+        {" "}Confirmo esta operación en representación de {person.name}.</label>
+    </fieldset>;
+  }
+
+  function homeRepresentationEnvelope(request, form, person) {
+    if (!person) return request;
+    const values = new FormData(form);
+    const reason = String(values.get("home-representation-reason") || "").trim();
+    if (!reason || reason.length > 500 || !values.has("home-representation-confirmed"))
+      throw new Error("Escribe el motivo y confirma la representación.");
+    return { ...request, representation: { personId: person.id, confirmed: true, reason } };
+  }
+
+  function HomeField({ label, children, hint, help, error }) {
     const id = React.useId();
     const description = [hint && id + "-hint", error && id + "-error"].filter(Boolean).join(" ");
     return (
       <div className="home-field">
-        <label htmlFor={id}>{label}</label>
+        {help ? <div className="home-field-heading">
+          <label htmlFor={id}>{label}</label>
+          <HomeHelp label={"Ayuda sobre " + label}>{help}</HomeHelp>
+        </div> : <label htmlFor={id}>{label}</label>}
         {React.cloneElement(children, { id, ...(description && { "aria-describedby": description }),
           ...(error && { "aria-invalid": true }) })}
         {hint && <small id={id + "-hint"}>{hint}</small>}
@@ -79,13 +110,12 @@
         aria-labelledby={titleId}
         onCancel={(e) => {
           e.preventDefault();
-          if (!busy) onClose();
+          if (!busy) homeFormGuard.proceed(onClose, ref.current);
         }}
       >
         <div className="home-dialog-head">
-          <h2 id={titleId}>{title}</h2>
+          <div><h2 id={titleId}>{title}</h2><HomeRepresentationLabel /></div>
           <div className="home-dialog-tools">
-            <HomeThemeSelect />
             <button
               type="button"
               className="home-icon-btn"
@@ -97,7 +127,7 @@
             </button>
           </div>
         </div>
-        <div className="home-dialog-content">{children}</div>
+        <div className="home-dialog-content" data-home-dialog-scroll>{children}</div>
       </dialog>
     );
   }
@@ -145,7 +175,16 @@
     );
   }
 
-  function HomeCuentasView({ token, tab, setTab, initial }) {
+  function HomeHelp({ label, children }) {
+    return <details className="home-context-help">
+      <summary aria-label={label}><i className="bi bi-question-circle-fill" aria-hidden="true" /></summary>
+      <p>{children}</p>
+    </details>;
+  }
+
+  function HomeCuentasView({ token, tab, section, title, setTab, initial, setRepresentation }) {
+    const representing = React.useContext(HomeRepresentationContext);
+    const [representedAction, setRepresentedAction] = React.useState(null);
     const [data, setData] = React.useState(initial?.state || null);
     const [error, setError] = useHomeError(initial?.stateError || ""),
       [notice, setNotice] = React.useState(""),
@@ -162,12 +201,16 @@
       [formError, setFormError] = useHomeError(),
       [errorField, setErrorField] = React.useState("");
     const [inboxAction, setInboxAction] = React.useState(null);
-    const [inboxLoading, setInboxLoading] = React.useState(false);
+    const [inboxScope, setInboxScope] = React.useState("personal");
+    const activeSection = tab === "inbox" ? (representing ? "administrative" : inboxScope) : section;
     const loadSequence = React.useRef(0);
     const submitLock = React.useRef(false);
     const pageHeading = React.useRef(null);
     const dialogTrigger = React.useRef(null);
     const pendingRequest = React.useRef(null);
+    const reviewHeading = React.useRef(null);
+    const reviewSource = React.useRef(null);
+    React.useEffect(() => { if (review) reviewHeading.current?.focus(); }, [review]);
     const inboxFailure = React.useRef(null);
     const inboxRead = React.useRef(null);
     const inboxReadAt = React.useRef(0);
@@ -177,9 +220,11 @@
     const modulePeriod = filteredModule && tab !== "credits" ? period : "";
     const [creditSelected, selectCredit] = React.useState("");
     const moduleSelected = tab === "credits" ? creditSelected : filteredModule ? selected : "";
-    const pageKey = JSON.stringify([tab, moduleSelected, modulePeriod]);
+    const pageKey = JSON.stringify([tab, activeSection, moduleSelected, modulePeriod]);
     const viewRequest = { view: tab, selected: moduleSelected, period: modulePeriod,
-      page: listPage.key === pageKey ? listPage.page : 1 };
+      page: listPage.key === pageKey ? listPage.page : 1,
+      ...(activeSection && { section: activeSection }),
+      ...(representing && { representedId: representing.id }) };
     const viewKey = JSON.stringify(viewRequest);
     const activeView = React.useRef(viewKey);
     activeView.current = viewKey;
@@ -188,7 +233,16 @@
     currentData.current = data;
     const summaryOnly = !!data?.summaryView;
     const inboxRows = data?.inboxRows || [];
+    const administrative = data?.administrativePending || [];
+
+    const currentRepresentedAction = representedAction && administrative.find(row =>
+      row.key === representedAction.key && row.personId === representedAction.personId);
+    const representedActions = React.useMemo(() => representing ? {
+      rows: administrative, open: (event, row) => setRepresentedAction({ ...row, trigger: event.currentTarget }),
+    } : null, [representing, administrative]);
     const agreementAction = homeAgreementActions.includes(modal);
+    const simpleForm = !representing && ["INIT", "PERSON", "TEMPLATE", "PROVIDER_PAYER_ACCESS",
+      "CONFIRM", "REJECT", "VOID", "AGREEMENT_CANCEL"].includes(modal);
     const isPurchase = modal === "EXPENSE_PURCHASE";
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
     const showsSplitEditor = definesSplit || modal === "TEMPLATE" || modal === "CHARGE";
@@ -213,7 +267,8 @@
     const summaryCurrent = summaryOnly && data.summaryFilters.selected === moduleSelected &&
       data.summaryFilters.period === modulePeriod;
     const currentModule = data?.moduleRequest;
-    const matchesView = currentModule?.view === tab && currentModule.selected === moduleSelected &&
+    const matchesView = currentModule?.view === tab && currentModule.section === activeSection &&
+      currentModule.selected === moduleSelected &&
       currentModule.period === modulePeriod && currentModule.page === viewRequest.page;
     const incomplete = tab === "history" ? !data : !(tab === "summary" && summaryCurrent) && !matchesView;
     function readView(request = viewRequest) {
@@ -261,8 +316,14 @@
       }
       return () => { loadSequence.current++; };
     }, [token, viewKey]);
-    function open(event, type, values = {}, onFailure) {
+    const open = React.useCallback((event, type, values = {}, onFailure, source) => {
       dialogTrigger.current = event.currentTarget;
+      const agreement = data.agreements?.find(row => row.resourceId === (values.resourceId || values.reuseResourceId));
+      const charge = values.chargeId && data.charges?.find(row => row.id === values.chargeId);
+      const terms = values.version ? [agreement?.pending, agreement?.active].find(version => version?.version === values.version)
+        : values.reuseResourceId ? agreement?.active : null;
+      reviewSource.current = charge ? { cents: charge.cents, mode: charge.mode, shares: charge.shares }
+        : terms ? { cents: terms.amountCents, mode: terms.mode, shares: terms.participants } : source || null;
       pendingRequest.current = null;
       inboxFailure.current = onFailure;
       setModal(type);
@@ -272,7 +333,7 @@
         period: today.slice(0, 7),
         active: true,
         mode: "equal",
-        participants: [],
+        participants: representing && type === "EXPENSE_SERVICE" ? [{personId: representing.id, value: ""}] : [],
         ...values,
       });
       setRequestId(homeRequestId());
@@ -284,7 +345,7 @@
         homeRpc("listarUsuarios", {}, { homeToken: token })
           .then(setAccounts)
           .catch((e) => setFormError(e.message));
-    }
+    }, [data, today, representing, token]);
     function change(key, value) {
       setForm((f) => ({ ...f, [key]: value }));
       setReview(false);
@@ -314,21 +375,17 @@
     function refreshInbox() {
       if (inboxRead.current) return inboxRead.current;
       const previous = currentData.current;
-      setInboxLoading(true);
-      const request = { view: "inbox", selected: "", period: "", page: 1 };
-      inboxRead.current = readView(request).then(state => {
-        if (activeView.current === JSON.stringify(request) && currentData.current === previous) {
-          const fresh = new Set(state.inboxRows.filter(row => row.scope === "personal").map(row => row.key));
-          if (previous?.inboxRows?.some(row => row.scope === "personal" && !fresh.has(row.key))) {
-            homeNotifications.show("info", "Otro dispositivo actualizó tus pendientes. Revisa el estado actual.");
-          }
+      const previousKey = viewKey;
+      inboxRead.current = readView(viewRequest).then(state => {
+        if (activeView.current === previousKey && currentData.current === previous) {
+          if (activeSection === "personal" && state.counts.personal < (previous?.counts?.personal || 0))
+            homeNotifications.show("info", "Otro dispositivo actualizó tus pendientes.");
           setData(state);
         }
         return state;
       }).catch(() => null).finally(() => {
         inboxRead.current = null;
         inboxReadAt.current = Date.now();
-        setInboxLoading(false);
       });
       return inboxRead.current;
     }
@@ -338,27 +395,33 @@
         if (document.visibilityState === "visible" && Date.now() - inboxReadAt.current >= 15000)
           refreshInbox();
       }
-      refreshOnReturn();
       document.addEventListener("visibilitychange", refreshOnReturn);
       return () => document.removeEventListener("visibilitychange", refreshOnReturn);
-    }, [tab, token, incomplete, !data]);
+    }, [viewKey, token, incomplete, !data]);
     async function inboxResolved(row, error) {
       if (error.outcome !== "failed") return false;
-      const state = await refreshInbox();
-      const resolved = !!state && !state.inboxRows.some(item => item.key === row.key && item.scope === "personal");
-      if (resolved && tab === "history") {
-        setHistoryRevision(revision => revision + 1);
-        homeNotifications.show("info", "La solicitud ya fue actualizada. Revisa el estado actual.");
-      }
-      return resolved;
+      const result = await readView({ view: "inbox", section: "personal", focusKey: row.key }).catch(() => null);
+      if (!result || result.personalPending) return false;
+      if (tab === "history") setHistoryRevision(revision => revision + 1);
+      if (tab === "inbox") await refreshInbox();
+      homeNotifications.show("info", "La solicitud ya fue actualizada. Revisa el estado actual.");
+      return true;
+    }
+    function reviewPayment(event, payment, decision, concept, onFailure) {
+      // Mostrar la proyección ya autorizada. El RPC solo necesita la referencia y el motivo.
+      open(event, decision === "confirm" ? "CONFIRM" : "REJECT",
+        { paymentId: payment.id }, onFailure, {
+          concept: concept || payment.obligationName || "Pago anterior",
+          cents: payment.cents, debtorId: payment.debtorId, creditorId: payment.creditorId,
+        });
     }
     function reviewInbox(event, row, decision) {
       if (row.kind === "agreement") {
-        open(event, row.command, { ...row.values, decision }, error => inboxResolved(row, error));
+        open(event, row.command, { ...row.values, decision }, error => inboxResolved(row, error), {
+          cents: row.cents, myCents: row.myCents,
+        });
       } else if (row.kind === "legacyPayment") {
-        open(event, decision === "confirm" ? "CONFIRM" : "REJECT", {
-          paymentId: row.payment.id, amount: (row.payment.cents / 100).toFixed(2), name: row.concept,
-        }, error => inboxResolved(row, error));
+        reviewPayment(event, row.payment, decision, row.concept, error => inboxResolved(row, error));
       } else {
         setInboxAction({ row, decision, trigger: event.currentTarget });
       }
@@ -372,18 +435,24 @@
           const payload = homeAgreementPayload(modal, form, data.me, requestId, today);
           request = { id: requestId, type: modal, payload };
         } catch (err) {
-          setErrorField(isPurchase ? err.field || "" : "");
+          if (homeFieldFeedback.issue(e.currentTarget, err)) return;
+          setErrorField(err.field === "participants" ? "participants" : "");
           setFormError(err.message);
           return;
         }
       }
-      if (!review) {
+      if (!review && !simpleForm) {
         setReview(true);
         setFormError("");
         return;
       }
+      if (!pendingRequest.current) {
+        try {
+          pendingRequest.current = homeRepresentationEnvelope(
+            request || { id: requestId, type: modal, payload: form }, e.currentTarget, representing);
+        } catch (err) { setFormError(err.message); return; }
+      }
       submitLock.current = true;
-      pendingRequest.current = request || { id: requestId, type: modal, payload: form };
       setBusy(true);
       setFormError("");
       try {
@@ -429,7 +498,14 @@
       (!personId || p.debtorId === personId || p.creditorId === personId) &&
       (!period || p.date.slice(0, 7) === period)
     ), [data?.payments, period, personId]);
-    const historicalObligations = obs.filter((o) => !o.reimbursement);
+    const historicalObligations = section === "balances" ? obs : obs.filter((o) => !o.reimbursement);
+    function openLegacyPayment(event, obligation) {
+      open(event, "PAYMENT", { obligationId: obligation.id, amount: ((obligation.pending - obligation.reserved) / 100).toFixed(2) });
+    }
+    function canPayLegacy(obligation) {
+      return !obligation.reimbursement && obligation.pending > obligation.reserved &&
+        (data.admin || data.me === obligation.debtorId) && (obligation.creditorId || data.admin);
+    }
     const pendingPayments = (data?.payments || []).filter(
       (p) => p.status === "pending" && !Object.hasOwn(p, "canDecideReimbursement"),
     );
@@ -445,12 +521,15 @@
         ))}
       </>
     );
-    const input = (label, key, type = "text", hint, required = true) => (
-      <HomeField label={label} hint={hint} error={errorField === key ? formError : ""}>
+    const input = (label, key, type = "text", help, required = true) => (
+      <HomeField label={label} help={help} error={errorField === key ? formError : ""}>
         <input
           type={type}
+          data-home-field={key}
           required={required}
           value={form[key] || ""}
+          data-home-suggest={type === "text" && modal !== "PERSON" && modal !== "INIT"
+            ? ({ name:"description", provider:"provider" })[key] : undefined}
           onChange={(e) => change(key, e.target.value)}
           {...(type === "number" ? { min: "0.01", step: "0.01" } : {})}
         />
@@ -467,7 +546,7 @@
         </select>
       </HomeField>
     );
-    const participantsEditor = (
+    const participantsEditor = React.useMemo(() => (
       <div className="home-participants" role="group" aria-label="Participantes del reparto"
         aria-describedby={errorField === "participants" ? "home-purchase-split-error" : undefined}>
         <h3>¿Quiénes participan?</h3>
@@ -528,7 +607,18 @@
                 : "Los aportes deben sumar el total de la factura."}
         </small>
       </div>
-    );
+    ), [participantPeople, participantById, activePeople, form.mode, isPurchase, definesSplit, errorField]);
+
+    // No reconstruir las tarjetas detrás del diálogo al editar una compra o un servicio.
+    const expenseList = React.useMemo(() => {
+      if (section === "services")
+        return <HomeServices token={token} data={data} personId={personId} name={name} onOpen={open} />;
+      if (section !== "purchases") return null;
+      return <>
+        <HomePurchases token={token} data={data} personId={personId} period={period} name={name} onOpen={open} />
+        <HomeHistoricalAgreements token={token} data={data} personId={personId} name={name} onOpen={open} />
+      </>;
+    }, [section, token, data, personId, period, name, open]);
 
     if (incomplete && error) return <section className="home-shell"><HomeNotice>{error}</HomeNotice>
       <button className="home-btn" onClick={load}>Reintentar</button></section>;
@@ -549,15 +639,16 @@
         </div>
       );
     return (
+      <HomeRepresentationDecisions.Provider value={representedActions}>
       <div className="home-shell">
         <header className="home-header">
           <div>
-            {tab !== "summary" && <p className="home-context">{data.household}</p>}
-            <h1 ref={pageHeading} tabIndex={-1}>{tab === "summary" ? data.household : homePages.find((page) => page.id === tab)?.label}</h1>
+            {tab === "summary" && <p className="home-context">{data.household}</p>}
+            <h1 ref={pageHeading} tabIndex={-1}>{representing && tab === "inbox" ? "Pendientes administrativos" : title}</h1>
           </div>
-          <button type="button" className="home-btn home-btn-light" onClick={load} disabled={loading || busy}>
+          <button type="button" className="home-btn home-btn-light" onClick={load} aria-label={loading ? "Actualizando" : "Actualizar"} disabled={loading || busy}>
             <i className="bi bi-arrow-clockwise" aria-hidden="true" />{" "}
-            {loading ? "Actualizando…" : "Actualizar"}
+            <span className="home-refresh-label">{loading ? "Actualizando…" : "Actualizar"}</span>
           </button>
         </header>
         {error && <HomeNotice>{error}</HomeNotice>}
@@ -614,17 +705,8 @@
                       ))}
                     </select>
                   </HomeField>
-                ) : tab !== "summary" && (
-                  <div className="home-profile">
-                    <span className="home-avatar">
-                      {name(data.me).slice(0, 1)}
-                    </span>
-                    <strong>{data.me ? name(data.me) : "Mi cuenta"}</strong>
-                  </div>
-                )}
-                <HomeField label="Período" hint={tab === "summary" && period
-                  ? "El período filtra las cuentas y la actividad. Los créditos y las operaciones que requieren atención muestran su estado actual."
-                  : undefined}>
+                ) : null}
+                <HomeField label="Período">
                   <input
                     aria-label="Período"
                     type="month"
@@ -632,6 +714,9 @@
                     onChange={(e) => setPeriod(e.target.value)}
                   />
                 </HomeField>
+                {tab === "summary" && <HomeHelp label="Cómo funciona el filtro de período">
+                  El período filtra las cuentas y la actividad. Los créditos y los pendientes muestran su estado actual.
+                </HomeHelp>}
                 {period && (
                   <button className="home-link" onClick={() => setPeriod("")}>
                     Quitar período
@@ -648,42 +733,27 @@
                 onRegisterPurchase={(event) => open(event, "EXPENSE_PURCHASE")} />
             )}
             {tab === "inbox" && (
-              <HomeInbox rows={inboxRows} admin={data.admin} name={name} onReview={reviewInbox}
-                onRefresh={refreshInbox} refreshing={inboxLoading} />
+              <HomeInbox rows={inboxRows} admin={data.admin} administrative={data.administrativeGroups || []}
+                scope={activeSection} counts={data.counts || {}} onScope={setInboxScope} representationMode={!!representing}
+                token={token} format={viewRequest} onState={applyResult} name={name} onReview={reviewInbox} />
             )}
-            {tab === "debts" && (
+            {section === "loans" && (
               <HomeLoans
                 data={data} token={token} selected={selected} period={period}
                 name={name} onState={applyResult} format={viewRequest}
               />
             )}
-            {tab === "charges" && (
-              <>
-                <HomeServices data={data} personId={personId} name={name} onOpen={open} />
-                <HomePurchases data={data} personId={personId} period={period} name={name} onOpen={open} />
-                <HomeHistoricalAgreements data={data} personId={personId} name={name} onOpen={open} />
-              </>
+            {expenseList}
+            {section === "reimbursements" && (
+              <HomeReimbursements tab={tab} obligations={obs} allObligations={allObs} payments={filteredPayments}
+                token={token} today={today} name={name} onState={applyResult} format={viewRequest} />
             )}
-            {["charges", "debts"].includes(tab) && (
-              <HomeReimbursements
-                key={tab} tab={tab} obligations={obs} allObligations={allObs} payments={filteredPayments}
-                token={token} today={today} name={name} onState={applyResult} format={viewRequest}
-              />
-            )}
-            {["charges", "debts"].includes(tab) && (
-              <HomeCorrections key={"corrections-" + tab} tab={tab} data={data} obligations={obs}
-                personId={personId} period={period} token={token} name={name}
-                onState={applyResult} format={viewRequest} onCredits={() => setTab("credits")} />
-            )}
-            {tab === "charges" && (
+            {section === "invoices" && (
               <>
                 {data.admin && (
-                  <section>
+                  <details className="home-panel home-detail-panel">
+                    <summary>Plantillas con reparto directo</summary>
                     <div className="home-section-head">
-                      <div>
-                        <h2>Gastos con reparto directo</h2>
-                        <p>Acceso a las plantillas anteriores y a sus facturas.</p>
-                      </div>
                       <button
                         className="home-btn"
                         onClick={(event) => open(event, "TEMPLATE")}
@@ -764,16 +834,10 @@
                         </div>
                       )}
                     </div>
-                  </section>
+                  </details>
                 )}
-                <section className="home-panel">
-                  <h2>Facturas y reparto</h2>
-                  <p>
-                    Los participantes de cada factura quedan guardados con su
-                    aporte.
-                  </p>
-                  {!visibleCharges.length &&
-                    <p>No hay facturas para esta selección. Las facturas recurrentes requieren un reparto aprobado.</p>}
+                <section className="home-panel" aria-label="Facturas y reparto">
+                  {!visibleCharges.length && <p>Sin facturas para esta selección.</p>}
                   {visibleCharges.map((c) => (
                       <article className="home-charge" key={c.id}>
                         <div className="home-section-head">
@@ -851,33 +915,24 @@
                         </div>
                       </article>
                     ))}
-                  {!data.charges.length && (
-                    <div className="home-empty">
-                      <p>Todavía no hay facturas registradas.</p>
-                    </div>
-                  )}
+
                 </section>
               </>
             )}
-            {tab === "debts" && (
-              <>
-                <div className="home-section-head">
-                  <div>
-                    <h2>Cuentas entre integrantes y aportes</h2>
-                    <p>
-                      Registrar un pago entre integrantes requiere confirmar la
-                      recepción.
-                    </p>
-                  </div>
-                  {data.admin && (
-                    <div>
-                      <button className="home-btn home-btn-light" onClick={(event) => open(event, "DEBT")}>
-                        + Registrar deuda
-                      </button>
-                      <small className="home-debt-help">Registro directo sin solicitud de préstamo.</small>
-                    </div>
-                  )}
-                </div>
+            {section === "reimbursements" && <>
+                {historicalObligations.some(canPayLegacy) && <section className="home-panel">
+                  <h2>Pagos directos</h2>
+                  {historicalObligations.filter(canPayLegacy).map(obligation =>
+                    <article key={obligation.id} className="home-list-row">
+                      <div><strong>{obligation.name}</strong><small>{name(obligation.debtorId)} → {name(obligation.creditorId)}</small></div>
+                      <div className="home-right">
+                        <strong>{homeMoney(obligation.pending - obligation.reserved)}</strong>
+                        <button className="home-btn home-btn-light" onClick={event => openLegacyPayment(event, obligation)}>
+                          Registrar pago
+                        </button>
+                      </div>
+                    </article>)}
+                </section>}
                 {pendingPayments.filter(
                   (p) =>
                     !personId ||
@@ -903,18 +958,15 @@
                             <small>
                               {p.date} · {p.note}
                             </small>
+                            <HomeRepresentedActions requestKey={"payment:"+p.id} />
                           </div>
-                          {!p.expenseKind && !p.loanId &&
-                          (data.admin || data.me === p.creditorId) ? (
+                          {!representing && !p.expenseKind && !p.loanId &&
+                          ((!p.creditorId && data.admin) || (data.me && data.me === p.creditorId)) ? (
                             <div className="home-actions">
                               <button
                                 className="home-btn"
                                 onClick={(event) =>
-                                  open(event, "CONFIRM", {
-                                    paymentId: p.id,
-                                    amount: (p.cents / 100).toFixed(2),
-                                    name: `${name(p.debtorId)} → ${name(p.creditorId)}`,
-                                  })
+                                  reviewPayment(event, p, "confirm")
                                 }
                               >
                                 Confirmar recepción
@@ -922,7 +974,7 @@
                               <button
                                 className="home-link home-danger"
                                 onClick={(event) =>
-                                  open(event, "REJECT", { paymentId: p.id })
+                                  reviewPayment(event, p, "reject")
                                 }
                               >
                                 Rechazar
@@ -937,6 +989,12 @@
                       ))}
                   </section>
                 )}
+              </>}
+            {section === "balances" && <>
+                {data.admin && <div className="home-section-head">
+                  <button className="home-btn" onClick={event => open(event, "DEBT")}>Registrar deuda</button>
+                  <span>Registro directo sin solicitud de préstamo.</span>
+                </div>}
                 <section className="home-panel">
                   <h2>Saldos pendientes y liquidados</h2>
                   {historicalObligations.length ? <div className="home-table-wrap home-obligations-wrap">
@@ -977,24 +1035,8 @@
                               )}
                             </td>
                             <td role="cell" data-label="Acciones">
-                              {!o.expenseKind && !o.loanId && o.pending - o.reserved > 0 &&
-                                (data.admin || data.me === o.debtorId) &&
-                                (!!o.creditorId || data.admin) && (
-                                  <button
-                                    className="home-btn home-btn-light"
-                                    onClick={(event) =>
-                                      open(event, "PAYMENT", {
-                                        obligationId: o.id,
-                                        amount: (
-                                          (o.pending - o.reserved) /
-                                          100
-                                        ).toFixed(2),
-                                      })
-                                    }
-                                  >
-                                    Registrar pago
-                                  </button>
-                                )}
+                              {canPayLegacy(o) && <button className="home-btn home-btn-light"
+                                onClick={event => openLegacyPayment(event, o)}>Registrar pago</button>}
                               {data.admin && o.kind === "debt" && (
                                 <button
                                   className="home-link home-danger"
@@ -1019,9 +1061,11 @@
                     </HomeEmpty>
                   )}
                 </section>
-                {data.admin && (
-                  <section className="home-panel">
-                    <h2>Propuesta para simplificar pagos</h2>
+                <HomeCorrections tab="balances" data={data} obligations={obs} personId={personId} period={period}
+                  token={token} name={name} onState={applyResult} format={viewRequest} onCredits={() => setTab("credits")} />
+                {data.admin && data.plan.length > 0 && (
+                  <details className="home-panel home-detail-panel">
+                    <summary>Propuesta para simplificar pagos</summary>
                     <p>
                       Considera todas las cuentas del hogar, sin aplicar los
                       filtros de arriba. No modifica ni cancela deudas. Acuerden
@@ -1035,13 +1079,9 @@
                         <strong>{homeMoney(p.cents)}</strong>
                       </div>
                     ))}
-                    {!data.plan.length && (
-                      <p>No hay transferencias sugeridas.</p>
-                    )}
-                  </section>
+                  </details>
                 )}
-              </>
-            )}
+              </>}
             {tab === "people" && (
               <>
                 <div className="home-section-head">
@@ -1071,6 +1111,8 @@
                       <div className="home-actions">
                         {data.admin ? (
                           <>
+                            {p.active && !p.userId && <button type="button" className="home-btn"
+                              onClick={() => setRepresentation(p)}>Gestionar en su representación</button>}
                             <button
                               className="home-btn home-btn-light"
                               onClick={() => {
@@ -1108,18 +1150,18 @@
                 )}
               </>
             )}
-            {["charges", "debts"].includes(tab) && data.pagination?.pages > 1 &&
-              <nav className="home-actions" aria-label={tab === "charges" ? "Páginas de facturas" : "Páginas de saldos históricos"}>
-                <button type="button" className="home-btn home-btn-light" disabled={data.pagination.page <= 1}
-                  onClick={() => setListPage({ key: pageKey, page: data.pagination.page - 1 })}>Anterior</button>
-                <span role="status">Página {data.pagination.page} de {data.pagination.pages} · {data.pagination.total} registros</span>
-                <button type="button" className="home-btn home-btn-light" disabled={data.pagination.page >= data.pagination.pages}
-                  onClick={() => setListPage({ key: pageKey, page: data.pagination.page + 1 })}>Siguiente</button>
-              </nav>}
             {tab === "credits" && (
               <HomeCredits data={data} token={token} name={name} onState={applyResult} format={viewRequest}
                 selected={creditSelected} onSelect={selectCredit} />
             )}
+            {data.pagination?.pages > 1 &&
+              <nav className="home-actions home-pagination" aria-label="Paginación de resultados">
+                <button type="button" className="home-btn home-btn-light" disabled={data.pagination.page <= 1}
+                  onClick={() => { setListPage({ key: pageKey, page: data.pagination.page - 1 }); window.scrollTo(0, 0); }}>Anterior</button>
+                <span role="status">Página {data.pagination.page} de {data.pagination.pages} · {data.pagination.total} registros</span>
+                <button type="button" className="home-btn home-btn-light" disabled={data.pagination.page >= data.pagination.pages}
+                  onClick={() => { setListPage({ key: pageKey, page: data.pagination.page + 1 }); window.scrollTo(0, 0); }}>Siguiente</button>
+              </nav>}
             {tab === "history" && (
               <HomeHistory token={token} data={data} revision={historyRevision} name={name} onReview={reviewInbox}
                 onVoid={(event, entry) => open(event, "VOID", { targetId: entry.id, name: "Pago de " + homeMoney(entry.cents) })} />
@@ -1182,6 +1224,9 @@
             )}
           </>
         )}
+        {representedAction && <HomeAdministrativeDecision row={representedAction} currentRow={currentRepresentedAction}
+          name={name} token={token} format={viewRequest}
+          onState={applyResult} onClose={() => setRepresentedAction(null)} />}
         {inboxAction && (
           <HomeInboxReview action={inboxAction} token={token} today={today} name={name}
             obligations={allObs} format={viewRequest} fallback={pageHeading} onClose={() => setInboxAction(null)}
@@ -1222,15 +1267,16 @@
             trigger={dialogTrigger.current}
             returnFocusRef={pageHeading}
           >
-            <form onSubmit={submit} noValidate={isPurchase}>
-              <fieldset disabled={busy || review} className="home-form">
+            <form className="home-dialog-form" onSubmit={submit} noValidate={isPurchase}>
+          <div className="home-form-body" data-home-dialog-scroll>
+              <fieldset disabled={busy || review || !!pendingRequest.current} hidden={review} className="home-form">
                 {modal === "INIT" && input("Nombre del hogar", "name")}
                 {modal === "PERSON" && (
                   <>
                     {input("Nombre del integrante", "name")}
                     <HomeField
                       label="Cuenta de acceso vinculada"
-                      hint="La cuenta solo podrá consultar las obligaciones de este integrante. Puedes vincularla después."
+                      help="La cuenta podrá consultar solo las obligaciones de este integrante. Puedes vincularla después."
                     >
                       <select
                         value={form.userId || ""}
@@ -1269,6 +1315,9 @@
                     ? "La facturación se habilitará cuando todos acepten el reparto."
                     : "La propuesta quedará rechazada. No se podrán emitir facturas con este reparto."}</p>
                 )}
+                {["EXPENSE_RESPOND", "AGREEMENT_RESPOND"].includes(modal) &&
+                  <HomeField label="Motivo (opcional)"><textarea maxLength={500} value={form.reason || ""}
+                    onChange={event => change("reason", event.target.value)} /></HomeField>}
                 {modal === "AGREEMENT_CANCEL" && (
                   <p>{form.name}. Se cerrará esta propuesta. Si existe un reparto aprobado, volverá a estar disponible.</p>
                 )}
@@ -1280,11 +1329,11 @@
                       {form.fixedTotal ? <p>Importe aprobado: {homeMoney(Number(form.amount) * 100)}</p>
                         : input("Total de la factura (L)", "amount", "number")}
                       <HomeField label="Fecha de emisión">
-                        <input type="date" required max={today} value={form.date}
+                        <input type="date" required data-home-field="date" max={today} value={form.date}
                           onChange={e => change("date", e.target.value)} />
                       </HomeField>
                       <HomeField label="Vencimiento">
-                        <input type="date" required min={form.date} value={form.due}
+                        <input type="date" required data-home-field="due" min={form.date} value={form.due}
                           onChange={e => change("due", e.target.value)} />
                       </HomeField>
                     </div>
@@ -1292,16 +1341,19 @@
                 )}
                 {modal === "EXPENSE_PAY" && (
                   <>
-                    <p>{form.name}. Confirma que tú pagaste la factura completa al proveedor.</p>
+                    <p>{form.name}. {representing ? "Confirma que el integrante realizó el pago completo al proveedor."
+                      : "Confirma que pagaste la factura completa al proveedor."}</p>
                     <p>Pagó {name(data.me)} · {homeMoney(Number(form.amount) * 100)}</p>
                     <HomeField label="Fecha del pago al proveedor">
-                      <input type="date" required min={form.minDate} max={today} value={form.date}
+                      <input type="date" required data-home-field="date" min={form.minDate} max={today} value={form.date}
                         onChange={e => change("date", e.target.value)} />
                     </HomeField>
                     <label className="home-check">
                       <input type="checkbox" required checked={!!form.confirmedOwnPayment}
                         onChange={e => change("confirmedOwnPayment", e.target.checked)} />
-                      Confirmo que pagué el total de esta factura al proveedor.
+                      {representing
+                        ? "Confirmo que el integrante representado pagó el total de esta factura al proveedor."
+                        : "Confirmo que pagué el total de esta factura al proveedor."}
                     </label>
                   </>
                 )}
@@ -1324,7 +1376,8 @@
                   <>
                     {modal === "EXPENSE_PURCHASE" ? (
                       <>
-                        <p>Registra una compra que ya pagaste tú. Pagó {name(data.me)}.</p>
+                        <p>{representing ? "Registra una compra ya pagada por el integrante representado."
+                          : "Registra una compra que ya pagaste."} Pagó {name(data.me)}.</p>
                         {form.resourceId ? (
                           <p>{form.name} · {form.date} · {homeMoney(Number(form.amount) * 100)}. Solo puedes revisar el reparto.</p>
                         ) : <>
@@ -1332,13 +1385,13 @@
                         {input("Proveedor (opcional)", "provider", "text", null, false)}
                         <div className="home-form-grid">
                           {form.fixedTotal ? <p>Importe del reparto de origen: {homeMoney(Number(form.amount) * 100)}</p>
-                            : <HomeField label="Monto en lempiras" hint="Por ejemplo, 6,300.00 o 6300.00."
+                            : <HomeField label="Monto en lempiras" help="Por ejemplo, 6,300.00 o 6300.00."
                                 error={errorField === "amount" ? formError : ""}>
-                              <input type="text" inputMode="decimal" required value={form.amount || ""}
+                              <input type="text" inputMode="decimal" required data-home-field="amount" value={form.amount || ""}
                                 onChange={e => change("amount", e.target.value)} />
                             </HomeField>}
                           <HomeField label="Fecha de compra" error={errorField === "date" ? formError : ""}>
-                            <input type="date" required max={today} value={form.date}
+                            <input type="date" required data-home-field="date" max={today} value={form.date}
                               onChange={(e) => change("date", e.target.value)} />
                           </HomeField>
                         </div>
@@ -1437,8 +1490,9 @@
                       "Concepto",
                       "name",
                       "text",
-                      "Ejemplo: préstamo para una compra. Registra solo dinero ya entregado; sin intereses en este módulo.",
+                      "Ejemplo: dinero prestado para una compra.",
                     )}
+                    <p className="home-info">Registra solo dinero ya entregado. Esta deuda no incluye intereses.</p>
                     {personSelect("¿Quién debe?", "debtorId")}
                     {personSelect("¿A quién le debe?", "creditorId")}
                     <div className="home-form-grid">
@@ -1473,12 +1527,15 @@
                     {input("Fecha del pago", "date", "date")}
                   </>
                 )}
-                {modal === "CONFIRM" && (
-                  <p className="home-info">
-                    Confirma que se recibieron{" "}
-                    {homeMoney(Math.round(Number(form.amount) * 100))} de este
-                    movimiento: {form.name}.
-                  </p>
+                {(modal === "CONFIRM" || modal === "REJECT") && (
+                  <section className="home-review" aria-label="Resumen del pago">
+                    <h3>{reviewSource.current.concept}</h3>
+                    <p><strong>{homeMoney(reviewSource.current.cents)}</strong></p>
+                    <p>De {name(reviewSource.current.debtorId)} para {name(reviewSource.current.creditorId)}</p>
+                    <p>{modal === "REJECT"
+                      ? "Se liberará la reserva y la deuda seguirá pendiente por el mismo importe."
+                      : "Confirma solo si se recibió el dinero. Se reducirá el saldo pendiente."}</p>
+                  </section>
                 )}
                 {modal === "REJECT" &&
                   input("Motivo del rechazo", "reason", "text")}
@@ -1493,57 +1550,77 @@
                   </>
                 )}
               </fieldset>
-              {review && (
-                <div className="home-review" role="status">
-                  <strong>Revisa los datos antes de confirmar</strong>
-                  <p>
-                    La operación quedará registrada en el historial del hogar.
-                  </p>
-                  {form.amount && (
-                    <strong>
-                      {homeMoney(Math.round(Number(isPurchase
-                        ? homePurchaseMoneyInput(form.amount).replace(",", ".") : form.amount) * 100))}
-                    </strong>
-                  )}
-                  {form.participants?.length > 0 && (
-                    <p>
-                      {form.participants
-                        .map(
-                          (p) =>
-                            name(p.personId) +
-                            (form.mode === "equal"
-                              ? ""
-                              : ": " +
-                                p.value +
-                                (form.mode === "percent" ? " %" : " L")),
-                        )
-                        .join(" · ")}
-                    </p>
-                  )}
-                </div>
-              )}
+              {review && (() => {
+                const source = reviewSource.current;
+                const shares = source?.shares?.length ? source.shares : form.participants;
+                const mode = source?.mode || form.mode;
+                const amount = form.amount ? Math.round(Number(isPurchase
+                  ? homePurchaseMoneyInput(form.amount).replace(",", ".") : form.amount) * 100) : source?.cents;
+                const parties = [form.debtorId || debtPayment?.debtorId, form.creditorId || debtPayment?.creditorId];
+                const payer = form.payerId || (["EXPENSE_PAY", "EXPENSE_PURCHASE"].includes(modal) && data.me);
+                const effect = {
+                  EXPENSE_PURCHASE: "El reparto requiere la aceptación de todos los participantes antes de generar obligaciones.",
+                  EXPENSE_RESPOND: form.decision === "accept" ? "Las obligaciones se crean cuando todos aceptan." : "La compra quedará rechazada y no generará obligaciones.",
+                  AGREEMENT_RESPOND: form.historicalPurchase ? "Esta decisión se conserva como parte del reparto anterior."
+                    : form.decision === "accept" ? "La facturación se habilita cuando todos aceptan." : "No se podrán emitir facturas con el reparto rechazado.",
+                  AGREEMENT_PROPOSE: "El nuevo reparto requerirá la aceptación de sus participantes.",
+                  EXPENSE_SERVICE: "El reparto quedará pendiente de aprobación.",
+                  EXPENSE_INVOICE: "La factura se registrará con el reparto aprobado.",
+                  EXPENSE_PAY: "Se registrará el pago completo al proveedor.",
+                  CHARGE: "La factura conservará el reparto indicado.",
+                  DEBT: "Se registrará una deuda por dinero ya entregado, sin intereses.",
+                  PAYMENT: debtPayment?.creditorId ? "El saldo se reduce cuando el receptor confirma."
+                    : "Confirma únicamente dinero ya pagado al proveedor.",
+                  FUND: "Confirma el pago completo de una factura sin abonos. Los aportes pendientes serán reembolsos a quien pagó.",
+                }[modal];
+                return <section className="home-review">
+                  <h3 tabIndex={-1} ref={reviewHeading}>Revisa antes de confirmar</h3>
+                  {(form.name || debtPayment?.name) && <p><strong>{form.name || debtPayment.name}</strong></p>}
+                  {Number.isSafeInteger(amount) && <p>Total <strong>{homeMoney(amount)}</strong></p>}
+                  {Number.isSafeInteger(source?.myCents) && <p>Tu parte <strong>{homeMoney(source.myCents)}</strong></p>}
+                  {parties[0] && <p>{name(parties[0])} → {name(parties[1])}</p>}
+                  {payer && <p>Pagó {name(payer)}</p>}
+                  {!["EXPENSE_RESPOND", "AGREEMENT_RESPOND"].includes(modal) && form.date && <p>Fecha {form.date}
+                    {["CHARGE", "EXPENSE_INVOICE", "DEBT"].includes(modal) && form.due && " · Vence " + form.due}</p>}
+                  {shares?.length > 0 && <>
+                    <p><strong>{homeMode[mode] || "Reparto"}</strong></p>
+                    <ul>{shares.map(p => <li key={p.personId}>{name(p.personId)}{
+                      Number.isSafeInteger(p.cents) ? " · " + homeMoney(p.cents)
+                        : Number.isSafeInteger(p.basis) ? " · " + (p.basis / 100) + " %"
+                        : p.value && mode !== "equal" ? " · " + p.value + (mode === "percent" ? " %" : " L") : ""
+                    }</li>)}</ul>
+                  </>}
+                  {form.reason && <p>Motivo: {form.reason}</p>}
+                  {effect && <p>{effect}</p>}
+                </section>;
+              })()}
+              {review && <HomeRepresentationFields locked={busy || !!pendingRequest.current} />}
               {formError && !errorField && <HomeNotice>{formError}</HomeNotice>}
-              <div className="home-dialog-actions">
+              </div>
+          <footer className="home-dialog-actions">
                 <button
                   type="button"
                   className="home-btn home-btn-light"
                   disabled={busy || (!!pendingRequest.current && review)}
                   onClick={() => (review ? setReview(false) : close())}
                 >
-                  {review ? "Volver a editar" : "Cancelar"}
+                  {review ? "Volver a editar" : pendingRequest.current ? "Cerrar" : "Cancelar"}
                 </button>
                 <button type="submit" className="home-btn" disabled={busy}>
                   {busy
                     ? "Guardando…"
-                    : review
-                      ? "Confirmar y guardar"
-                      : "Revisar datos"}
+                    : pendingRequest.current ? "Reintentar envío"
+                      : review ? "Confirmar y guardar" : simpleForm
+                        ? ({ CONFIRM: "Confirmar recepción", REJECT: "Rechazar pago", VOID: "Anular movimiento",
+                          AGREEMENT_CANCEL: "Cancelar propuesta" }[modal] || "Guardar")
+                        : "Revisar datos"}
                 </button>
-              </div>
+              </footer>
             </form>
           </HomeDialog>
         )}
       </div>
+      </HomeRepresentationDecisions.Provider>
     );
   }
 </script>

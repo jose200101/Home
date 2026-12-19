@@ -1,5 +1,6 @@
 /* Servicios de Apps Script en memoria: no llama a Google ni contiene datos reales. */
 const vm = require("node:vm");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 function createHarness() {
@@ -92,6 +93,7 @@ function createHarness() {
     String,
     Object,
     Array,
+    homeDigest_: value => createHash("sha256").update(value).digest("hex"),
     validateToken: (token) => {
       const user = users.find((u) => "token-" + u.id === token);
       if (user && String(user.estado).toLowerCase() !== "activo")
@@ -123,7 +125,7 @@ function createHarness() {
       deleteProperty: key => properties.delete(key),
     }) },
   });
-  for (const name of ["domain/AgreementRules.js", "domain/DashboardModel.js", "domain/InboxModel.js", "HomeModuleViews.js", "AgreementEvents.js", "ExpenseEvents.js", "ReimbursementEvents.js", "LoanEvents.js", "CorrectionEvents.js", "CreditEvents.js", "HomeActivity.js", "HomeLedger.js", "HomeAccess.js"])
+  for (const name of ["domain/AgreementRules.js", "domain/DashboardModel.js", "domain/InboxModel.js", "HomeDecisionAudit.js", "HomeSuggestions.js", "HomeModuleViews.js", "AgreementEvents.js", "ExpenseEvents.js", "ReimbursementEvents.js", "LoanEvents.js", "CorrectionEvents.js", "CreditEvents.js", "HomeActivity.js", "HomeLedger.js", "HomeAccess.js"])
     vm.runInContext(
       fs.readFileSync(path.join(__dirname, "../dist/Backend", name), "utf8"),
       context,
@@ -136,6 +138,11 @@ function createHarness() {
       payload,
     });
   }
+  function administrativeReviewRef(key, personId, representedId) {
+    const { revision } = context.homeGetState("token-admin", { view: "review", key, personId, representedId });
+    return { key, revision };
+  }
+
   function seed() {
     execute("INIT", { name: "Casa compartida" });
     ["ana", "luis", "maria"].forEach((id, i) =>
@@ -146,6 +153,7 @@ function createHarness() {
   return {
     context,
     execute,
+    administrativeReviewRef,
     seed,
     users,
     db,

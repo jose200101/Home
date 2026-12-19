@@ -103,6 +103,28 @@ test("se puede recuperar el ID de una compra tras recargar sin guardar su conten
   assert.equal(next.request.id, "purchase-new-intent");
 });
 
+test("recuperar una decisión administrativa conserva su motivo y referencia de revisión", async () => {
+  const entries = new Map();
+  const sessionStorage = {
+    getItem: key => entries.get(key),
+    setItem: (key, value) => entries.set(key, value),
+    removeItem: key => entries.delete(key),
+  };
+  const request = {
+    id: "original-represented-operation",
+    type: "LOAN_DECIDE",
+    payload: { loanId: "loan-fake", decision: "accept", reason: "Motivo ficticio" },
+    representation: { personId: "person-fake", confirmed: true, reason: "Motivo ficticio",
+      review: { key: "loan:loan-fake", revision: "a".repeat(64) } },
+  };
+  const globals = { TextEncoder, crypto: webcrypto, sessionStorage };
+  const first = await fixture(globals).recover("fictitious-token", request);
+  const retry = await fixture(globals).recover("fictitious-token", { ...request, id: "new-represented-attempt" });
+  assert.equal(retry.recovered, true);
+  assert.equal(JSON.stringify(retry.request), JSON.stringify(first.request));
+  assert.doesNotMatch(JSON.stringify([...entries]), /person-fake|loan-fake|Motivo ficticio/);
+});
+
 test("todo rechazo literal del servidor se clasifica o se mantiene como diagnóstico privado", () => {
   const { failure, publicMessage } = fixture();
   const root = join(__dirname, "../dist/Backend");

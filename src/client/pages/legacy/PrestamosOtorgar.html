@@ -94,19 +94,22 @@
     return <span className={`badge rounded-pill ${cls}`}>{status}</span>;
   }
 
-  function Modal({ id, title, size = "modal-md", children, onClose }) {
+  function Modal({ id, title, size = "modal-md", children, actions, onClose }) {
     return (
       <div className="modal fade" id={id} tabIndex="-1" aria-hidden="true" aria-label={title}>
         <div className={`modal-dialog modal-dialog-centered modal-dialog-scrollable ${size}`}>
           <div className="modal-content">
             <div className="modal-header">
               <h5 className="modal-title fw-bold">{title}</h5>
-              <HomeThemeSelect />
               <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo" onClick={onClose}></button>
             </div>
             <div className="modal-body">
               {children}
             </div>
+            {actions && <footer className="modal-footer">
+              <button type="button" className="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+              {actions}
+            </footer>}
           </div>
         </div>
       </div>
@@ -139,6 +142,7 @@
     // Modales y Selección
     const [selLoan, setSelLoan] = React.useState(null); // Préstamo seleccionado (resumen de lista)
     const [detail, setDetail] = React.useState(null);   // Detalle completo traído del backend
+    const detailReady = React.useRef(false);
     const [detailTab, setDetailTab] = React.useState("cuotas");
     const [disbursement, setDisbursement] = React.useState(null);
     const [disbursementError, setDisbursementError] = useHomeError();
@@ -213,8 +217,9 @@
       // Abrir modal inmediatamente
       const modalEl = document.getElementById('modalDetail');
       if(window.bootstrap) {
-        const modal = new window.bootstrap.Modal(modalEl);
-        modal.show();
+        detailReady.current = false;
+        modalEl.addEventListener("shown.bs.modal", () => { detailReady.current = true; }, { once: true });
+        window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
       }
       
       // Cargar info full
@@ -255,8 +260,13 @@
 
     // --- FUNCIONES NUEVO PRÉSTAMO ---
     const handleCreate = async () => {
-      if (!newForm.idPersona || !(Number(newForm.montoPrincipal) > 0)) {
-        homeNotifications.show("warning", "Selecciona un integrante e indica un monto principal mayor que cero.");
+      if (loading) return;
+      if (!newForm.idPersona) {
+        homeFieldFeedback.show(document.getElementById("home-prestamosotorgar-field-1"), "Selecciona un integrante.");
+        return;
+      }
+      if (!(Number(newForm.montoPrincipal) > 0)) {
+        homeFieldFeedback.show(document.getElementById("home-prestamosotorgar-field-2"), "Ingresa un monto mayor que cero.");
         return;
       }
       setLoading(true);
@@ -283,19 +293,38 @@
     };
 
     // --- FUNCIONES PAGO ---
-    const openPayModal = async (mode) => {
-      if (!selLoan) return;
+    const openPayModal = async (mode, trigger) => {
+      if (!selLoan || payLoading) return;
       const date = homeLegacyPaymentNow().slice(0, 10);
       const sequence = ++paymentPreview.current;
       
       setPayLoading(true);
       setPayForm({ mode, amount: 0, date, notes: "", preview: null });
       
-      // Abrir modal pago
-      const modalEl = document.getElementById('modalPay');
-      if(window.bootstrap) {
-        const modal = new window.bootstrap.Modal(modalEl);
-        modal.show();
+      const payment = document.getElementById("modalPay");
+      const detailModal = document.getElementById("modalDetail");
+      if (window.bootstrap) {
+        const Modal = window.bootstrap.Modal;
+        const paymentDialog = Modal.getOrCreateInstance(payment);
+        const detailDialog = Modal.getInstance(detailModal);
+        if (detailDialog && detailModal.classList.contains("show")) {
+          const replaceDetail = () => homeFormGuard.proceed(() => {
+            detailModal.addEventListener("hidden.bs.modal", () => paymentDialog.show(), { once: true });
+            payment.addEventListener("hidden.bs.modal", () => {
+              if (!detailModal.isConnected) return;
+              detailModal.addEventListener("shown.bs.modal", () => {
+                detailReady.current = true;
+                if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+              }, { once: true });
+              detailDialog.show();
+            }, { once: true });
+            trigger?.blur();
+            detailReady.current = false;
+            detailDialog.hide();
+          }, detailModal);
+          if (detailReady.current) replaceDetail();
+          else detailModal.addEventListener("shown.bs.modal", replaceDetail, { once: true });
+        } else paymentDialog.show();
       }
 
       // Obtener sugerencia del backend
@@ -318,17 +347,27 @@
     };
 
     // Recalcular preview cuando cambia monto manual
-    const updatePaymentPreview = async (changes) => {
-      const { amount, date, mode } = { ...payForm, ...changes };
+    const changePayment = (changes) => {
+      paymentPreview.current++;
+      setPayForm(previous => ({ ...previous, ...changes, preview: null }));
+    };
+    const updatePaymentPreview = async () => {
+      const { amount, date, mode } = payForm;
       const sequence = ++paymentPreview.current;
-      setPayForm(prev => ({ ...prev, ...changes, preview: null }));
-      if (!date) return;
+      if (!date) {
+        homeFieldFeedback.show(document.getElementById("home-granted-loan-payment-date"), "Selecciona la fecha del pago.");
+        return;
+      }
+      if (!(Number(amount) > 0)) {
+        homeFieldFeedback.show(document.getElementById("home-granted-loan-payment-amount"), "Ingresa un monto mayor que cero.");
+        return;
+      }
       try {
         const res = await gasCall("getPagoSugerido", {
           idPrestamo: selLoan.idPrestamo,
           modo: mode,
           monto: amount,
-          fechaPago: date
+          fechaPago: date,
         });
         if (res.ok && sequence === paymentPreview.current) {
           setPayForm(prev => ({ ...prev, ...(mode !== "MONTO_LIBRE" && { amount: res.montoSugerido }), preview: res.preview }));
@@ -337,7 +376,7 @@
     };
 
     const handleConfirmPay = async (recovered) => {
-      if (submittingPayment.current) return;
+      if (submittingPayment.current || (!recovered && !payForm.preview)) return;
       if (!recovered && (payForm.amount <= 0 || !payForm.date)) {
         homeNotifications.show("warning", "Escribe un importe positivo y la fecha del pago.");
         return;
@@ -462,7 +501,10 @@
         </div>
 
         {/* --- MODAL NUEVO --- */}
-        <Modal id="modalNew" title="Nuevo Préstamo">
+        <Modal id="modalNew" title="Nuevo Préstamo" actions={<button className="btn btn-gold" onClick={handleCreate} disabled={loading}>
+              {loading ? "Procesando…" : "Crear y desembolsar"}
+            </button>}>
+          <p className="home-info">Al confirmar se registra un préstamo activo y su desembolso.</p>
           <div className="mb-3">
             <label className="form-label" htmlFor="home-prestamosotorgar-field-1">Cliente</label>
             <select id="home-prestamosotorgar-field-1" className="form-select" value={newForm.idPersona} onChange={e => setNewForm({...newForm, idPersona: e.target.value})}>
@@ -494,12 +536,7 @@
               <input id="home-prestamosotorgar-field-6" type="date" className="form-control" value={newForm.fechaDesembolso} onChange={e => setNewForm({...newForm, fechaDesembolso: e.target.value})}/>
             </div>
           </div>
-          <div className="d-grid">
-            <button className="btn btn-gold" onClick={handleCreate} disabled={loading}>
-              {loading ? "Procesando..." : "Crear y Desembolsar"}
-            </button>
-          </div>
-        </Modal>
+          </Modal>
 
         {/* --- MODAL DETALLE (FICHA) --- */}
         <div className="modal fade" id="modalDetail" tabIndex="-1" aria-hidden="true" aria-label="Ficha del préstamo">
@@ -509,7 +546,6 @@
                 <h5 className="modal-title fw-bold">Ficha de Préstamo</h5>
                 <div>
                   <button className="btn btn-outline-secondary me-2" onClick={printFicha}><i className="bi bi-printer"></i></button>
-                  <HomeThemeSelect />
                   <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo"></button>
                 </div>
               </div>
@@ -539,14 +575,14 @@
                         onClick={() => { setDisbursement(new Date().toISOString().slice(0, 10)); setDisbursementError(""); }}>
                         Registrar desembolso
                       </button>}
-                      {detail?.prestamo && !canDisburse && <><button className="btn btn-success" onClick={() => openPayModal("PROXIMA_CUOTA")}>
-                        <i className="bi bi-cash-coin me-2"></i>Pagar Próxima
+                      {detail?.prestamo && !canDisburse && <><button className="btn btn-success" onClick={event => openPayModal("PROXIMA_CUOTA", event.currentTarget)}>
+                        <i className="bi bi-cash-coin me-2" aria-hidden="true"></i>Pagar Próxima
                       </button>
-                      <button className="btn btn-outline-dark" onClick={() => openPayModal("MONTO_LIBRE")}>
-                        <i className="bi bi-pencil-square me-2"></i>Abono Libre
+                      <button className="btn btn-outline-dark" onClick={event => openPayModal("MONTO_LIBRE", event.currentTarget)}>
+                        <i className="bi bi-pencil-square me-2" aria-hidden="true"></i>Abono Libre
                       </button>
-                      <button className="btn btn-outline-danger" onClick={() => openPayModal("LIQUIDAR_HOY")}>
-                        <i className="bi bi-check-circle me-2"></i>Liquidar Total
+                      <button className="btn btn-outline-danger" onClick={event => openPayModal("LIQUIDAR_HOY", event.currentTarget)}>
+                        <i className="bi bi-check-circle me-2" aria-hidden="true"></i>Liquidar Total
                       </button></>}
                     </div>
                     {disbursement && canDisburse && (
@@ -629,7 +665,9 @@
         </div>
 
         {/* --- MODAL PAGO --- */}
-        <Modal id="modalPay" title="Registrar Pago" size="modal-md">
+        <Modal id="modalPay" title="Registrar Pago" size="modal-md" actions={<button className="btn btn-success" onClick={() => handleConfirmPay()} disabled={payLoading || !payForm.preview}>
+              {payLoading ? "Procesando…" : "Confirmar pago"}
+            </button>}>
           <div className="mb-3 text-center">
             <div className="text-muted small mb-1">Monto a Pagar</div>
             <div className="input-group input-group-lg">
@@ -638,14 +676,16 @@
                 type="number" 
                 className="form-control text-center fw-bold fs-2 border-0" 
                 value={payForm.amount} 
-                aria-label="Monto a pagar"
+                id="home-granted-loan-payment-amount" aria-label="Monto a pagar"
                 disabled={payLoading}
-                onChange={(e) => updatePaymentPreview({ amount: e.target.value, mode: "MONTO_LIBRE" })}
+                onChange={(e) => changePayment({ amount: e.target.value, mode: "MONTO_LIBRE" })}
               />
             </div>
             <div className="border-bottom w-50 mx-auto"></div>
           </div>
 
+          {!payForm.preview && <button type="button" className="btn btn-outline-primary mb-3"
+            onClick={updatePaymentPreview} disabled={payLoading}>Revisar aplicación del pago</button>}
           {payForm.preview && (
             <div className="alert alert-light border mb-3 small">
               <div className="fw-bold mb-2"><i className="bi bi-info-circle me-1"></i> Se aplicará así:</div>
@@ -674,7 +714,7 @@
             <label htmlFor="home-granted-loan-payment-date" className="form-label small text-muted">Fecha efectiva del pago</label>
             <input id="home-granted-loan-payment-date" type="date" className="form-control"
               value={payForm.date} max={homeLegacyPaymentNow().slice(0, 10)} disabled={payLoading}
-              onChange={e => updatePaymentPreview({ date: e.target.value })} />
+              onChange={e => changePayment({ date: e.target.value })} />
           </div>
           <div className="mb-3">
             <label className="form-label small text-muted" htmlFor="home-prestamosotorgar-field-7">Nota / Referencia</label>
@@ -687,12 +727,7 @@
             />
           </div>
 
-          <div className="d-grid">
-            <button className="btn btn-success btn-lg" onClick={() => handleConfirmPay()} disabled={payLoading}>
-              {payLoading ? "Procesando..." : "Confirmar Pago"}
-            </button>
-          </div>
-        </Modal>
+          </Modal>
 
         {/* Estilos Print */}
         <style>

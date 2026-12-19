@@ -325,18 +325,11 @@
               <form onSubmit={onSave}>
                 <div className="modal-header">
                   <h5 className="modal-title" id="modalPersonaTitle">{formMode === "create" ? "Nueva Persona" : "Editar Persona"}</h5>
-                  <HomeThemeSelect />
                   <button type="button" className="btn-close" data-bs-dismiss="modal" onClick={dismissWithoutBootstrap} aria-label="Cerrar"></button>
                 </div>
                 <div className="modal-body">
                   {error && <div className="alert alert-danger">{error}</div>}
 
-                  {formMode === "edit" && (
-                    <div className="mb-3">
-                      <label className="form-label" htmlFor="home-personas-field-1">ID</label>
-                      <input id="home-personas-field-1" className="form-control" value={form.id_persona} disabled />
-                    </div>
-                  )}
 
                   <div className="mb-3">
                     <label className="form-label" htmlFor="modalPersonaName"><span className="req">*</span> Nombre</label>
@@ -378,7 +371,7 @@
                   <div className="row g-2 mt-1">
                     <div className="col-12 col-md-6">
                       <label className="form-label" htmlFor="home-personas-field-4">Teléfono</label>
-                      <input id="home-personas-field-4"
+                      <input id="home-personas-field-4" type="tel"
                         className="form-control"
                         value={form.telefono}
                         onChange={(e) => setForm(prev => ({ ...prev, telefono: e.target.value }))}

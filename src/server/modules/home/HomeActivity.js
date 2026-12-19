@@ -1,7 +1,7 @@
 /** Datos de presentación derivados del registro. Las reglas y el replay no cambian. */
 function homeInboxMetadata_(state, visible, session) {
   const matches = state.people.filter(person => person.userId === session.id);
-  const personId = matches.length === 1 ? matches[0].id : "";
+  const personId = session.representedPerson?.id || (matches.length === 1 ? matches[0].id : "");
   const pending = new Map(visible.agreements.filter(item => item.pending)
     .map(item => [item.resourceId, item.pending]));
   const agreements = Object.create(null);
@@ -18,11 +18,7 @@ function homeInboxMetadata_(state, visible, session) {
     let myCents;
     if (personId && Number.isSafeInteger(amountCents)) {
       try {
-        const terms = participants.map(person => ({
-          personId: person.personId,
-          value: mode === "percent" ? (person.basis / 100).toFixed(2)
-            : mode === "amount" ? (person.cents / 100).toFixed(2) : "",
-        }));
+        const terms = homeAgreementSplitParticipants_(participants, mode);
         myCents = homeSplit_(amountCents, terms, mode)
           .find(share => share.personId === personId)?.cents;
       } catch (_) {
@@ -79,6 +75,8 @@ function homeFinancialActivity_(state, visible, session) {
     else finalDecisions.set(key, event.id);
   }
   const audit = index(state.audit);
+  const linked = state.people.filter(person => person.userId === session.id);
+  const participantId = session.representedPerson?.id || (linked.length === 1 ? linked[0].id : "");
   const names = new Map(state.people.filter(person => person.userId).map(person => [person.userId, person.name]));
   return events.flatMap(event => {
     const d = event.data;
@@ -95,7 +93,8 @@ function homeFinancialActivity_(state, visible, session) {
       const proposal = proposals.get(key);
       const command = agreementEvent.command;
       if (command?.type === "RESPOND") {
-        const own = event.actor === session.id;
+        const own = (!session.representedPerson && event.actor === session.id) ||
+          (participantId && event.data.decisionAudit?.personId === participantId);
         if (!session.admin && !own) {
           // Al integrante se le muestra el resultado común, no los votos individuales ajenos.
           if (finalDecisions.get(key) !== event.id || !["approved", "rejected"].includes(version.status)) return [];
@@ -170,6 +169,8 @@ function homeFinancialActivity_(state, visible, session) {
       parties: [...new Set(entry.parties.filter(Boolean))],
       status: summary?.voided || event.type === "VOID" ? "voided" : decision || (entry.pending ? "pending" : "registered"),
       decidedAt: decision ? event.at : "",
+      ...((HOME_DECISIONS_.has(event.type) || d.decisionAudit) && (!d.decisionAudit || homeVisibleDecision_(event, session, participantId))
+        && { decisionAudit: homeVisibleDecision_(event, session, participantId) }),
       ...((!agreementEvent || session.admin || event.actor === session.id) && { note: summary?.note || "" }),
       ...(session.admin && { actorName: names.get(event.actor) || "", actorRef: event.actor }),
     }];
@@ -209,20 +210,22 @@ function homeHistoryRows_(entries, filters) {
 function homeGetHistory(token, input, requestedPage) {
   const session = homeSession_(token);
   const state = homeProject_(homeRead_());
-  const visible = homeVisible_(state, session, "compact");
-  const entries = homeFinancialActivity_(state, visible, session);
+  const viewer = homeRepresentationView_(state, session, input?.representedId);
+  const visible = homeVisible_(state, viewer, "compact");
+  const entries = homeFinancialActivity_(state, visible, viewer);
   const fields = ["type", "status", "person", "from", "to", "criterion"];
   const filters = Object.fromEntries(fields.map(field => [
     field, typeof input?.[field] === "string" ? input[field] : "",
   ]));
   const pageSize = 40;
-  const matching = homeHistoryRows_(entries, filters);
+  const requestedKey = typeof input?.requestKey === "string" && input.requestKey.length <= 220 ? input.requestKey : "";
+  const matching = homeHistoryRows_(requestedKey ? entries.filter(entry => entry.requestKey === requestedKey) : entries, filters);
   const pages = Math.max(1, Math.ceil(matching.length / pageSize));
   const page = Number.isSafeInteger(requestedPage) ? Math.max(1, Math.min(requestedPage, pages)) : 1;
   const rows = matching.slice((page - 1) * pageSize, page * pageSize);
   const requestKeys = new Set(rows.filter(row => row.requestKey && row.pending && !row.decidedAt)
     .map(row => row.requestKey));
-  const personal = new Map(requestKeys.size ? homeInboxRows_(visible)
+  const personal = new Map(requestKeys.size && !viewer.representedPerson ? homeInboxRows_(visible)
     .filter(row => row.scope === "personal" && requestKeys.has(row.key)).map(row => [row.key, row]) : []);
   return {
     rows: rows.map(row => personal.has(row.requestKey) && row.pending && !row.decidedAt

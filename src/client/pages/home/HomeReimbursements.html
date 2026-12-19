@@ -15,7 +15,7 @@
     if (action.decision) {
       const reason = form.reason.trim();
       if (action.decision === "reject" && (!reason || reason.length > 500)) {
-        throw new Error("Escribe un motivo de rechazo de hasta 500 caracteres.");
+        throw Object.assign(new Error("Escribe un motivo de rechazo de hasta 500 caracteres."), { field: "reason" });
       }
       return {
         paymentId: action.payment.id,
@@ -29,24 +29,24 @@
     }
     const amount = form.amount.trim().replace(",", ".");
     if (!/^\d+(\.\d{1,2})?$/.test(amount)) {
-      throw new Error("Ingresa un monto positivo con hasta dos decimales.");
+      throw Object.assign(new Error("Ingresa un monto positivo con hasta dos decimales."), { field: "amount" });
     }
     const [whole, fraction = ""] = amount.split(".");
     const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
     if (!Number.isSafeInteger(cents) || cents <= 0 || cents > obligation.available) {
-      throw new Error("El monto debe ser positivo y no superar el saldo disponible.");
+      throw Object.assign(new Error("El monto debe ser positivo y no superar el saldo disponible."), { field: "amount" });
     }
     const { date } = form;
     const instant = new Date(date + "T12:00:00Z");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(instant.getTime()) ||
         instant.toISOString().slice(0, 10) !== date ||
         date < obligation.reimbursement.earliestDate || date > today) {
-      throw new Error(obligation.loanId
+      throw Object.assign(new Error(obligation.loanId
         ? "La fecha debe estar entre la fecha del préstamo y hoy."
-        : "La fecha debe estar entre el pago al proveedor y hoy.");
+        : "La fecha debe estar entre el pago al proveedor y hoy."), { field: "date" });
     }
     const note = form.note.trim();
-    if (note.length > 500) throw new Error("La nota debe tener hasta 500 caracteres.");
+    if (note.length > 500) throw Object.assign(new Error("La nota debe tener hasta 500 caracteres."), { field: "note" });
     return { obligationId: obligation.id, amount, date, ...(note ? { note } : {}) };
   }
 
@@ -102,9 +102,11 @@
   }
 
   function HomeReimbursementDialog({ action, token, format, today, name, fallback, onClose, onResult, onFailure }) {
+    const representing = React.useContext(HomeRepresentationContext);
     const { obligation, payment, decision, title, trigger } = action;
     const copy = homeReimbursementCopy[decision || "declare"];
     const [form, setForm] = React.useState({ amount: "", date: today, note: "", reason: "" });
+    const directDecision = !representing && !!decision;
     const [payload, setPayload] = React.useState(null);
     const [pending, setPending] = React.useState(false);
     const [error, setError] = useHomeError();
@@ -114,7 +116,7 @@
     const summary = React.useRef(null);
     const confirm = React.useRef(null);
     React.useEffect(() => {
-      (payload ? summary : first).current?.focus();
+      if (payload) summary.current?.focus();
     }, [payload]);
     React.useEffect(() => {
       if (error && command.current && !pending) confirm.current?.focus();
@@ -129,20 +131,23 @@
       event.preventDefault();
       if (lock.current) return;
       setError("");
-      if (!payload) {
-        try {
-          setPayload(homeReimbursementPayload(action, form, today));
-        } catch (err) {
-          setError(err.message);
+      let submitted = payload;
+      if (!submitted && !command.current) {
+        try { submitted = homeReimbursementPayload(action, form, today); }
+        catch (err) {
+          if (!homeFieldFeedback.issue(event.currentTarget, err)) setError(err.message);
+          return;
         }
-        return;
+        if (!directDecision) { setPayload(submitted); return; }
       }
       if (!command.current) {
-        command.current = {
+        try {
+          command.current = homeRepresentationEnvelope({
           id: homeRequestId(),
           type: decision ? "REIMBURSEMENT_DECIDE" : "REIMBURSEMENT_DECLARE",
-          payload,
-        };
+          payload: submitted,
+        }, event.currentTarget, representing);
+        } catch (err) { setError(err.message); return; }
       }
       lock.current = true;
       setPending(true);
@@ -150,6 +155,7 @@
         const result = await homeRpc("homeExecute", token, command.current, format);
         onResult(result.state, copy.notice);
       } catch (err) {
+        if (err.outcome !== "unknown") command.current = null;
         if (!(await onFailure?.(err))) setError(err.message);
       } finally {
         lock.current = false;
@@ -160,9 +166,10 @@
     const entry = payment || obligation;
     return (
       <HomeDialog title={copy.title} busy={pending} onClose={onClose} trigger={trigger} returnFocusRef={fallback}>
-        <form onSubmit={submit} aria-busy={pending}>
+        <form className="home-dialog-form" onSubmit={submit} aria-busy={pending}>
+          <div className="home-form-body" data-home-dialog-scroll>
           {!payload ? (
-            <fieldset className="home-form">
+            <fieldset className="home-form" disabled={pending || !!command.current}>
               <div className="home-info" ref={decision === "confirm" ? first : undefined}
                 tabIndex={decision === "confirm" ? -1 : undefined}>
                 <strong>{title}{payment && " · " + homeMoney(payment.cents)}</strong>
@@ -174,25 +181,26 @@
               {!decision && (
                 <>
                   <div className="home-form-grid">
-                    <HomeField label="Monto en lempiras" hint="Puedes abonar hasta el saldo disponible.">
-                      <input ref={first} inputMode="decimal" required value={form.amount} onChange={change("amount")} />
+                    <HomeField label="Monto en lempiras" help="Puedes abonar hasta el saldo disponible.">
+                      <input ref={first} inputMode="decimal" required data-home-field="amount" value={form.amount} onChange={change("amount")} />
                     </HomeField>
                     <HomeField label="Fecha del abono"
                       hint={"Desde " + obligation.reimbursement.earliestDate + " hasta " + today + "."}>
-                      <input type="date" required value={form.date} min={obligation.reimbursement.earliestDate}
+                      <input type="date" required data-home-field="date" value={form.date} min={obligation.reimbursement.earliestDate}
                         max={today} onChange={change("date")} />
                     </HomeField>
                   </div>
                   <HomeField label="Nota (opcional)">
-                    <input type="text" maxLength={500} value={form.note} onChange={change("note")} />
+                    <input type="text" maxLength={500} data-home-field="note" value={form.note} onChange={change("note")} />
                   </HomeField>
                 </>
               )}
               {decision === "reject" && (
                 <HomeField label="Motivo del rechazo">
-                  <input ref={first} required maxLength={500} value={form.reason} onChange={change("reason")} />
+                  <input ref={first} required maxLength={500} data-home-field="reason" value={form.reason} onChange={change("reason")} />
                 </HomeField>
               )}
+              {directDecision && <p className="home-info">{copy.detail}</p>}
             </fieldset>
           ) : (
             <div className="home-review">
@@ -206,21 +214,24 @@
             </div>
           )}
           {error && <HomeNotice>{error}</HomeNotice>}
-          <div className="home-dialog-actions">
+          {payload && <HomeRepresentationFields locked={pending || !!command.current} />}
+          </div>
+          <footer className="home-dialog-actions">
             <button type="button" className="home-btn home-btn-light" disabled={pending}
               onClick={payload && !command.current ? () => { setPayload(null); setError(""); } : onClose}>
               {payload && !command.current ? "Volver a editar" : "Cerrar"}
             </button>
             <button type="submit" className="home-btn" disabled={pending} ref={confirm}>
-              {pending ? "Guardando…" : error && command.current ? "Reintentar envío" : payload ? copy.confirm : "Revisar datos"}
+              {pending ? "Guardando…" : error && command.current ? "Reintentar envío" : (payload || directDecision) ? copy.confirm : "Revisar datos"}
             </button>
-          </div>
+          </footer>
         </form>
       </HomeDialog>
     );
   }
 
   function HomeReimbursements({ format, tab, obligations, allObligations, payments, token, today, name, onState }) {
+    const representing = React.useContext(HomeRepresentationContext);
     const { balances, entries } = React.useMemo(() => homeReimbursementScope(tab, obligations, payments),
       [tab, obligations, payments]);
     const obligationNames = React.useMemo(() => new Map(allObligations.map(ob => [ob.id, ob.name])),
@@ -268,11 +279,13 @@
                 <small>{name(p.debtorId)} → {name(p.creditorId)} · <time dateTime={p.date}>{p.date}</time></small>
                 {p.note && <small>Nota: {p.note}</small>}
                 {p.reason && <small>Motivo: {p.reason}</small>}
+                <HomeDecisionDetails token={token} requestKey={"payment:"+p.id} />
+                <HomeRepresentedActions requestKey={"payment:"+p.id} />
               </div>
               <div className="home-right">
                 <strong>{homeMoney(p.cents)}</strong>
                 <HomeBadge tone={tone}>{label}</HomeBadge>
-                {p.canDecideReimbursement && (
+                {!representing && p.canDecideReimbursement && (
                   <div className="home-actions">
                     {["confirm", "reject"].map((decision) => (
                       <button type="button" key={decision}

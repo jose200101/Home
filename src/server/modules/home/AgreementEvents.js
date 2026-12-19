@@ -56,6 +56,10 @@ function homeAgreementLatestVersion_(agreement) {
 
 /** La cuenta y la persona son identidades diferentes; no aceptar un vínculo del cliente. */
 function homeAgreementMember_(state, session, activeOnly) {
+  if (session.representedPerson) {
+    const person = session.representedPerson;
+    return !activeOnly || person.active ? person : null;
+  }
   const matches = state.people.filter((person) => person.userId === session.id);
   if (matches.length > 1)
     throw new Error("La cuenta tiene una vinculación ambigua con integrantes.");
@@ -110,8 +114,9 @@ function homeAgreementCommand_(request, state, session) {
         previous.pending ||
         previous.active ||
         previous.history[previous.history.length - 1];
-      if (owner.createdBy !== session.id)
-        throw new Error("Solo quien registró la compra puede reenviar.");
+      const ownsPurchase = (member && owner.payerId === member.id) ||
+        (!session.representedPerson && owner.createdBy === session.id);
+      if (!ownsPurchase) throw new Error("Solo quien registró la compra puede reenviar.");
     }
     if (
       raw.kind === "occasional" &&
@@ -120,6 +125,13 @@ function homeAgreementCommand_(request, state, session) {
       throw new Error(
         "El identificador ya pertenece a un servicio recurrente.",
       );
+    if (session.representedPerson && raw.kind === "recurring") {
+      homeAdjustmentParty_(state, session, raw.participants.map(p => p?.personId));
+      if (previous) {
+        const current = previous.pending || previous.active || previous.history.at(-1);
+        homeAdjustmentParty_(state, session, (current?.participants || []).map(p => p.personId));
+      }
+    }
     const proposal = {
       resourceId,
       kind: raw.kind,
@@ -152,9 +164,15 @@ function homeAgreementCommand_(request, state, session) {
           homePerson_(state, participant.personId, true),
         );
       command = { type: "RESPOND", version: p.version, decision: p.decision };
-    } else if (request.type === "AGREEMENT_CANCEL")
+    } else if (request.type === "AGREEMENT_CANCEL") {
+      if (session.representedPerson) {
+        const pending = previous.pending;
+        const allowed = previous.kind === "occasional" ? [pending?.payerId]
+          : (pending?.participants || []).map(p => p.personId);
+        homeAdjustmentParty_(state, session, allowed);
+      }
       command = { type: "CANCEL", version: p.version };
-    else throw new Error("Comando de acuerdo desconocido.");
+    } else throw new Error("Comando de acuerdo desconocido.");
   }
   const next = homeAgreementApply_(previous, command, actor);
   return {
@@ -263,6 +281,14 @@ function homeAgreementsVisible_(state, session) {
     .filter(Boolean);
 }
 
+function homeAgreementSplitParticipants_(participants, mode) {
+  return participants.map(participant => ({
+    personId: participant.personId,
+    ...(mode === "percent" ? { value: (participant.basis / 100).toFixed(2) } : {}),
+    ...(mode === "amount" ? { value: (participant.cents / 100).toFixed(2) } : {}),
+  }));
+}
+
 /** Contrato interno para facturación futura; no escribe eventos ni crea obligaciones. */
 function homeApprovedAgreement_(state, resourceId, kind) {
   const agreement = state.agreements.find(
@@ -286,15 +312,7 @@ function homeApprovedAgreement_(state, resourceId, kind) {
       ? { amountCents: active.amountCents }
       : {}),
     ...(active.payerId ? { payerId: active.payerId } : {}),
-    participants: active.participants.map((participant) => ({
-      personId: participant.personId,
-      ...(active.mode === "percent"
-        ? { value: (participant.basis / 100).toFixed(2) }
-        : {}),
-      ...(active.mode === "amount"
-        ? { value: (participant.cents / 100).toFixed(2) }
-        : {}),
-    })),
+    participants: homeAgreementSplitParticipants_(active.participants, active.mode),
   };
 }
 

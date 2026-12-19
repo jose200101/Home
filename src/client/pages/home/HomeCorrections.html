@@ -13,7 +13,7 @@
       const { correction, kind } = action;
       if (!correction.canDecide) throw new Error("Esta corrección no está disponible para responder.");
       if (kind === "reject" && (!reason || reason.length > 500))
-        throw new Error("Escribe un motivo de rechazo de hasta 500 caracteres.");
+        throw Object.assign(new Error("Escribe un motivo de rechazo de hasta 500 caracteres."), { field: "reason" });
       return { correctionId: correction.id, version: correction.version, decision: kind,
         ...(kind === "reject" ? { reason } : {}) };
     }
@@ -21,10 +21,10 @@
     if (!ob.correctionOffer || ob.correctionOffer.blocked)
       throw new Error(ob.correctionOffer?.blocked || "La obligación no está disponible para corregir.");
     const parsed = homeCorrectionAmount(form.amount);
-    if (!parsed) throw new Error("Ingresa un importe válido entre L 0.00 y L 100,000,000.00, con hasta dos decimales.");
-    if (parsed.cents === (ob.effectiveCents ?? ob.cents)) throw new Error("El nuevo importe debe ser distinto del importe actual.");
-    if (parsed.cents < ob.correctionOffer.minimum) throw new Error("El importe no puede ser inferior al crédito ya aplicado.");
-    if (!reason || reason.length > 500) throw new Error("Escribe un motivo de hasta 500 caracteres.");
+    if (!parsed) throw Object.assign(new Error("Ingresa un importe válido entre L 0.00 y L 100,000,000.00, con hasta dos decimales."), { field: "amount" });
+    if (parsed.cents === (ob.effectiveCents ?? ob.cents)) throw Object.assign(new Error("El nuevo importe debe ser distinto del importe actual."), { field: "amount" });
+    if (parsed.cents < ob.correctionOffer.minimum) throw Object.assign(new Error("El importe no puede ser inferior al crédito ya aplicado."), { field: "amount" });
+    if (!reason || reason.length > 500) throw Object.assign(new Error("Escribe un motivo de hasta 500 caracteres."), { field: "reason" });
     return { obligationId: ob.id, amount: parsed.amount, expectedVersion: ob.correctionVersion || 0, reason };
   }
 </script>
@@ -58,9 +58,11 @@
   }
 
   function HomeCorrectionDialog({ action, token, format, name, fallback, onClose, onResult, onFailure }) {
+    const representing = React.useContext(HomeRepresentationContext);
     const { kind, obligation: ob, correction, label, trigger } = action;
     const copy = homeCorrectionActions[kind];
     const [form, setForm] = React.useState({ amount: "", reason: "" });
+    const directDecision = !representing && !!correction;
     const [payload, setPayload] = React.useState(null);
     const [busy, setBusy] = React.useState(false);
     const [error, setError] = useHomeError();
@@ -69,7 +71,7 @@
     const first = React.useRef(null);
     const summary = React.useRef(null);
     const confirm = React.useRef(null);
-    React.useEffect(() => { (payload ? summary : first).current?.focus(); }, [payload]);
+    React.useEffect(() => { if (payload) summary.current?.focus(); }, [payload]);
     React.useEffect(() => { if (error && envelope.current && !busy) confirm.current?.focus(); }, [error, busy]);
     const change = (key) => (event) => {
       const value = event.target.value;
@@ -79,14 +81,20 @@
       event.preventDefault();
       if (sending.current) return;
       setError("");
-      if (!payload) {
-        try { setPayload(homeCorrectionPayload(action, form)); }
-        catch (err) { setError(err.message); }
-        return;
+      let submitted = payload;
+      if (!submitted && !envelope.current) {
+        try { submitted = homeCorrectionPayload(action, form); }
+        catch (err) {
+          if (!homeFieldFeedback.issue(event.currentTarget, err)) setError(err.message);
+          return;
+        }
+        if (!directDecision) { setPayload(submitted); return; }
       }
-      if (!envelope.current) envelope.current = {
-        id: homeRequestId(), type: correction ? "CORRECTION_DECIDE" : "CORRECTION_PROPOSE", payload,
-      };
+      if (!envelope.current) try {
+          envelope.current = homeRepresentationEnvelope({
+        id: homeRequestId(), type: correction ? "CORRECTION_DECIDE" : "CORRECTION_PROPOSE", payload: submitted,
+      }, event.currentTarget, representing);
+        } catch (err) { setError(err.message); return; }
       sending.current = true;
       setBusy(true);
       try {
@@ -94,6 +102,7 @@
         const updated = kind === "accept" && result.state.corrections.find((entry) => entry.id === correction.id);
         onResult(result.state, updated?.status === "accepted" ? "Corrección aprobada y aplicada." : copy.notice);
       } catch (err) {
+        if (err.outcome !== "unknown") envelope.current = null;
         if (!(await onFailure?.(err))) setError(err.message);
       } finally {
         sending.current = false;
@@ -108,9 +117,10 @@
     const parties = <>Deudor: {name(entry.debtorId)} · Acreedor: {name(entry.creditorId)}</>;
     return (
       <HomeDialog title={copy.title} busy={busy} trigger={trigger} returnFocusRef={fallback} onClose={onClose}>
-        <form onSubmit={submit} aria-busy={busy}>
+        <form className="home-dialog-form" onSubmit={submit} aria-busy={busy}>
+          <div className="home-form-body" data-home-dialog-scroll>
           {!payload ? (
-            <fieldset className="home-form">
+            <fieldset className="home-form" disabled={busy || !!envelope.current}>
               <div className="home-info" ref={kind === "accept" ? first : undefined} tabIndex={kind === "accept" ? -1 : undefined}>
                 <strong>{label}</strong><br />{parties}
                 {correction && <><br />Versión {correction.version} · {correction.reason}</>}
@@ -118,11 +128,12 @@
               </div>
               {!correction && <HomeField label="Nuevo importe total en lempiras"
                 hint={ob.correctionOffer.minimum > 0 ? "Mínimo por crédito aplicado: " + homeMoney(ob.correctionOffer.minimum) : "Puedes ingresar cero si corresponde."}>
-                <input ref={first} required inputMode="decimal" value={form.amount} onChange={change("amount")} />
+                <input ref={first} required inputMode="decimal" data-home-field="amount" value={form.amount} onChange={change("amount")} />
               </HomeField>}
               {kind !== "accept" && <HomeField label={correction ? "Motivo del rechazo" : "Motivo de la corrección"}>
-                <input ref={correction ? first : undefined} required maxLength={500} value={form.reason} onChange={change("reason")} />
+                <input ref={correction ? first : undefined} required maxLength={500} data-home-field="reason" value={form.reason} onChange={change("reason")} />
               </HomeField>}
+              {directDecision && <p className="home-info">{copy.detail}</p>}
             </fieldset>
           ) : (
             <div className="home-review">
@@ -134,21 +145,24 @@
             </div>
           )}
           {error && <HomeNotice>{error}</HomeNotice>}
-          <div className="home-dialog-actions">
+          {payload && <HomeRepresentationFields locked={busy || !!envelope.current} />}
+          </div>
+          <footer className="home-dialog-actions">
             <button type="button" className="home-btn home-btn-light" disabled={busy}
               onClick={payload && !envelope.current ? () => { setPayload(null); setError(""); } : onClose}>
               {payload && !envelope.current ? "Volver a editar" : "Cerrar"}
             </button>
             <button type="submit" className="home-btn" disabled={busy} ref={confirm}>
-              {busy ? "Guardando…" : error && envelope.current ? "Reintentar envío" : payload ? copy.confirm : "Revisar datos"}
+              {busy ? "Guardando…" : error && envelope.current ? "Reintentar envío" : (payload || directDecision) ? copy.confirm : "Revisar datos"}
             </button>
-          </div>
+          </footer>
         </form>
       </HomeDialog>
     );
   }
 
-  function HomeCorrectionRecords({ title, records, name, labels, credits, onCredits, onAction }) {
+  function HomeCorrectionRecords({ token, title, records, name, labels, credits, onCredits, onAction }) {
+    const representing = React.useContext(HomeRepresentationContext);
     return (
       <div>
         <h3>{title}</h3>
@@ -163,6 +177,8 @@
                 <strong>{label}</strong>
                 <small>Deudor: {name(c.debtorId)} · Acreedor: {name(c.creditorId)}</small>
                 <small>Motivo: {c.reason}</small>
+                <HomeDecisionDetails token={token} requestKey={"correction:"+c.id} />
+                <HomeRepresentedActions requestKey={"correction:"+c.id} />
                 <small>Propuesta: <time dateTime={c.date}>{homeCorrectionTimestamp(c.date)}</time>
                   {c.decidedAt && <> · Resolución: <time dateTime={c.decidedAt}>{homeCorrectionTimestamp(c.decidedAt)}</time></>}
                 </small>
@@ -181,7 +197,7 @@
               <div className="home-right">
                 <HomeBadge tone={tone}>{status}</HomeBadge>
                 <HomeCorrectionAmounts original={c.originalCents} previous={c.previousCents} proposed={c.proposedCents} />
-                {c.canDecide && <div className="home-actions">
+                {!representing && c.canDecide && <div className="home-actions">
                   {["accept", "reject"].map((kind) => <button type="button" key={kind}
                     className={kind === "accept" ? "home-btn" : "home-btn home-btn-light"}
                     aria-label={homeCorrectionActions[kind].title + ": " + label}
@@ -202,7 +218,7 @@
     const [notice, setNotice] = React.useState("");
     const heading = React.useRef(null);
     const byId = new Map(data.obligations.map((ob) => [ob.id, ob]));
-    const matches = (ob) => tab === "history" || (tab === "charges" ? !!ob?.expenseKind : !!ob?.loanId);
+    const matches = (ob) => tab === "history" || (tab === "balances" && !!ob) || (tab === "charges" ? !!ob?.expenseKind : !!ob?.loanId);
     const offers = tab === "history" ? [] : obligations.filter((ob) => ob.correctionOffer && matches(ob));
     const records = data.corrections.filter((c) => {
       const ob = byId.get(c.obligationId);
@@ -218,10 +234,11 @@
       return (ob ? describe(ob) : "Corrección de obligación") + " · versión " + c.version;
     });
     const recordProps = { name, labels, credits, onCredits, onAction: setAction };
+    if (!offers.length && !records.length) return null;
     return (
       <section className="home-panel home-corrections">
         <h2 ref={heading} tabIndex={-1}>Correcciones</h2>
-        {!offers.length && !records.length && <p>Las correcciones requieren una obligación de un préstamo aceptado o de un gasto pagado. Las partes deben aceptar la propuesta.</p>}
+
         {notice && <HomeNotice onDismiss={() => setNotice("")}>{notice}</HomeNotice>}
         {offers.length > 0 && <div>
           <h3>Obligaciones para revisar</h3>
@@ -244,9 +261,9 @@
           ))}
         </div>}
         {records.some(c => c.status === "pending") &&
-          <HomeCorrectionRecords title="Propuestas pendientes" records={records.filter(c => c.status === "pending")} {...recordProps} />}
+          <HomeCorrectionRecords token={token} title="Propuestas pendientes" records={records.filter(c => c.status === "pending")} {...recordProps} />}
         {records.some(c => c.status !== "pending") &&
-          <HomeCorrectionRecords title="Historial de correcciones" records={records.filter(c => c.status !== "pending")} {...recordProps} />}
+          <HomeCorrectionRecords token={token} title="Historial de correcciones" records={records.filter(c => c.status !== "pending")} {...recordProps} />}
         {action && <HomeCorrectionDialog action={action} token={token} format={format} name={name} fallback={heading}
           onClose={() => setAction(null)}
           onResult={(state, message) => { onState(state); setNotice(message); setAction(null); }} />}

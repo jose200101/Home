@@ -46,3 +46,33 @@ test("ordena de la solicitud más antigua a la más reciente y conserva las fech
   assert.equal(rows[0].primary, "reject");
   assert.equal(rows[2].at, undefined);
 });
+
+test("la revisión del pago anterior coincide en Pendientes y Abonos y rechazar solo libera la reserva", () => {
+  const h = createHarness(), [ana, luis] = h.seed();
+  const debt = h.execute("DEBT", { name: "Compra anterior", debtorId: ana.id, creditorId: luis.id,
+    date: "2026-11-05", due: "2026-11-12", amount: "150.03" });
+  const obligationId = debt.state.obligations[0].id;
+  const payment = h.execute("PAYMENT", { obligationId, amount: "75.01", date: "2026-11-06" }, "ana");
+  const view = (view, section) => h.context.homeGetState("token-luis", { view, section });
+  const [row] = view("inbox", "personal").inboxRows;
+  const [direct] = view("debts", "reimbursements").payments;
+  assert.equal(row.kind, "legacyPayment");
+  assert.equal(row.concept, "Compra anterior");
+  assert.equal(direct.obligationName, row.concept);
+  for (const item of [row.payment, direct]) {
+    assert.equal(item.id, payment.id);
+    assert.equal(item.cents, 7501);
+    assert.equal(item.debtorId, ana.id);
+    assert.equal(item.creditorId, luis.id);
+  }
+  assert.equal(view("debts", "balances").obligations[0].reserved, 7501);
+  assert.throws(() => h.execute("REJECT", { paymentId: payment.id }, "luis"), /motivo/i);
+  const payload = { paymentId: payment.id, reason: "No recibido" };
+  assert.throws(() => h.execute("REJECT", payload, "maria"));
+  h.execute("REJECT", payload, "luis", "rechazo-anterior-001");
+  assert.equal(h.execute("REJECT", payload, "luis", "rechazo-anterior-001").duplicate, true);
+  const [balance] = view("debts", "balances").obligations;
+  assert.equal(balance.pending, 15003);
+  assert.equal(balance.reserved, 0);
+  assert.equal(view("inbox", "personal").inboxRows.length, 0);
+});

@@ -157,7 +157,8 @@ function homeExpenseProposal_(state, p, session, kind) {
       throw new Error(
         "La reutilización requiere una compra nueva sin reparto explícito.",
       );
-    const source = homeAgreementsVisible_(state, session).find(
+    const viewer = session.representedPerson ? { ...session, admin: false } : session;
+    const source = homeAgreementsVisible_(state, viewer).find(
       (item) => item.resourceId === p.reuseResourceId && item.active,
     );
     if (
@@ -306,6 +307,8 @@ function homeExpenseCommand_(request, state, events, session) {
   if (date > homeToday_() || due < date)
     throw new Error("Revisa las fechas de la factura.");
   const terms = homeApprovedAgreement_(state, resource.resourceId, "recurring");
+  if (session.representedPerson)
+    homeAdjustmentParty_(state, session, terms.participants.map(p => p.personId));
   if (p.version !== terms.version)
     throw new Error("La versión aprobada del reparto cambió.");
   const details = resource.versions.find(

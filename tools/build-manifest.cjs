@@ -64,6 +64,9 @@ module.exports = [
   ],
   ["src/client/app/_HomeTheme.html", "Frontend/_HomeTheme.html"],
   ["src/client/app/_HomeNotifications.html", "Frontend/_HomeNotifications.html"],
+  ["src/server/modules/home/HomeSuggestions.js", "Backend/HomeSuggestions.js"],
+  ["src/client/app/_HomeSuggestions.html", "Frontend/_HomeSuggestions.html"],
+  ["src/client/app/_HomeFormGuard.html", "Frontend/_HomeFormGuard.html"],
   ["src/client/app/_HomeRpc.html", "Frontend/_HomeRpc.html"],
   [
     "src/client/styles/_Styles.html",
@@ -154,6 +157,7 @@ module.exports = [
   ["src/server/modules/home/HomeActivity.js", "Backend/HomeActivity.js"],
   ["src/shared/home/DashboardModel.js", "Backend/domain/DashboardModel.js"],
   ["src/shared/home/InboxModel.js", "Backend/domain/InboxModel.js"],
+  ["src/server/modules/home/HomeDecisionAudit.js", "Backend/HomeDecisionAudit.js"],
   ["src/server/modules/home/HomeModuleViews.js", "Backend/HomeModuleViews.js"],
   ["src/client/pages/home/HomeInbox.html", "Frontend/views/HomeInbox.html"],
   ["src/client/pages/home/HomeHistory.html", "Frontend/views/HomeHistory.html"],

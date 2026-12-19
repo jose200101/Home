@@ -52,7 +52,7 @@ function homeCorrectionObligation_(ob) {
 }
 
 function homeCorrectionsVisible_(state, result, session, includeOffers = true) {
-  if (session.admin && includeOffers) {
+  if ((session.admin || session.representedPerson) && includeOffers) {
     result.obligations = result.obligations.map((ob) => {
       if (!homeCorrectionObligation_(ob)) return ob;
       const minimum = ob.appliedCreditCents || 0;
@@ -81,6 +81,8 @@ function homeCorrectionCommand_(request, state, session) {
       (o) => o.id === p.obligationId && homeCorrectionObligation_(o),
     );
     if (!ob) throw new Error("Obligación no disponible para corrección.");
+    if (session.representedPerson)
+      homeAdjustmentParty_(state, session, [ob.debtorId, ob.creditorId]);
     if (ob.pendingCorrectionId)
       throw new Error("Ya existe una corrección pendiente.");
     if (p.expectedVersion !== (ob.correctionVersion || 0))

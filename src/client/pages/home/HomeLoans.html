@@ -19,13 +19,13 @@
     const name = form.name.trim();
     const amount = form.amount.trim().replace(",", ".");
     if (!debtors.some((person) => person.id === debtorId)) {
-      throw new Error("Selecciona otro integrante activo.");
+      throw Object.assign(new Error("Selecciona otro integrante activo."), { field: "debtorId" });
     }
     if (!name || name.length > 500) {
-      throw new Error("Escribe un concepto de hasta 500 caracteres.");
+      throw Object.assign(new Error("Escribe un concepto de hasta 500 caracteres."), { field: "name" });
     }
     if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0 || Number(amount) > 100000000) {
-      throw new Error("Ingresa un monto entre L 0.01 y L 100,000,000.00, con hasta dos decimales y sin separadores de miles.");
+      throw Object.assign(new Error("Ingresa un monto entre L 0.01 y L 100,000,000.00, con hasta dos decimales y sin separadores de miles."), { field: "amount" });
     }
     const validDate = (value) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -33,10 +33,10 @@
       return Number.isFinite(instant.getTime()) && instant.toISOString().slice(0, 10) === value;
     };
     if (!validDate(date) || date > today) {
-      throw new Error("La fecha del préstamo debe ser válida y no puede ser posterior a hoy.");
+      throw Object.assign(new Error("La fecha del préstamo debe ser válida y no puede ser posterior a hoy."), { field: "date" });
     }
     if (due && (!validDate(due) || due < date)) {
-      throw new Error("La fecha acordada de pago debe ser igual o posterior a la del préstamo.");
+      throw Object.assign(new Error("La fecha acordada de pago debe ser igual o posterior a la del préstamo."), { field: "due" });
     }
     return { debtorId, name, amount, date, ...(due ? { due } : {}) };
   }
@@ -70,18 +70,21 @@
     </>;
   }
 
-  function HomeLoanList({ title, empty, loans, name, onDecision }) {
+  function HomeLoanList({ token, title, empty, loans, name, onDecision }) {
+    const representing = React.useContext(HomeRepresentationContext);
     return (
       <section className="home-panel home-loan-list">
         <h3>{title}</h3>
         {!loans.length && <p>{empty}</p>}
         {loans.map((loan) => {
-          const actions = loan.allowedDecisions || [];
+          const actions = representing ? [] : loan.allowedDecisions || [];
           const [label, tone] = homeLoanStatus[loan.status];
           return (
             <article className="home-list-row" key={loan.id} aria-label={loan.name}>
               <div>
                 <strong>{loan.name}</strong>
+                <HomeDecisionDetails token={token} requestKey={"loan:"+loan.id} />
+                <HomeRepresentedActions requestKey={"loan:"+loan.id} />
                 <small><HomeLoanDetails loan={loan} name={name} /></small>
                 {loan.reason && <small>Motivo: {loan.reason}</small>}
               </div>
@@ -111,8 +114,10 @@
   }
 
   function HomeLoanDialog({ action, token, format, today, debtors, me, name, onClose, onResult, onFailure, returnFocusRef }) {
+    const representing = React.useContext(HomeRepresentationContext);
     const decision = homeLoanDecision[action.decision];
     const [form, setForm] = React.useState({ debtorId: "", name: "", amount: "", date: today, due: "", reason: "" });
+    const directDecision = !representing && !!decision;
     const [payload, setPayload] = React.useState(null);
     const [busy, setBusy] = React.useState(false);
     const [error, setError] = useHomeError();
@@ -123,7 +128,6 @@
     const confirm = React.useRef(null);
     React.useEffect(() => {
       if (payload) reviewHeading.current?.focus();
-      else firstField.current?.focus();
     }, [payload]);
     React.useEffect(() => {
       if (error && request.current && !busy) confirm.current?.focus();
@@ -141,18 +145,21 @@
       event.preventDefault();
       if (sending.current) return;
       setError("");
-      if (!payload) {
-        try {
-          setPayload(decision
+      let submitted = payload;
+      if (!submitted && !request.current) {
+        try { submitted = decision
             ? { loanId: action.loan.id, decision: action.decision, reason: form.reason.trim() }
-            : homeLoanRequestPayload(form, debtors, today));
-        } catch (err) {
-          setError(err.message);
+            : homeLoanRequestPayload(form, debtors, today); }
+        catch (err) {
+          if (!homeFieldFeedback.issue(event.currentTarget, err)) setError(err.message);
+          return;
         }
-        return;
+        if (!directDecision) { setPayload(submitted); return; }
       }
       if (!request.current) {
-        request.current = { id: homeRequestId(), type: decision ? "LOAN_DECIDE" : "LOAN_REQUEST", payload };
+        try {
+          request.current = homeRepresentationEnvelope({ id: homeRequestId(), type: decision ? "LOAN_DECIDE" : "LOAN_REQUEST", payload: submitted }, event.currentTarget, representing);
+        } catch (err) { setError(err.message); return; }
       }
       sending.current = true;
       setBusy(true);
@@ -160,6 +167,7 @@
         const result = await homeRpc("homeExecute", token, request.current, format);
         onResult(result.state, decision?.notice || "Solicitud enviada.");
       } catch (err) {
+        if (err.outcome !== "unknown") request.current = null;
         if (!(await onFailure?.(err))) setError(err.message);
       } finally {
         sending.current = false;
@@ -173,9 +181,10 @@
         title={decision?.title || "Solicitar préstamo"} busy={busy} onClose={onClose}
         returnFocusRef={returnFocusRef} trigger={action.trigger}
       >
-        <form onSubmit={submit} aria-busy={busy}>
+        <form className="home-dialog-form" onSubmit={submit} aria-busy={busy}>
+          <div className="home-form-body" data-home-dialog-scroll>
           {!payload && (
-            <fieldset className="home-form" disabled={busy}>
+            <fieldset className="home-form" disabled={busy || !!request.current}>
               {decision ? (
                 <>
                   <div className="home-info" ref={firstField} tabIndex={-1}>
@@ -185,30 +194,30 @@
                   </div>
                   {action.decision !== "accept" && (
                     <HomeField label="Motivo (opcional)">
-                      <input type="text" maxLength={500} value={form.reason} onChange={change("reason")} />
+                      <input type="text" maxLength={500} data-home-field="reason" value={form.reason} onChange={change("reason")} />
                     </HomeField>
                   )}
                 </>
               ) : (
                 <>
                   <HomeField label="Deudor" hint={"Acreedor: " + name(me)}>
-                    <select ref={firstField} required value={form.debtorId} onChange={change("debtorId")}>
+                    <select ref={firstField} required data-home-field="debtorId" value={form.debtorId} onChange={change("debtorId")}>
                       <option value="">Selecciona un integrante</option>
                       {debtors.map((person) => <option value={person.id} key={person.id}>{person.name}</option>)}
                     </select>
                   </HomeField>
                   <HomeField label="Concepto">
-                    <input type="text" required maxLength={500} value={form.name} onChange={change("name")} />
+                    <input type="text" required maxLength={500} data-home-suggest="description" data-home-field="name" value={form.name} onChange={change("name")} />
                   </HomeField>
-                  <HomeField label="Monto en lempiras" hint="Hasta dos decimales, sin separadores de miles.">
-                    <input required inputMode="decimal" value={form.amount} onChange={change("amount")} />
+                  <HomeField label="Monto en lempiras" help="Hasta dos decimales, sin separadores de miles.">
+                    <input required inputMode="decimal" data-home-field="amount" value={form.amount} onChange={change("amount")} />
                   </HomeField>
                   <div className="home-form-grid">
                     <HomeField label="Fecha del préstamo">
-                      <input type="date" required max={today} value={form.date} onChange={change("date")} />
+                      <input type="date" required max={today} data-home-field="date" value={form.date} onChange={change("date")} />
                     </HomeField>
                     <HomeField label="Fecha acordada de pago (opcional)">
-                      <input type="date" min={form.date} value={form.due} onChange={change("due")} />
+                      <input type="date" min={form.date} data-home-field="due" value={form.due} onChange={change("due")} />
                     </HomeField>
                   </div>
                 </>
@@ -225,16 +234,18 @@
             </div>
           )}
           {error && <HomeNotice>{error}</HomeNotice>}
-          <div className="home-dialog-actions">
+          {payload && <HomeRepresentationFields locked={busy || !!request.current} />}
+          </div>
+          <footer className="home-dialog-actions">
             <button type="button" className="home-btn home-btn-light" disabled={busy}
               onClick={payload && !request.current ? edit : onClose}>
               {payload && !request.current ? "Volver a editar" : "Cerrar"}
             </button>
             <button type="submit" className="home-btn" disabled={busy} ref={confirm}>
               {busy ? "Guardando…" : error && request.current ? "Reintentar envío"
-                : payload ? decision?.confirm || "Confirmar y enviar" : "Revisar datos"}
+                : (payload || directDecision) ? decision?.confirm || "Confirmar y enviar" : "Revisar datos"}
             </button>
-          </div>
+          </footer>
         </form>
       </HomeDialog>
     );
@@ -250,8 +261,7 @@
       <>
         <div className="home-section-head">
           <div>
-            <h2 tabIndex={-1} ref={heading}>Solicitudes de préstamo</h2>
-            <p>La deuda se crea cuando el deudor acepta la solicitud.</p>
+            <p tabIndex={-1} ref={heading}>La deuda se crea cuando el deudor acepta.</p>
           </div>
           {debtors.length > 0 && (
             <button className="home-btn" type="button" onClick={(event) => setAction({ trigger: event.currentTarget })}>
@@ -262,10 +272,11 @@
         {!me && <p className="home-info">Para solicitar o aceptar préstamos, tu cuenta debe estar vinculada a un integrante activo.</p>}
         {me && !debtors.length && <p className="home-info">Hace falta otro integrante activo para solicitar un préstamo.</p>}
         {notice && <HomeNotice onDismiss={() => setNotice("")}>{notice}</HomeNotice>}
-        <HomeLoanList title="Solicitudes recibidas" empty="No hay solicitudes recibidas pendientes en esta vista." loans={groups.received} {...listProps} />
-        <HomeLoanList title="Solicitudes enviadas" empty="No hay solicitudes enviadas pendientes en esta vista." loans={groups.sent} {...listProps} />
-        {!!groups.other.length && <HomeLoanList title="Otras solicitudes pendientes" loans={groups.other} {...listProps} />}
-        <HomeLoanList title="Historial de solicitudes" empty="Las solicitudes resueltas aparecerán aquí." loans={groups.history} {...listProps} />
+        {!Object.values(groups).some(loans => loans.length) && <p>Sin préstamos para esta selección.</p>}
+        {!!groups.received.length && <HomeLoanList token={token} title="Solicitudes recibidas" loans={groups.received} {...listProps} />}
+        {!!groups.sent.length && <HomeLoanList token={token} title="Solicitudes enviadas" loans={groups.sent} {...listProps} />}
+        {!!groups.other.length && <HomeLoanList token={token} title="Otras solicitudes pendientes" loans={groups.other} {...listProps} />}
+        {!!groups.history.length && <HomeLoanList token={token} title="Solicitudes resueltas" loans={groups.history} {...listProps} />}
         {action && <HomeLoanDialog
           action={action} token={token} format={format} today={data.today} debtors={debtors} me={me} name={name}
           returnFocusRef={heading} onClose={() => setAction(null)}

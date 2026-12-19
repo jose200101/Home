@@ -176,7 +176,7 @@
       if (sending.current) return;
       const fields = new FormData(event.currentTarget);
       if (fields.get("nuevo") !== fields.get("confirmar")) {
-        setError("Las contraseñas nuevas no coinciden.");
+        homeFieldFeedback.show(event.currentTarget.elements.confirmar, "Las contraseñas nuevas no coinciden.");
         return;
       }
       sending.current = true;
@@ -193,7 +193,8 @@
       }
     }
 
-    return <form onSubmit={submit} className="home-form">
+    return <form onSubmit={submit} className={required ? "home-form" : "home-dialog-form"}>
+      <div className={required ? "home-form-fields" : "home-form-body"} data-home-dialog-scroll>
       {required && <p>Cambia tu contraseña temporal para acceder a HOME.</p>}
       <HomeField label="Contraseña actual">
         <input name="actual" type="password" autoComplete="current-password" required />
@@ -205,23 +206,32 @@
         <input name="confirmar" type="password" autoComplete="new-password" required minLength={12} maxLength={72} />
       </HomeField>
       {error && <p role="alert">{error}</p>}
-      <button className="home-btn" disabled={busy}>{busy ? "Guardando…" : "Cambiar contraseña"}</button>
-      <button type="button" className="home-btn home-btn-light" disabled={busy} onClick={onClose}>
-        {required ? "Cerrar sesión" : "Cancelar"}
-      </button>
+      </div>
+      <footer className={required ? "home-actions" : "home-dialog-actions"}>
+        <button type="button" className="home-btn home-btn-light" disabled={busy} onClick={onClose}>
+          {required ? "Cerrar sesión" : "Cancelar"}
+        </button>
+        <button className="home-btn" disabled={busy}>{busy ? "Guardando…" : "Cambiar contraseña"}</button>
+      </footer>
     </form>;
   }
 
   const homePages = [
-    { id: "summary", label: "Inicio", icon: "bi-house" },
-    { id: "charges", label: "Gastos", icon: "bi-receipt" },
-    { id: "debts", label: "Préstamos", icon: "bi-arrow-left-right" },
-    { id: "credits", label: "Créditos", icon: "bi-wallet2", secondary: true },
-    { id: "history", label: "Historial", icon: "bi-clock-history", secondary: true },
-    { id: "inbox", label: "Mis pendientes", icon: "bi-inbox", secondary: true },
-    { id: "people", label: "Integrantes", icon: "bi-people", secondary: true },
-    { id: "settings", label: "Configuración", icon: "bi-gear", secondary: true, admin: true },
+    { id: "summary", label: "Inicio", icon: "bi-house", title: "Resumen financiero" },
+    { id: "charges", label: "Gastos", icon: "bi-receipt", group: "charges", section: "purchases", title: "Compras ocasionales" },
+    { id: "services", label: "Servicios", group: "charges", section: "services", title: "Servicios recurrentes" },
+    { id: "invoices", label: "Facturas", group: "charges", section: "invoices" },
+    { id: "debts", label: "Cuentas", icon: "bi-wallet2", group: "debts", section: "loans", title: "Préstamos" },
+    { id: "balances", label: "Deudas", group: "debts", section: "balances" },
+    { id: "reimbursements", label: "Abonos", group: "debts", section: "reimbursements" },
+    { id: "credits", label: "Créditos", group: "debts", section: "credits", view: "credits" },
+    { id: "inbox", label: "Pendientes", icon: "bi-inbox" },
+    { id: "people", label: "Integrantes", icon: "bi-people", more: true },
+    { id: "history", label: "Historial", icon: "bi-clock-history", more: true },
+    { id: "settings", label: "Configuración", icon: "bi-gear", more: true, admin: true },
   ];
+  const homePrimaryPages = ["summary", "charges", "debts", "inbox"];
+  const homeSectionLabels = { purchases: "Compras", loans: "Préstamos" };
   const legacyPages = [
     { id: "legacyPeople", label: "Personas anteriores", icon: "bi-people", views: [
       ["Personas", PersonasView], ["Usuarios", UsuariosView],
@@ -236,7 +246,7 @@
 
   function HomeNavigationItem({ page, current, onNavigate }) {
     return (
-      <button type="button" className={"home-nav-item" + (page.secondary ? " home-nav-secondary" : "")}
+      <button type="button" className="home-nav-item"
         aria-current={current === page.id ? "page" : undefined}
         onClick={() => onNavigate(page.id)}>
         <i className={"bi " + page.icon} aria-hidden="true" />
@@ -248,6 +258,7 @@
   function ProtectedApp({ user, token, initial, onLogout, onPasswordChanged }) {
     const admin = ["admin", "administrador", "propietario", "super_admin"].includes(String(user?.rol || "").trim().toLowerCase());
     const [page, setPage] = React.useState("summary");
+    const [representation, setRepresentative] = React.useState(null);
     const [firstState, setFirstState] = React.useState(initial);
     const [more, setMore] = React.useState(false);
     const [passwordDialog, setPasswordDialog] = React.useState(false);
@@ -256,17 +267,33 @@
     const main = React.useRef(null);
     const moreButton = React.useRef(null);
     const moveFocus = React.useRef(false);
-    const legacy = admin && legacyPages.find((item) => item.id === page);
-    const visiblePages = homePages.filter((item) => !item.admin || admin);
+    const legacy = admin && !representation && legacyPages.find((item) => item.id === page);
+    const visiblePages = homePages.filter(item => !item.admin || (admin && !representation));
+    const route = visiblePages.find(item => item.id === page) || homePages[0];
+    const primary = route.group || route.id;
+    const sectionPages = route.group ? visiblePages.filter(item => item.group === route.group) : [];
     const currentLegacyTab = legacyTab[page] || 0;
     const LegacyView = legacy ? legacy.views[currentLegacyTab][1] : null;
     React.useEffect(() => { setFirstState(null); }, []);
+    React.useEffect(() => homeSuggestions.initialize(token), [token]);
+
+    function changeRepresentation(person) {
+      if (!admin) return;
+      homeFormGuard.proceed(() => {
+        setMore(false);
+        moveFocus.current = true;
+        setRepresentative(person);
+        setPage(person ? "summary" : "people");
+      });
+    }
 
     function navigate(id) {
-      setMore(false);
-      if (id === page) return;
-      moveFocus.current = true;
-      setPage(id);
+      if (id === page) { setMore(false); return; }
+      homeFormGuard.proceed(() => {
+        setMore(false);
+        moveFocus.current = true;
+        setPage(id);
+      });
     }
 
     React.useEffect(() => {
@@ -277,17 +304,18 @@
     }, [page]);
 
     return (
+      <HomeRepresentationContext.Provider value={representation}>
       <div className="home-layout">
         <a className="home-skip" href="#home-main">Saltar al contenido</a>
         <aside className="home-sidebar">
           <div className="home-brand"><i className="bi bi-house-heart" aria-hidden="true" /> Home</div>
           <nav className="home-nav" aria-label="Navegación principal">
-            {visiblePages.map((item) => (
-              <HomeNavigationItem key={item.id} page={item} current={page} onNavigate={navigate} />
+            {visiblePages.filter(item => homePrimaryPages.includes(item.id)).map((item) => (
+              <HomeNavigationItem key={item.id} page={item} current={primary} onNavigate={navigate} />
             ))}
             <button ref={moreButton} type="button" className="home-nav-item home-nav-more"
               aria-haspopup="dialog" aria-expanded={more}
-              aria-current={legacy || visiblePages.some((item) => item.secondary && item.id === page) ? "location" : undefined}
+              aria-current={legacy || route.more ? "location" : undefined}
               onClick={() => setMore(true)}>
               <i className="bi bi-three-dots" aria-hidden="true" />
               <span>Más</span>
@@ -296,11 +324,19 @@
         </aside>
         <main id="home-main" ref={main} tabIndex={-1} className="home-main">
           <div className="home-topbar">
+            {representation && <div className="home-representation-bar" role="status">
+              <strong>En representación de {representation.name}</strong>
+              <button type="button" className="home-link" onClick={() => changeRepresentation(null)}>Salir de representación</button>
+            </div>}
             <span className="home-topbar-brand"><i className="bi bi-house-heart" aria-hidden="true" /> Home</span>
             <span className="home-account"><i className="bi bi-person-circle" aria-hidden="true" /> {user?.nombreCompleto || user?.nombre_usuario}</span>
             <HomeThemeSelect />
           </div>
           <div className="home-content">
+            {sectionPages.length > 0 && <nav className="home-subnav" aria-label={route.group === "charges" ? "Vistas de gastos" : "Vistas de cuentas"}>
+              {sectionPages.map(item => <button key={item.id} type="button" aria-current={page === item.id ? "page" : undefined}
+                onClick={() => navigate(item.id)}>{homeSectionLabels[item.section] || item.label}</button>)}
+            </nav>}
             {legacy ? (
               <div className="home-legacy">
                 <h1>{legacy.label}</h1>
@@ -308,7 +344,7 @@
                   {legacy.views.map(([label], index) => (
                     <button type="button" key={label} className="home-btn home-btn-light"
                       aria-current={index === currentLegacyTab ? "page" : undefined}
-                      onClick={() => setLegacyTab((tabs) => ({ ...tabs, [page]: index }))}>
+                      onClick={() => homeFormGuard.proceed(() => setLegacyTab(tabs => ({ ...tabs, [page]: index })))}>
                       {label}
                     </button>
                   ))}
@@ -316,7 +352,9 @@
                 <LegacyView user={user} />
               </div>
             ) : (
-              <HomeCuentasView token={token} tab={page} setTab={navigate} initial={firstState} />
+              <HomeCuentasView key={representation?.id || "personal"} token={token}
+                tab={route.view || route.group || route.id} section={route.section} title={route.title || route.label} setTab={navigate}
+                initial={representation ? null : firstState} setRepresentation={changeRepresentation} />
             )}
           </div>
         </main>
@@ -325,11 +363,11 @@
             <div className="home-menu">
               <nav className="home-menu-secondary" aria-label="Secciones adicionales">
                 <h3>Secciones</h3>
-                {visiblePages.filter((item) => item.secondary).map((item) => (
+                {visiblePages.filter((item) => item.more).map((item) => (
                   <HomeNavigationItem key={item.id} page={item} current={page} onNavigate={navigate} />
                 ))}
               </nav>
-              {admin && (
+              {admin && !representation && (
                 <nav aria-label="Módulos anteriores">
                   <h3>Módulos anteriores</h3>
                   {legacyPages.map((item) => (
@@ -345,7 +383,7 @@
                 </button>
                 {logoutError && <p role="alert">{logoutError}</p>}
                 <button type="button" className="home-nav-item" onClick={() => {
-                  onLogout().catch(() => setLogoutError("No se pudo cerrar la sesión. Intenta nuevamente."));
+                  homeFormGuard.proceed(() => onLogout().catch(() => setLogoutError("No se pudo cerrar la sesión. Intenta nuevamente.")));
                 }}>
                   <i className="bi bi-box-arrow-right" aria-hidden="true" />
                   <span>Cerrar sesión</span>
@@ -358,6 +396,7 @@
           <HomePasswordForm token={token} onChanged={onPasswordChanged} onClose={() => setPasswordDialog(false)} />
         </HomeDialog>}
       </div>
+      </HomeRepresentationContext.Provider>
     );
   }
 

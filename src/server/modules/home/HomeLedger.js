@@ -22,6 +22,7 @@ function homeActor_(user) {
     id: String(user.id),
     nombre: user.nombreCompleto || user.nombre_usuario,
     admin: homeIsAdminRole_(user.rol),
+    role: String(user.rol || "").trim(),
   };
 }
 
@@ -352,8 +353,8 @@ function homePlan_(obligations) {
   return plan;
 }
 
-function homeVisible_(state, session, format) {
-  const me = state.people.find((p) => p.userId === session.id && p.active);
+function homeVisible_(state, session, format, includeInbox = true) {
+  const me = session.representedPerson || state.people.find((p) => p.userId === session.id && p.active);
   const result = Object.assign({}, state, {
     admin: session.admin,
     me: me ? me.id : "",
@@ -363,8 +364,8 @@ function homeVisible_(state, session, format) {
   if (format !== "summary") result.expenseResources = homeExpenseResourcesVisible_(state, result.agreements);
   if (!session.admin) {
     const id = me ? me.id : "__unlinked__";
-    const linked = state.expenseResources.length || state.loans.length
-      ? homeAgreementMember_(state, session, false) : null;
+    const linked = session.representedPerson || (state.expenseResources.length || state.loans.length
+      ? homeAgreementMember_(state, session, false) : null);
     const personId = (item) => homeUsesParticipantPayments_(item) && linked ? linked.id : id;
     result.loans = linked ? state.loans.filter(
       (loan) => loan.debtorId === linked.id || loan.creditorId === linked.id,
@@ -389,6 +390,10 @@ function homeVisible_(state, session, format) {
         }),
       );
     result.templates = [];
+    if (session.representedPerson) {
+      const visibleResources = new Set(result.agreements.map(agreement => agreement.resourceId));
+      result.templates = state.templates.filter(template => visibleResources.has(template.id));
+    }
     result.audit = [];
     result.people = state.people.map((p) => ({
       id: p.id,
@@ -403,7 +408,7 @@ function homeVisible_(state, session, format) {
   homeCreditsVisible_(state, result, session, format !== "summary");
   homeCorrectionsVisible_(state, result, session, format !== "summary");
   result.creditTotals = homeCreditTotals_(result.credits);
-  if (format !== "summary") result.inbox = homeInboxMetadata_(state, result, session);
+  if (format !== "summary" && includeInbox) result.inbox = homeInboxMetadata_(state, result, session);
   if (format !== "compact" && format !== "summary") result.activity = homeFinancialActivity_(state, result, session);
   return result;
 }
@@ -579,12 +584,12 @@ function homeCommand_(request, state, events, session) {
     if (!ob) throw new Error("La obligación no existe.");
     if (homeUsesParticipantPayments_(ob))
       throw new Error("Usa el comando de reembolsos para esta obligación.");
-    const me = state.people.find(
-      (person) => person.userId === session.id && person.active,
+    const me = session.representedPerson || state.people.find(
+      person => person.userId === session.id && person.active,
     );
-    if (!session.admin && (!me || ob.debtorId !== me.id))
+    if ((!session.admin || session.representedPerson) && (!me || ob.debtorId !== me.id))
       throw new Error("Solo puedes registrar pagos de tus obligaciones.");
-    if (!session.admin && !ob.creditorId)
+    if ((!session.admin || session.representedPerson) && !ob.creditorId)
       throw new Error("Un administrador debe registrar el pago al proveedor.");
     const cents = homeCents_(p.amount);
     if (cents > ob.pending - ob.reserved)
@@ -610,15 +615,14 @@ function homeCommand_(request, state, events, session) {
       (v) => v.id === p.paymentId && v.status === "pending" && !homeUsesParticipantPayments_(v),
     );
     if (!payment) throw new Error("El pago ya fue atendido o no existe.");
-    const me = state.people.find(
-      (person) => person.userId === session.id && person.active,
-    );
-    if (!session.admin && (!me || payment.creditorId !== me.id))
+    const me = homeAgreementMember_(state, session, true);
+    if (payment.creditorId ? me?.id !== payment.creditorId : !session.admin || session.representedPerson)
       throw new Error(
         "Solo quien recibe el dinero puede confirmar o rechazar este pago.",
       );
     return {
       paymentId: payment.id,
+      creditorId: payment.creditorId,
       reason: homeText_(
         p.reason || (type === "CONFIRM" ? "Recepción confirmada" : ""),
         "Motivo",
@@ -693,7 +697,7 @@ function homeExecute(token, request, format) {
   const reimbursement = request && homeIsReimbursementType_(request.type);
   const loan = request && homeIsLoanType_(request.type);
   const adjustment = request && (homeIsCorrectionType_(request.type) || homeIsCreditType_(request.type));
-  const versioned = expense || agreement || reimbursement || loan || adjustment;
+  const versioned = expense || agreement || reimbursement || loan || adjustment || HOME_DECISIONS_.has(request?.type);
   if (versioned && typeof request.id !== "string")
     throw new Error("Identificador de operación inválido.");
   if (!request || !/^[a-zA-Z0-9_-]{12,100}$/.test(String(request.id || "")))
@@ -701,32 +705,38 @@ function homeExecute(token, request, format) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    if (versioned) session = homeSession_(token);
+    if (versioned || request.representation !== undefined) session = homeSession_(token);
     const ss = conexion_();
     let sh = ss.getSheetByName(HOME_SHEET_);
     const events = homeRead_(sh);
+    const state = homeProject_(events);
+    const representation = homeRepresentation_(request, state, session);
+    if (format?.representedId && format.representedId !== representation?.person.id)
+      throw new Error("Selecciona el integrante que corresponde a la representación.");
+    const authorized = representation ? { ...session, representedPerson: representation.person } : session;
+    const representationJson = representation ? JSON.stringify(request.representation) : undefined;
     const previous = events.find((e) => e.id === request.id);
     if (previous) {
       if (previous.actor !== session.id || previous.type !== request.type)
         throw new Error("Identificador de operación ya utilizado.");
-      if (previous.data.requestJson !== JSON.stringify(request.payload || {}))
+      if (previous.data.requestJson !== JSON.stringify(request.payload || {}) ||
+          previous.data.representationJson !== representationJson)
         throw new Error(
           "La operación original ya está registrada. Actualiza las cuentas antes de registrar datos diferentes.",
         );
-      const state = homeProject_(events);
       if (request.type === "EXPENSE_PAY" &&
-          homeAgreementMember_(state, session, true)?.id !== previous.data.payerId)
+          homeAgreementMember_(state, authorized, true)?.id !== previous.data.payerId)
         throw new Error("Solo puedes registrar un pago que realizaste tú.");
       if (reimbursement)
-        homeReimbursementAccess_(state, session, previous.type === "REIMBURSEMENT_DECLARE"
+        homeReimbursementAccess_(state, authorized, previous.type === "REIMBURSEMENT_DECLARE"
           ? previous.data.debtorId : previous.data.creditorId);
       if (loan)
-        homeLoanAccess_(state, session, previous.type === "LOAN_REQUEST"
+        homeLoanAccess_(state, authorized, previous.type === "LOAN_REQUEST"
           ? previous.data.creditorId : previous.data.personId, false);
       if (adjustment) {
         if (previous.type === "CORRECTION_PROPOSE") {
           if (!session.admin) throw new Error("Esta operación requiere administrador.");
-        } else homeAdjustmentParty_(state, session, [previous.data.personId]);
+        } else homeAdjustmentParty_(state, authorized, [previous.data.personId]);
       }
       return {
         ok: true,
@@ -735,8 +745,10 @@ function homeExecute(token, request, format) {
         state: homeResponseState_(state, session, format),
       };
     }
-    const state = homeProject_(events);
-    const data = homeCommand_(request, state, events, session);
+    // Una decisión ya registrada no necesita volver a figurar como pendiente para reconocer su reintento.
+    if (representation && homeIsRepresentedDecision_(request.type))
+      homeVerifyAdministrativeReview_(state, session, representation.person, request, format);
+    const data = homeCommand_(request, state, events, authorized);
     if (adjustment) data.schema = HOME_ADJUSTMENT_SCHEMA_;
     else if (loan) data.schema = HOME_LOAN_SCHEMA_;
     else if (reimbursement) data.schema = HOME_REIMBURSEMENT_SCHEMA_;
@@ -751,6 +763,12 @@ function homeExecute(token, request, format) {
       type: request.type,
       data,
     };
+    if (HOME_DECISIONS_.has(request.type) || representation) {
+      data.decisionAudit = homeDecisionAudit_(request.type, data, event, session, representation, state);
+      if (!representation && request.payload?.reason && !data.decisionAudit.reason)
+        data.decisionAudit.reason = homeText_(request.payload.reason, "Motivo", 500);
+      if (representation) data.representationJson = representationJson;
+    }
     const json = JSON.stringify(data);
     if (json.length > 40000)
       throw new Error(

@@ -877,7 +877,6 @@
             <div className="modal-content">
               <div className="modal-header">
                 <h5 className="modal-title" id="gfModalFormTitle">{formMode === "edit" ? "Editar gasto fijo" : "Nuevo gasto fijo"}</h5>
-                <HomeThemeSelect />
                 <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo"></button>
               </div>
 
@@ -888,7 +887,7 @@
                       <label className="form-label" htmlFor="gfServicio">Servicio <span className="text-danger">*</span></label>
                       <select
                         className="form-select"
-                        id="gfServicio"
+                        id="gfServicio" required
                         data-gf-initial-focus
                         value={form.servicio}
                         onChange={(e) => setForm(f => ({ ...f, servicio: e.target.value }))}
@@ -901,7 +900,7 @@
                     <div className="col-6 col-md-3">
                       <label className="form-label" htmlFor="gfPeriodo">Período <span className="text-danger">*</span></label>
                       <select
-                        id="gfPeriodo"
+                        id="gfPeriodo" required
                         className="form-select"
                         value={form.periodo}
                         onChange={(e) => setForm(f => ({ ...f, periodo: e.target.value }))}
@@ -923,9 +922,10 @@
                     <div className="col-12 col-md-6">
                       <label className="form-label" htmlFor="gfProveedor">Proveedor <span className="text-danger">*</span></label>
                       <input
-                        id="gfProveedor"
+                        id="gfProveedor" required
                         className="form-control"
                         placeholder="Ej. ENEE / Claro / Cablecolor"
+                        data-home-suggest="provider" data-home-suggest-source="legacyFixed"
                         value={form.proveedor}
                         onChange={(e) => setForm(f => ({ ...f, proveedor: e.target.value }))}
                       />
@@ -934,7 +934,7 @@
                     <div className="col-12 col-md-6">
                       <label className="form-label" htmlFor="gfTotalFactura">Total factura <span className="text-danger">*</span></label>
                       <input
-                        id="gfTotalFactura"
+                        id="gfTotalFactura" required
                         type="number"
                         step="0.01"
                         className="form-control"
@@ -950,6 +950,7 @@
                         className="form-control"
                         rows="2"
                         placeholder="Opcional: número de factura, notas, etc."
+                        data-home-suggest="description" data-home-suggest-source="legacyFixed"
                         value={form.descripcion}
                         onChange={(e) => setForm(f => ({ ...f, descripcion: e.target.value }))}
                       />
@@ -961,15 +962,15 @@
                   <div className="d-flex justify-content-between align-items-center">
                     <div>
                       <div className="fw-bold">Reparto de aportes</div>
-                      <div className="text-muted small">Agrega quién aportará y el monto exacto. (Opcional)</div>
+                      <HomeHelp label="Ayuda sobre los aportes">El reparto es opcional. Si lo indicas, registra el aporte exacto de cada persona.</HomeHelp>
                     </div>
-                    <button type="button" className="btn btn-outline-dark btn-sm" onClick={addAporteRow}>
+                    <button type="button" className="btn btn-outline-dark btn-sm" data-home-draft-change onClick={addAporteRow}>
                       <i className="bi bi-plus-lg me-2"></i>Agregar persona
                     </button>
                   </div>
 
                   {(form.aportes || []).length === 0 ? (
-                    <div className="text-muted mt-3">Aún no has agregado aportes.</div>
+                    null
                   ) : (
                     <div tabIndex={0} role="region" aria-label="Tabla desplazable" className="table-responsive mt-3">
                       <table className="table table-sm align-middle">
@@ -1049,7 +1050,7 @@
                                 </div>
                               </td>
                               <td className="text-end">
-                                <button type="button" className="btn btn-link text-danger" onClick={() => removeAporteRow(idx)} title="Quitar">
+                                <button type="button" className="btn btn-link text-danger" data-home-draft-change onClick={() => removeAporteRow(idx)} title="Quitar">
                                   <i className="bi bi-x-lg"></i>
                                 </button>
                               </td>
@@ -1078,7 +1079,6 @@
             <div className="modal-content">
               <div className="modal-header">
                 <h5 className="modal-title" id="gfModalDetailTitle">Detalle del gasto</h5>
-                <HomeThemeSelect />
                 <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Cerrar diálogo"></button>
               </div>
               <div className="modal-body">

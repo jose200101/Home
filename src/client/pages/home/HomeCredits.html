@@ -6,21 +6,22 @@
       if (!operation.canDecide || !["accept", "reject"].includes(kind))
         throw new Error("Esta operación no está disponible para responder.");
       if (kind === "reject" && (!reason || reason.length > 500))
-        throw new Error("Escribe un motivo de rechazo de hasta 500 caracteres.");
+        throw Object.assign(new Error("Escribe un motivo de rechazo de hasta 500 caracteres."), { field: "reason" });
       return { operationId: operation.id, decision: kind, ...(kind === "reject" ? { reason } : {}) };
     }
     const target = credit.targets.find((item) => item.obligationId === form.obligationId);
     if (kind === "refund" ? !credit.canRefund : !target)
-      throw new Error(kind === "refund" ? "La devolución no está disponible." : "Selecciona un gasto disponible para aplicar el crédito.");
+      throw Object.assign(new Error(kind === "refund" ? "La devolución no está disponible." : "Selecciona un gasto disponible para aplicar el crédito."),
+        { field: kind === "refund" ? "" : "obligationId" });
     const amount = form.amount.trim().replace(",", ".");
     if (!/^\d+(\.\d{1,2})?$/.test(amount))
-      throw new Error("Ingresa un monto positivo con hasta dos decimales.");
+      throw Object.assign(new Error("Ingresa un monto positivo con hasta dos decimales."), { field: "amount" });
     const [whole, fraction = ""] = amount.split(".");
     const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
     if (!Number.isSafeInteger(cents) || cents <= 0 || cents > (kind === "refund" ? credit.available : target.limit))
-      throw new Error("El importe debe ser positivo y no superar el límite disponible.");
+      throw Object.assign(new Error("El importe debe ser positivo y no superar el límite disponible."), { field: "amount" });
     const note = form.note.trim();
-    if (note.length > 500) throw new Error("La nota debe tener hasta 500 caracteres.");
+    if (note.length > 500) throw Object.assign(new Error("La nota debe tener hasta 500 caracteres."), { field: "note" });
     return { creditId: credit.id, amount, ...(target && kind === "application" ? { obligationId: target.obligationId } : {}), ...(note ? { note } : {}) };
   }
 </script>
@@ -36,9 +37,11 @@
   const homeCreditKind = (operation) => operation.kind === "refund" ? "Devolución" : "Aplicación de crédito";
 
   function HomeCreditDialog({ action, token, format, name, origin, obligationName, fallback, onClose, onResult, onFailure }) {
+    const representing = React.useContext(HomeRepresentationContext);
     const { kind, operation, credit, trigger } = action;
     const copy = homeCreditWorkflow[kind];
     const [form, setForm] = React.useState({ obligationId: "", amount: "", note: "", reason: "" });
+    const directDecision = !representing && !!operation;
     const [payload, setPayload] = React.useState(null);
     const [busy, setBusy] = React.useState(false);
     const [error, setError] = useHomeError();
@@ -47,7 +50,7 @@
     const first = React.useRef(null);
     const review = React.useRef(null);
     const confirm = React.useRef(null);
-    React.useEffect(() => { (payload ? review : first).current?.focus(); }, [payload]);
+    React.useEffect(() => { if (payload) review.current?.focus(); }, [payload]);
     React.useEffect(() => { if (error && command.current && !busy) confirm.current?.focus(); }, [error, busy]);
     const change = (key) => (event) => {
       const value = event.target.value;
@@ -63,18 +66,25 @@
       event.preventDefault();
       if (lock.current) return;
       setError("");
-      if (!payload) {
-        try { setPayload(homeCreditPayload(action, form)); }
-        catch (err) { setError(err.message); }
-        return;
+      let submitted = payload;
+      if (!submitted && !command.current) {
+        try { submitted = homeCreditPayload(action, form); }
+        catch (err) {
+          if (!homeFieldFeedback.issue(event.currentTarget, err)) setError(err.message);
+          return;
+        }
+        if (!directDecision) { setPayload(submitted); return; }
       }
-      if (!command.current) command.current = { id: homeRequestId(), type: copy.type, payload };
+      if (!command.current) try {
+          command.current = homeRepresentationEnvelope({ id: homeRequestId(), type: copy.type, payload: submitted }, event.currentTarget, representing);
+        } catch (err) { setError(err.message); return; }
       lock.current = true;
       setBusy(true);
       try {
         const result = await homeRpc("homeExecute", token, command.current, format);
         onResult(result.state, copy.notice);
       } catch (err) {
+        if (err.outcome !== "unknown") command.current = null;
         if (!(await onFailure?.(err))) setError(err.message);
       } finally {
         lock.current = false;
@@ -86,9 +96,10 @@
     const targetId = operation?.obligationId || payload?.obligationId;
     return (
       <HomeDialog title={copy.label} busy={busy} trigger={trigger} returnFocusRef={fallback} onClose={onClose}>
-        <form onSubmit={submit} aria-busy={busy}>
+        <form className="home-dialog-form" onSubmit={submit} aria-busy={busy}>
+          <div className="home-form-body" data-home-dialog-scroll>
           {!payload ? (
-            <fieldset className="home-form">
+            <fieldset className="home-form" disabled={busy || !!command.current}>
               <div className="home-info" ref={kind === "accept" ? first : undefined} tabIndex={kind === "accept" ? -1 : undefined}>
                 <strong>{originLabel}</strong>
                 <br />A favor de {name(credit.beneficiaryId)} · A cargo de {name(credit.holderId)}
@@ -97,7 +108,7 @@
               </div>
               {kind === "application" && (
                 <HomeField label="Gasto donde aplicar el crédito">
-                  <select ref={first} required value={form.obligationId} onChange={change("obligationId")}>
+                  <select ref={first} required data-home-field="obligationId" value={form.obligationId} onChange={change("obligationId")}>
                     <option value="">Selecciona un gasto</option>
                     {credit.targets.map((target) => <option key={target.obligationId} value={target.obligationId}>{obligationName(target.obligationId)} · hasta {homeMoney(target.limit)}</option>)}
                   </select>
@@ -105,15 +116,16 @@
               )}
               {!operation && <>
                 <HomeField label="Monto en lempiras" hint={limit == null ? "Selecciona un gasto para ver el límite." : "Disponible para esta operación: " + homeMoney(limit)}>
-                  <input ref={kind === "refund" ? first : undefined} inputMode="decimal" required value={form.amount} onChange={change("amount")} />
+                  <input ref={kind === "refund" ? first : undefined} inputMode="decimal" required data-home-field="amount" value={form.amount} onChange={change("amount")} />
                 </HomeField>
                 <HomeField label="Nota (opcional)">
-                  <input type="text" maxLength={500} value={form.note} onChange={change("note")} />
+                  <input type="text" maxLength={500} data-home-field="note" value={form.note} onChange={change("note")} />
                 </HomeField>
               </>}
               {kind === "reject" && <HomeField label="Motivo del rechazo">
-                <input ref={first} required maxLength={500} value={form.reason} onChange={change("reason")} />
+                <input ref={first} required maxLength={500} data-home-field="reason" value={form.reason} onChange={change("reason")} />
               </HomeField>}
+              {directDecision && <p className="home-info">{detail}</p>}
             </fieldset>
           ) : (
             <div className="home-review">
@@ -128,21 +140,24 @@
             </div>
           )}
           {error && <HomeNotice>{error}</HomeNotice>}
-          <div className="home-dialog-actions">
+          {payload && <HomeRepresentationFields locked={busy || !!command.current} />}
+          </div>
+          <footer className="home-dialog-actions">
             <button type="button" className="home-btn home-btn-light" disabled={busy}
               onClick={payload && !command.current ? () => { setPayload(null); setError(""); } : onClose}>
               {payload && !command.current ? "Volver a editar" : "Cerrar"}
             </button>
             <button type="submit" className="home-btn" disabled={busy} ref={confirm}>
-              {busy ? "Guardando…" : error && command.current ? "Reintentar envío" : payload ? copy.confirm : "Revisar datos"}
+              {busy ? "Guardando…" : error && command.current ? "Reintentar envío" : (payload || directDecision) ? copy.confirm : "Revisar datos"}
             </button>
-          </div>
+          </footer>
         </form>
       </HomeDialog>
     );
   }
 
-  function HomeCreditOperations({ title, entries, labels, credits, origin, obligationName, name, onAction }) {
+  function HomeCreditOperations({ token, title, entries, labels, credits, origin, obligationName, name, onAction }) {
+    const representing = React.useContext(HomeRepresentationContext);
     return (
       <section className="home-panel home-credit-operations">
         <h2>{title}</h2>
@@ -158,12 +173,14 @@
                 {operation.obligationId && <small>Gasto: {obligationName(operation.obligationId)}</small>}
                 {operation.note && <small>Nota: {operation.note}</small>}
                 {operation.reason && <small>Motivo: {operation.reason}</small>}
+                <HomeDecisionDetails token={token} requestKey={"credit:"+operation.id} />
+                <HomeRepresentedActions requestKey={"credit:"+operation.id} />
               </div>
               <div className="home-right">
                 <strong>{homeMoney(operation.cents)}</strong>
                 <HomeBadge tone={tone}>{status}</HomeBadge>
-                {operation.status === "pending" && <small>{operation.canDecide ? "Pendiente de tu respuesta" : "Respuesta pendiente de " + name(operation.deciderId)}</small>}
-                {operation.canDecide && credit && <div className="home-actions">
+                {operation.status === "pending" && <small>{operation.canDecide && !representing ? "Pendiente de tu respuesta" : "Respuesta pendiente de " + name(operation.deciderId)}</small>}
+                {!representing && operation.canDecide && credit && <div className="home-actions">
                   {["accept", "reject"].map((kind) => <button type="button" key={kind}
                     className={kind === "accept" ? "home-btn" : "home-btn home-btn-light"}
                     aria-label={homeCreditWorkflow[kind].label + ": " + labels.get(operation.id)}
@@ -187,7 +204,9 @@
     const credits = data.credits.filter(matches).slice().reverse();
     const operations = data.creditOperations.filter(matches).slice().reverse();
     const creditById = new Map(credits.map((c) => [c.id, c]));
-    const totals = credits.reduce((sum, c) => ({
+    const displayedCredits = data.visibleCreditIds
+      ? credits.filter(credit => data.visibleCreditIds.includes(credit.id)) : credits;
+    const totals = data.creditTotals || credits.reduce((sum, c) => ({
       pending: sum.pending + c.pending, reserved: sum.reserved + c.reserved, available: sum.available + c.available,
     }), { pending: 0, reserved: 0, available: 0 });
     const obligationLabels = homeDistinctLabels(data.obligations, (o) =>
@@ -197,7 +216,9 @@
     const creditLabels = homeDistinctLabels(credits, (c) => [origin(c), name(c.beneficiaryId), name(c.holderId), homeMoney(c.available)].join(", "));
     const operationLabels = homeDistinctLabels(operations, (op) =>
       [homeCreditKind(op), origin(creditById.get(op.creditId)), name(op.personId), homeDashboardDate_(op.declaredAt), homeMoney(op.cents)].join(", "));
-    const operationProps = { labels: operationLabels, credits: creditById, origin, obligationName, name, onAction: setAction };
+    const pending = operations.filter(op => op.status === "pending");
+    const resolved = operations.filter(op => op.status !== "pending");
+    const operationProps = { token, labels: operationLabels, credits: creditById, origin, obligationName, name, onAction: setAction };
     return (
       <>
         <div className="home-section-head">
@@ -220,10 +241,10 @@
           <HomeSummaryCard label="Reservado" value={homeMoney(totals.reserved)} icon="bi-hourglass" />
           <HomeSummaryCard label="Disponible" value={homeMoney(totals.available)} icon="bi-check-circle" emphasis />
         </div>
-        <section className="home-panel">
+        {(displayedCredits.length > 0 || (!credits.length && !operations.length)) && <section className="home-panel">
           <h2>Créditos por corrección</h2>
           {!credits.length && <HomeEmpty icon="bi-wallet2" title="Sin créditos registrados">Los saldos a favor por correcciones aparecerán aquí.</HomeEmpty>}
-          {credits.map((credit) => (
+          {displayedCredits.map((credit) => (
             <article className="home-list-row" key={credit.id} aria-label={creditLabels.get(credit.id)}>
               <div>
                 <strong>{origin(credit)}</strong>
@@ -244,9 +265,9 @@
               </div>
             </article>
           ))}
-        </section>
-        <HomeCreditOperations title="Pendientes de aprobación" entries={operations.filter((op) => op.status === "pending")} {...operationProps} />
-        <HomeCreditOperations title="Historial de devoluciones y aplicaciones" entries={operations.filter((op) => op.status !== "pending")} {...operationProps} />
+        </section>}
+        {pending.length > 0 && <HomeCreditOperations title="Pendientes de aprobación" entries={pending} {...operationProps} />}
+        {resolved.length > 0 && <HomeCreditOperations title="Devoluciones y aplicaciones resueltas" entries={resolved} {...operationProps} />}
         {action && <HomeCreditDialog action={action} token={token} format={format} name={name} origin={origin} obligationName={obligationName}
           fallback={heading} onClose={() => setAction(null)}
           onResult={(state, message) => { onState(state); setNotice(message); setAction(null); }} />}
