@@ -79,9 +79,19 @@
     const items = React.useSyncExternalStore(homeNotifications.subscribe, homeNotifications.getSnapshot);
     React.useEffect(() => {
       // Bootstrap y sus alternativas muestran el diálogo con la misma clase.
-      const update = () => setLegacyModal(Array.from(document.querySelectorAll(".modal.show")).at(-1) || null);
-      const observer = new MutationObserver(update);
-      observer.observe(document.getElementById("root"), {
+      // Un cambio de texto o una fila nueva no altera el destino de los avisos.
+      const root = document.getElementById("root");
+      let active = null;
+      const sync = () => {
+        active = Array.from(root.querySelectorAll(".modal.show")).at(-1) || null;
+        setLegacyModal(active);
+      };
+      const observer = new MutationObserver(records => {
+        if ((active && !active.isConnected) ||
+            records.some(r => r.type === "attributes" && r.target.classList.contains("modal"))) sync();
+      });
+      sync();
+      observer.observe(root, {
         subtree: true, childList: true, attributes: true, attributeFilter: ["class"],
       });
       return () => observer.disconnect();

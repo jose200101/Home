@@ -237,9 +237,9 @@
 
     const currentRepresentedAction = representedAction && administrative.find(row =>
       row.key === representedAction.key && row.personId === representedAction.personId);
-    const representedActions = representing ? {
+    const representedActions = React.useMemo(() => representing ? {
       rows: administrative, open: (event, row) => setRepresentedAction({ ...row, trigger: event.currentTarget }),
-    } : null;
+    } : null, [representing, administrative]);
     const agreementAction = homeAgreementActions.includes(modal);
     const simpleForm = !representing && ["INIT", "PERSON", "TEMPLATE", "PROVIDER_PAYER_ACCESS",
       "CONFIRM", "REJECT", "VOID", "AGREEMENT_CANCEL"].includes(modal);
@@ -316,7 +316,7 @@
       }
       return () => { loadSequence.current++; };
     }, [token, viewKey]);
-    function open(event, type, values = {}, onFailure, source) {
+    const open = React.useCallback((event, type, values = {}, onFailure, source) => {
       dialogTrigger.current = event.currentTarget;
       const agreement = data.agreements?.find(row => row.resourceId === (values.resourceId || values.reuseResourceId));
       const charge = values.chargeId && data.charges?.find(row => row.id === values.chargeId);
@@ -345,7 +345,7 @@
         homeRpc("listarUsuarios", {}, { homeToken: token })
           .then(setAccounts)
           .catch((e) => setFormError(e.message));
-    }
+    }, [data, today, representing, token]);
     function change(key, value) {
       setForm((f) => ({ ...f, [key]: value }));
       setReview(false);
@@ -407,15 +407,21 @@
       homeNotifications.show("info", "La solicitud ya fue actualizada. Revisa el estado actual.");
       return true;
     }
+    function reviewPayment(event, payment, decision, concept, onFailure) {
+      // Mostrar la proyección ya autorizada. El RPC solo necesita la referencia y el motivo.
+      open(event, decision === "confirm" ? "CONFIRM" : "REJECT",
+        { paymentId: payment.id }, onFailure, {
+          concept: concept || payment.obligationName || "Pago anterior",
+          cents: payment.cents, debtorId: payment.debtorId, creditorId: payment.creditorId,
+        });
+    }
     function reviewInbox(event, row, decision) {
       if (row.kind === "agreement") {
         open(event, row.command, { ...row.values, decision }, error => inboxResolved(row, error), {
           cents: row.cents, myCents: row.myCents,
         });
       } else if (row.kind === "legacyPayment") {
-        open(event, decision === "confirm" ? "CONFIRM" : "REJECT", {
-          paymentId: row.payment.id, amount: (row.payment.cents / 100).toFixed(2), name: row.concept,
-        }, error => inboxResolved(row, error));
+        reviewPayment(event, row.payment, decision, row.concept, error => inboxResolved(row, error));
       } else {
         setInboxAction({ row, decision, trigger: event.currentTarget });
       }
@@ -540,7 +546,7 @@
         </select>
       </HomeField>
     );
-    const participantsEditor = (
+    const participantsEditor = React.useMemo(() => (
       <div className="home-participants" role="group" aria-label="Participantes del reparto"
         aria-describedby={errorField === "participants" ? "home-purchase-split-error" : undefined}>
         <h3>¿Quiénes participan?</h3>
@@ -601,7 +607,18 @@
                 : "Los aportes deben sumar el total de la factura."}
         </small>
       </div>
-    );
+    ), [participantPeople, participantById, activePeople, form.mode, isPurchase, definesSplit, errorField]);
+
+    // No reconstruir las tarjetas detrás del diálogo al editar una compra o un servicio.
+    const expenseList = React.useMemo(() => {
+      if (section === "services")
+        return <HomeServices token={token} data={data} personId={personId} name={name} onOpen={open} />;
+      if (section !== "purchases") return null;
+      return <>
+        <HomePurchases token={token} data={data} personId={personId} period={period} name={name} onOpen={open} />
+        <HomeHistoricalAgreements token={token} data={data} personId={personId} name={name} onOpen={open} />
+      </>;
+    }, [section, token, data, personId, period, name, open]);
 
     if (incomplete && error) return <section className="home-shell"><HomeNotice>{error}</HomeNotice>
       <button className="home-btn" onClick={load}>Reintentar</button></section>;
@@ -726,11 +743,7 @@
                 name={name} onState={applyResult} format={viewRequest}
               />
             )}
-            {section === "services" && <HomeServices token={token} data={data} personId={personId} name={name} onOpen={open} />}
-            {section === "purchases" && <>
-              <HomePurchases token={token} data={data} personId={personId} period={period} name={name} onOpen={open} />
-              <HomeHistoricalAgreements token={token} data={data} personId={personId} name={name} onOpen={open} />
-            </>}
+            {expenseList}
             {section === "reimbursements" && (
               <HomeReimbursements tab={tab} obligations={obs} allObligations={allObs} payments={filteredPayments}
                 token={token} today={today} name={name} onState={applyResult} format={viewRequest} />
@@ -953,11 +966,7 @@
                               <button
                                 className="home-btn"
                                 onClick={(event) =>
-                                  open(event, "CONFIRM", {
-                                    paymentId: p.id,
-                                    amount: (p.cents / 100).toFixed(2),
-                                    name: `${name(p.debtorId)} → ${name(p.creditorId)}`,
-                                  })
+                                  reviewPayment(event, p, "confirm")
                                 }
                               >
                                 Confirmar recepción
@@ -965,7 +974,7 @@
                               <button
                                 className="home-link home-danger"
                                 onClick={(event) =>
-                                  open(event, "REJECT", { paymentId: p.id })
+                                  reviewPayment(event, p, "reject")
                                 }
                               >
                                 Rechazar
@@ -1518,12 +1527,15 @@
                     {input("Fecha del pago", "date", "date")}
                   </>
                 )}
-                {modal === "CONFIRM" && (
-                  <p className="home-info">
-                    Confirma que se recibieron{" "}
-                    {homeMoney(Math.round(Number(form.amount) * 100))} de este
-                    movimiento: {form.name}.
-                  </p>
+                {(modal === "CONFIRM" || modal === "REJECT") && (
+                  <section className="home-review" aria-label="Resumen del pago">
+                    <h3>{reviewSource.current.concept}</h3>
+                    <p><strong>{homeMoney(reviewSource.current.cents)}</strong></p>
+                    <p>De {name(reviewSource.current.debtorId)} para {name(reviewSource.current.creditorId)}</p>
+                    <p>{modal === "REJECT"
+                      ? "Se liberará la reserva y la deuda seguirá pendiente por el mismo importe."
+                      : "Confirma solo si se recibió el dinero. Se reducirá el saldo pendiente."}</p>
+                  </section>
                 )}
                 {modal === "REJECT" &&
                   input("Motivo del rechazo", "reason", "text")}

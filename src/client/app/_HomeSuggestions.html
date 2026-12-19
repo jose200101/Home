@@ -3,6 +3,7 @@
     const sources = new Map();
     const duration = 60000;
     const pickers = new Map();
+    const populated = new WeakMap();
     let session = "";
     let generation = 0;
 
@@ -20,6 +21,8 @@
     }
     function populate(source, data, record) {
       for (const [kind, list] of record.lists) {
+        if (populated.get(list) === data) continue;
+        populated.set(list, data);
         list.replaceChildren(...(data[kind] || []).map(value => {
           const option = document.createElement("option");
           option.value = value;
@@ -28,7 +31,8 @@
       }
       for (const [field,picker] of pickers) {
         if (!field.isConnected) { pickers.delete(field); continue; }
-        if (field.dataset.homeSuggestSource !== source) continue;
+        if ((field.dataset.homeSuggestSource || "modern") !== source || populated.get(picker) === data) continue;
+        populated.set(picker, data);
         const options = data.description || [];
         picker.replaceChildren(new Option("Usar descripción anterior", ""),
           ...options.map(value => new Option(value,value)));

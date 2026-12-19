@@ -39,35 +39,71 @@
     };
   })();
 
+  // Chrome puede retrasar :active durante un toque. No capturar el puntero
+  // ni impedir los gestos nativos de desplazamiento o ampliación.
+  if (window.PointerEvent) {
+    let pressed = null;
+    function release(event = {}) {
+      if (!pressed || (event.pointerId != null && pressed.id !== event.pointerId)) return;
+      pressed.control.removeAttribute("data-home-pressed");
+      pressed = null;
+    }
+    const passive = { capture: true, passive: true };
+    document.addEventListener("pointerdown", event => {
+      if (!event.isPrimary || event.button !== 0 || event.pointerType === "mouse") return;
+      release();
+      const control = event.target.closest?.('button, [role="button"], summary');
+      if (!control || control.matches(':disabled, [aria-disabled="true"]')) return;
+      control.setAttribute("data-home-pressed", "");
+      pressed = { id: event.pointerId, control };
+    }, passive);
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture", "visibilitychange"])
+      document.addEventListener(type, release, passive);
+    window.addEventListener("blur", release);
+  }
+
   // Reubicar el campo enfocado en el único contenedor desplazable del diálogo.
   if (window.visualViewport) {
     const viewport = window.visualViewport;
     const root = document.documentElement;
     let scheduled = false;
     let lastHeight;
+    let lastOffset = 0;
+    let focused = null;
     let restingHeight = window.innerHeight;
     const update = () => {
       scheduled = false;
       if (Math.abs(viewport.scale - 1) > .01) return;
       const height = Math.floor(Math.min(viewport.height, window.innerHeight));
       if (height <= 0) return;
-      if (height !== lastHeight) {
+      const offset = Math.max(0, Math.round(viewport.offsetTop || 0));
+      if (offset !== lastOffset) {
+        lastOffset = offset;
+        root.style.setProperty("--home-viewport-top", offset + "px");
+      }
+      const resized = height !== lastHeight;
+      if (resized) {
         lastHeight = height;
         root.style.setProperty("--home-viewport-height", height + "px");
       }
       const field = document.activeElement;
       const editing = field?.matches("input:not([type=checkbox]):not([type=radio]), textarea");
+      // El teclado puede desplazar el viewport durante un gesto. Solo recentrar
+      // al enfocar o cambiar la altura, nunca por el desplazamiento del usuario.
+      const changedFocus = focused !== field;
+      focused = field;
       if (!editing) {
         restingHeight = height;
         return;
       }
+      if (!resized && !changedFocus) return;
       if (height >= Math.max(restingHeight, window.innerHeight) - 80) return;
       const scroll = field.closest("[data-home-dialog-scroll], .modal-body, .home-discard-dialog");
       if (!scroll) return;
       const outer = scroll.getBoundingClientRect();
       const bounds = field.getBoundingClientRect();
-      const top = Math.max(outer.top, viewport.offsetTop) + 16;
-      const bottom = Math.min(outer.bottom, viewport.offsetTop + height) - 16;
+      const top = Math.max(outer.top, offset) + 16;
+      const bottom = Math.min(outer.bottom, offset + height) - 16;
       if (bottom <= top) return;
       if (bounds.bottom > bottom) scroll.scrollTop += bounds.bottom - bottom;
       else if (bounds.top < top) scroll.scrollTop -= top - bounds.top;

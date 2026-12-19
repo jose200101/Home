@@ -19,3 +19,40 @@ test("las sugerencias solo contienen conceptos autorizados y las fuentes histór
   assert.throws(()=>c.homeGetSuggestions("token-maria","legacyFixed"),/administrador/);
   assert.throws(()=>c.homeGetSuggestions("invalido","modern"),/Sesión/);
 });
+
+test("al reenfocar no se reconstruyen las opciones ni se consulta otra vez dentro de la sesión", async () => {
+  const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+  const src = fs.readFileSync(path.join(__dirname, "../dist/Frontend/_HomeSuggestions.html"), "utf8");
+  const lists = [];
+  let focus, calls = 0;
+  const document = {
+    addEventListener(_, fn) { focus = fn; },
+    body: { append(list) { lists.push(list); } },
+    createElement() {
+      return { writes: 0, replaceChildren(...values) { this.writes++; this.values = values; },
+        remove() { this.removed = true; } };
+    },
+  };
+  const model = vm.runInNewContext(src.match(/<script>([\s\S]*?)<\/script>/)[1] + "\nhomeSuggestions", {
+    document, window: { addEventListener() {} },
+    homeRpc: async (_, token) => { calls++; return { description: [token + " ejemplo"], provider: ["Proveedor"] }; },
+  });
+  const open = kind => focus({target: { type: "text", dataset: { homeSuggest: kind }, setAttribute() {} }});
+  const clear = model.initialize("sesion-1");
+  open("description");
+  await new Promise(resolve => setImmediate(resolve));
+  const writes = lists[0].writes;
+  open("description");
+  open("provider");
+  open("description");
+  assert.equal(calls, 1);
+  assert.equal(lists[0].writes, writes);
+  assert.equal(lists[1].values[0].value, "Proveedor");
+  clear();
+  assert.ok(lists.every(list => list.removed));
+  model.initialize("sesion-2");
+  open("description");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 2);
+  assert.equal(lists[2].values[0].value, "sesion-2 ejemplo");
+});

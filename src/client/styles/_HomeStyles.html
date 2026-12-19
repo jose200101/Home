@@ -39,6 +39,7 @@
   .home-header p {
     margin: 0;
   }
+  .home-btn, .home-link { min-width: var(--home-touch); }
   .home-btn {
     border: 1px solid transparent;
     background: var(--home-green);
@@ -107,7 +108,7 @@
     border: 1px solid var(--home-control-line);
     padding: 11px 12px;
     border-radius: 9px;
-    min-height: 44px;
+    min-height: var(--home-touch);
     font: inherit;
     color: var(--home-ink);
     max-width: 100%;
@@ -481,6 +482,8 @@
     background: var(--home-surface);
     color: var(--home-ink);
   }
+  html:has(dialog.home-dialog[open], dialog.home-discard-dialog[open]) { overflow: hidden; }
+  .home-discard-dialog { overscroll-behavior-y: contain; }
   .home-discard-dialog::backdrop { background: var(--home-backdrop); }
   .home-dialog::backdrop {
     background: var(--home-backdrop);
@@ -516,7 +519,7 @@
   @media (max-width: 600px) {
     :root { --home-modal-padding: .75rem .9rem; }
     .home-dialog {
-      inset: 0 0 auto;
+      inset: var(--home-viewport-top, 0px) 0 auto;
       margin: 0;
       width: 100%;
       height: 100vh;
@@ -527,7 +530,7 @@
       border-radius: 0;
     }
     .home-dialog-head {
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       padding-block-start: max(.5rem, env(safe-area-inset-top));
     }
     .home-dialog-content {
@@ -578,8 +581,8 @@
   .home-toast p { margin: 0.2rem 0 0; color: inherit; }
   .home-toast button {
     pointer-events: auto;
-    min-width: 44px;
-    min-height: 44px;
+    min-width: var(--home-touch);
+    min-height: var(--home-touch);
     border: 0;
     border-radius: 0.5rem;
     background: transparent;
@@ -706,7 +709,21 @@
   .home-review ul { margin: .5rem 0; padding-inline-start: 1.25rem; }
   .home-review h3 { font-size: 1rem; margin: 0; }
   @media (max-width: 600px) {
-    .home-dialog-actions > button { flex: 1 1 auto; }
+    .home-dialog-actions > button { flex: 1 1 0; min-width: var(--home-touch); padding-inline: .4rem; overflow-wrap: anywhere; }
+    .home-dialog-actions { gap: .5rem; }
+    .home-dialog-head > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+    .home-dialog-tools { flex: none; }
+    .home-discard-dialog { top: var(--home-viewport-top, 0px); bottom: auto; margin-block: .75rem; }
+  }
+  /* Chromium táctil: omitir el layout de compras fuera de pantalla.
+     WebKit se mantiene en flujo normal por latencia medida al abrir diálogos. */
+  @supports (content-visibility: auto) and (not (-webkit-touch-callout: none)) {
+    @media (pointer: coarse) {
+      .home-purchases > article.home-list-row {
+        content-visibility: auto;
+        contain-intrinsic-block-size: auto 260px;
+      }
+    }
   }
   .home-shell button:focus-visible,
   .home-dialog button:focus-visible,
@@ -1019,7 +1036,7 @@
     transition: background-color var(--home-motion), border-color var(--home-motion), color var(--home-motion);
   }
   .home-shell, .home-panel, .home-stat, .home-dialog[open], .home-success {
-    animation: home-enter var(--home-motion) both;
+    animation: home-enter var(--home-motion) backwards;
   }
   @keyframes home-enter {
     from { opacity: 0; transform: translateY(4px); }

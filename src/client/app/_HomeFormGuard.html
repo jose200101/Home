@@ -20,13 +20,26 @@
         if (!states.has(scope)) states.set(scope, { initial: values(scope), dirty: false, outcome: "" });
       }
     }
+    const scheduled = new Set();
+    function scheduleCheck(scope) {
+      if (!scope || scheduled.has(scope)) return;
+      scheduled.add(scope);
+      queueMicrotask(() => {
+        scheduled.delete(scope);
+        update(scope);
+      });
+    }
     function update(scope) {
       const state = states.get(scope);
       if (!state) return;
       const current = values(scope);
       // La revisión puede ocultar temporalmente los campos de edición.
       if (current.length || !state.initial.length)
-        state.dirty = JSON.stringify(current) !== JSON.stringify(state.initial);
+        state.dirty = current.length !== state.initial.length || current.some(([type,value], i) => {
+          const [originalType, original] = state.initial[i];
+          return type !== originalType || (Array.isArray(value)
+            ? JSON.stringify(value) !== JSON.stringify(original) : value !== original);
+        });
     }
     function dirty(scope) {
       refresh();
@@ -89,7 +102,7 @@
     }).observe(document.body, { subtree:true, attributes:true, attributeFilter:["class","open"] });
     for (const type of ["input","change"]) document.addEventListener(type, event => {
       const scope = event.target.closest(selector);
-      if (scope) queueMicrotask(() => update(scope));
+      scheduleCheck(scope);
     }, true);
 
     document.addEventListener("click", event => {
@@ -103,7 +116,7 @@
         event.stopImmediatePropagation();
         proceed(() => button.click(), scope);
       } else if (button.hasAttribute("data-home-draft-change")) {
-        queueMicrotask(() => update(scope));
+        scheduleCheck(scope);
       }
     }, true);
     document.addEventListener("hide.bs.modal", event => {
