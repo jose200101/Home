@@ -172,7 +172,14 @@
     );
   }
 
-  function HomeCuentasView({ token, tab, setTab, initial, setRepresentation }) {
+  function HomeHelp({ label, children }) {
+    return <details className="home-context-help">
+      <summary aria-label={label}><i className="bi bi-question-circle-fill" aria-hidden="true" /></summary>
+      <p>{children}</p>
+    </details>;
+  }
+
+  function HomeCuentasView({ token, tab, section, title, setTab, initial, setRepresentation }) {
     const representing = React.useContext(HomeRepresentationContext);
     const [representedAction, setRepresentedAction] = React.useState(null);
     const [data, setData] = React.useState(initial?.state || null);
@@ -191,7 +198,8 @@
       [formError, setFormError] = useHomeError(),
       [errorField, setErrorField] = React.useState("");
     const [inboxAction, setInboxAction] = React.useState(null);
-    const [inboxLoading, setInboxLoading] = React.useState(false);
+    const [inboxScope, setInboxScope] = React.useState("personal");
+    const activeSection = tab === "inbox" ? (representing ? "administrative" : inboxScope) : section;
     const loadSequence = React.useRef(0);
     const submitLock = React.useRef(false);
     const pageHeading = React.useRef(null);
@@ -206,9 +214,10 @@
     const modulePeriod = filteredModule && tab !== "credits" ? period : "";
     const [creditSelected, selectCredit] = React.useState("");
     const moduleSelected = tab === "credits" ? creditSelected : filteredModule ? selected : "";
-    const pageKey = JSON.stringify([tab, moduleSelected, modulePeriod]);
+    const pageKey = JSON.stringify([tab, activeSection, moduleSelected, modulePeriod]);
     const viewRequest = { view: tab, selected: moduleSelected, period: modulePeriod,
       page: listPage.key === pageKey ? listPage.page : 1,
+      ...(activeSection && { section: activeSection }),
       ...(representing && { representedId: representing.id }) };
     const viewKey = JSON.stringify(viewRequest);
     const activeView = React.useRef(viewKey);
@@ -219,7 +228,7 @@
     const summaryOnly = !!data?.summaryView;
     const inboxRows = data?.inboxRows || [];
     const administrative = data?.administrativePending || [];
-    const administrativeReviews = data?.administrativeReviews || {};
+
     const currentRepresentedAction = representedAction && administrative.find(row =>
       row.key === representedAction.key && row.personId === representedAction.personId);
     const representedActions = representing ? {
@@ -250,7 +259,8 @@
     const summaryCurrent = summaryOnly && data.summaryFilters.selected === moduleSelected &&
       data.summaryFilters.period === modulePeriod;
     const currentModule = data?.moduleRequest;
-    const matchesView = currentModule?.view === tab && currentModule.selected === moduleSelected &&
+    const matchesView = currentModule?.view === tab && currentModule.section === activeSection &&
+      currentModule.selected === moduleSelected &&
       currentModule.period === modulePeriod && currentModule.page === viewRequest.page;
     const incomplete = tab === "history" ? !data : !(tab === "summary" && summaryCurrent) && !matchesView;
     function readView(request = viewRequest) {
@@ -351,22 +361,17 @@
     function refreshInbox() {
       if (inboxRead.current) return inboxRead.current;
       const previous = currentData.current;
-      setInboxLoading(true);
-      const request = { view: "inbox", selected: "", period: "", page: 1,
-        ...(representing && { representedId: representing.id }) };
-      inboxRead.current = readView(request).then(state => {
-        if (activeView.current === JSON.stringify(request) && currentData.current === previous) {
-          const fresh = new Set(state.inboxRows.filter(row => row.scope === "personal").map(row => row.key));
-          if (previous?.inboxRows?.some(row => row.scope === "personal" && !fresh.has(row.key))) {
-            homeNotifications.show("info", "Otro dispositivo actualizó tus pendientes. Revisa el estado actual.");
-          }
+      const previousKey = viewKey;
+      inboxRead.current = readView(viewRequest).then(state => {
+        if (activeView.current === previousKey && currentData.current === previous) {
+          if (activeSection === "personal" && state.counts.personal < (previous?.counts?.personal || 0))
+            homeNotifications.show("info", "Otro dispositivo actualizó tus pendientes.");
           setData(state);
         }
         return state;
       }).catch(() => null).finally(() => {
         inboxRead.current = null;
         inboxReadAt.current = Date.now();
-        setInboxLoading(false);
       });
       return inboxRead.current;
     }
@@ -376,19 +381,17 @@
         if (document.visibilityState === "visible" && Date.now() - inboxReadAt.current >= 15000)
           refreshInbox();
       }
-      refreshOnReturn();
       document.addEventListener("visibilitychange", refreshOnReturn);
       return () => document.removeEventListener("visibilitychange", refreshOnReturn);
-    }, [tab, token, incomplete, !data]);
+    }, [viewKey, token, incomplete, !data]);
     async function inboxResolved(row, error) {
       if (error.outcome !== "failed") return false;
-      const state = await refreshInbox();
-      const resolved = !!state && !state.inboxRows.some(item => item.key === row.key && item.scope === "personal");
-      if (resolved && tab === "history") {
-        setHistoryRevision(revision => revision + 1);
-        homeNotifications.show("info", "La solicitud ya fue actualizada. Revisa el estado actual.");
-      }
-      return resolved;
+      const result = await readView({ view: "inbox", section: "personal", focusKey: row.key }).catch(() => null);
+      if (!result || result.personalPending) return false;
+      if (tab === "history") setHistoryRevision(revision => revision + 1);
+      if (tab === "inbox") await refreshInbox();
+      homeNotifications.show("info", "La solicitud ya fue actualizada. Revisa el estado actual.");
+      return true;
     }
     function reviewInbox(event, row, decision) {
       if (row.kind === "agreement") {
@@ -472,7 +475,14 @@
       (!personId || p.debtorId === personId || p.creditorId === personId) &&
       (!period || p.date.slice(0, 7) === period)
     ), [data?.payments, period, personId]);
-    const historicalObligations = obs.filter((o) => !o.reimbursement);
+    const historicalObligations = section === "balances" ? obs : obs.filter((o) => !o.reimbursement);
+    function openLegacyPayment(event, obligation) {
+      open(event, "PAYMENT", { obligationId: obligation.id, amount: ((obligation.pending - obligation.reserved) / 100).toFixed(2) });
+    }
+    function canPayLegacy(obligation) {
+      return !obligation.reimbursement && obligation.pending > obligation.reserved &&
+        (data.admin || data.me === obligation.debtorId) && (obligation.creditorId || data.admin);
+    }
     const pendingPayments = (data?.payments || []).filter(
       (p) => p.status === "pending" && !Object.hasOwn(p, "canDecideReimbursement"),
     );
@@ -598,13 +608,12 @@
       <div className="home-shell">
         <header className="home-header">
           <div>
-            {tab !== "summary" && <p className="home-context">{data.household}</p>}
-            <h1 ref={pageHeading} tabIndex={-1}>{tab === "summary" ? data.household
-              : representing && tab === "inbox" ? "Pendientes administrativos" : homePages.find(page => page.id === tab)?.label}</h1>
+            {tab === "summary" && <p className="home-context">{data.household}</p>}
+            <h1 ref={pageHeading} tabIndex={-1}>{representing && tab === "inbox" ? "Pendientes administrativos" : title}</h1>
           </div>
-          <button type="button" className="home-btn home-btn-light" onClick={load} disabled={loading || busy}>
+          <button type="button" className="home-btn home-btn-light" onClick={load} aria-label={loading ? "Actualizando" : "Actualizar"} disabled={loading || busy}>
             <i className="bi bi-arrow-clockwise" aria-hidden="true" />{" "}
-            {loading ? "Actualizando…" : "Actualizar"}
+            <span className="home-refresh-label">{loading ? "Actualizando…" : "Actualizar"}</span>
           </button>
         </header>
         {error && <HomeNotice>{error}</HomeNotice>}
@@ -661,17 +670,8 @@
                       ))}
                     </select>
                   </HomeField>
-                ) : tab !== "summary" && (
-                  <div className="home-profile">
-                    <span className="home-avatar">
-                      {name(data.me).slice(0, 1)}
-                    </span>
-                    <strong>{data.me ? name(data.me) : "Mi cuenta"}</strong>
-                  </div>
-                )}
-                <HomeField label="Período" hint={tab === "summary" && period
-                  ? "El período filtra las cuentas y la actividad. Los créditos y las operaciones que requieren atención muestran su estado actual."
-                  : undefined}>
+                ) : null}
+                <HomeField label="Período">
                   <input
                     aria-label="Período"
                     type="month"
@@ -679,6 +679,9 @@
                     onChange={(e) => setPeriod(e.target.value)}
                   />
                 </HomeField>
+                {tab === "summary" && <HomeHelp label="Cómo funciona el filtro de período">
+                  El período filtra las cuentas y la actividad. Los créditos y los pendientes muestran su estado actual.
+                </HomeHelp>}
                 {period && (
                   <button className="home-link" onClick={() => setPeriod("")}>
                     Quitar período
@@ -695,44 +698,31 @@
                 onRegisterPurchase={(event) => open(event, "EXPENSE_PURCHASE")} />
             )}
             {tab === "inbox" && (
-              <HomeInbox rows={inboxRows} admin={data.admin} administrative={administrative}
-                administrativeReviews={administrativeReviews} representationMode={!!representing}
-                token={token} format={viewRequest} onState={applyResult} name={name} onReview={reviewInbox}
-                onRefresh={refreshInbox} refreshing={inboxLoading} />
+              <HomeInbox rows={inboxRows} admin={data.admin} administrative={data.administrativeGroups || []}
+                scope={activeSection} counts={data.counts || {}} onScope={setInboxScope} representationMode={!!representing}
+                token={token} format={viewRequest} onState={applyResult} name={name} onReview={reviewInbox} />
             )}
-            {tab === "debts" && (
+            {section === "loans" && (
               <HomeLoans
                 data={data} token={token} selected={selected} period={period}
                 name={name} onState={applyResult} format={viewRequest}
               />
             )}
-            {tab === "charges" && (
-              <>
-                <HomeServices token={token} data={data} personId={personId} name={name} onOpen={open} />
-                <HomePurchases token={token} data={data} personId={personId} period={period} name={name} onOpen={open} />
-                <HomeHistoricalAgreements token={token} data={data} personId={personId} name={name} onOpen={open} />
-              </>
+            {section === "services" && <HomeServices token={token} data={data} personId={personId} name={name} onOpen={open} />}
+            {section === "purchases" && <>
+              <HomePurchases token={token} data={data} personId={personId} period={period} name={name} onOpen={open} />
+              <HomeHistoricalAgreements token={token} data={data} personId={personId} name={name} onOpen={open} />
+            </>}
+            {section === "reimbursements" && (
+              <HomeReimbursements tab={tab} obligations={obs} allObligations={allObs} payments={filteredPayments}
+                token={token} today={today} name={name} onState={applyResult} format={viewRequest} />
             )}
-            {["charges", "debts"].includes(tab) && (
-              <HomeReimbursements
-                key={tab} tab={tab} obligations={obs} allObligations={allObs} payments={filteredPayments}
-                token={token} today={today} name={name} onState={applyResult} format={viewRequest}
-              />
-            )}
-            {["charges", "debts"].includes(tab) && (
-              <HomeCorrections key={"corrections-" + tab} tab={tab} data={data} obligations={obs}
-                personId={personId} period={period} token={token} name={name}
-                onState={applyResult} format={viewRequest} onCredits={() => setTab("credits")} />
-            )}
-            {tab === "charges" && (
+            {section === "invoices" && (
               <>
                 {data.admin && (
-                  <section>
+                  <details className="home-panel home-detail-panel">
+                    <summary>Plantillas con reparto directo</summary>
                     <div className="home-section-head">
-                      <div>
-                        <h2>Gastos con reparto directo</h2>
-                        <p>Acceso a las plantillas anteriores y a sus facturas.</p>
-                      </div>
                       <button
                         className="home-btn"
                         onClick={(event) => open(event, "TEMPLATE")}
@@ -813,16 +803,10 @@
                         </div>
                       )}
                     </div>
-                  </section>
+                  </details>
                 )}
-                <section className="home-panel">
-                  <h2>Facturas y reparto</h2>
-                  <p>
-                    Los participantes de cada factura quedan guardados con su
-                    aporte.
-                  </p>
-                  {!visibleCharges.length &&
-                    <p>No hay facturas para esta selección. Las facturas recurrentes requieren un reparto aprobado.</p>}
+                <section className="home-panel" aria-label="Facturas y reparto">
+                  {!visibleCharges.length && <p>Sin facturas para esta selección.</p>}
                   {visibleCharges.map((c) => (
                       <article className="home-charge" key={c.id}>
                         <div className="home-section-head">
@@ -900,33 +884,24 @@
                         </div>
                       </article>
                     ))}
-                  {!data.charges.length && (
-                    <div className="home-empty">
-                      <p>Todavía no hay facturas registradas.</p>
-                    </div>
-                  )}
+
                 </section>
               </>
             )}
-            {tab === "debts" && (
-              <>
-                <div className="home-section-head">
-                  <div>
-                    <h2>Cuentas entre integrantes y aportes</h2>
-                    <p>
-                      Registrar un pago entre integrantes requiere confirmar la
-                      recepción.
-                    </p>
-                  </div>
-                  {data.admin && (
-                    <div>
-                      <button className="home-btn home-btn-light" onClick={(event) => open(event, "DEBT")}>
-                        + Registrar deuda
-                      </button>
-                      <small className="home-debt-help">Registro directo sin solicitud de préstamo.</small>
-                    </div>
-                  )}
-                </div>
+            {section === "reimbursements" && <>
+                {historicalObligations.some(canPayLegacy) && <section className="home-panel">
+                  <h2>Pagos directos</h2>
+                  {historicalObligations.filter(canPayLegacy).map(obligation =>
+                    <article key={obligation.id} className="home-list-row">
+                      <div><strong>{obligation.name}</strong><small>{name(obligation.debtorId)} → {name(obligation.creditorId)}</small></div>
+                      <div className="home-right">
+                        <strong>{homeMoney(obligation.pending - obligation.reserved)}</strong>
+                        <button className="home-btn home-btn-light" onClick={event => openLegacyPayment(event, obligation)}>
+                          Registrar pago
+                        </button>
+                      </div>
+                    </article>)}
+                </section>}
                 {pendingPayments.filter(
                   (p) =>
                     !personId ||
@@ -987,6 +962,12 @@
                       ))}
                   </section>
                 )}
+              </>}
+            {section === "balances" && <>
+                {data.admin && <div className="home-section-head">
+                  <button className="home-btn" onClick={event => open(event, "DEBT")}>Registrar deuda</button>
+                  <span>Registro directo sin solicitud de préstamo.</span>
+                </div>}
                 <section className="home-panel">
                   <h2>Saldos pendientes y liquidados</h2>
                   {historicalObligations.length ? <div className="home-table-wrap home-obligations-wrap">
@@ -1027,24 +1008,8 @@
                               )}
                             </td>
                             <td role="cell" data-label="Acciones">
-                              {!o.expenseKind && !o.loanId && o.pending - o.reserved > 0 &&
-                                (data.admin || data.me === o.debtorId) &&
-                                (!!o.creditorId || data.admin) && (
-                                  <button
-                                    className="home-btn home-btn-light"
-                                    onClick={(event) =>
-                                      open(event, "PAYMENT", {
-                                        obligationId: o.id,
-                                        amount: (
-                                          (o.pending - o.reserved) /
-                                          100
-                                        ).toFixed(2),
-                                      })
-                                    }
-                                  >
-                                    Registrar pago
-                                  </button>
-                                )}
+                              {canPayLegacy(o) && <button className="home-btn home-btn-light"
+                                onClick={event => openLegacyPayment(event, o)}>Registrar pago</button>}
                               {data.admin && o.kind === "debt" && (
                                 <button
                                   className="home-link home-danger"
@@ -1069,9 +1034,11 @@
                     </HomeEmpty>
                   )}
                 </section>
-                {data.admin && (
-                  <section className="home-panel">
-                    <h2>Propuesta para simplificar pagos</h2>
+                <HomeCorrections tab="balances" data={data} obligations={obs} personId={personId} period={period}
+                  token={token} name={name} onState={applyResult} format={viewRequest} onCredits={() => setTab("credits")} />
+                {data.admin && data.plan.length > 0 && (
+                  <details className="home-panel home-detail-panel">
+                    <summary>Propuesta para simplificar pagos</summary>
                     <p>
                       Considera todas las cuentas del hogar, sin aplicar los
                       filtros de arriba. No modifica ni cancela deudas. Acuerden
@@ -1085,13 +1052,9 @@
                         <strong>{homeMoney(p.cents)}</strong>
                       </div>
                     ))}
-                    {!data.plan.length && (
-                      <p>No hay transferencias sugeridas.</p>
-                    )}
-                  </section>
+                  </details>
                 )}
-              </>
-            )}
+              </>}
             {tab === "people" && (
               <>
                 <div className="home-section-head">
@@ -1160,18 +1123,18 @@
                 )}
               </>
             )}
-            {["charges", "debts"].includes(tab) && data.pagination?.pages > 1 &&
-              <nav className="home-actions" aria-label={tab === "charges" ? "Páginas de facturas" : "Páginas de saldos históricos"}>
-                <button type="button" className="home-btn home-btn-light" disabled={data.pagination.page <= 1}
-                  onClick={() => setListPage({ key: pageKey, page: data.pagination.page - 1 })}>Anterior</button>
-                <span role="status">Página {data.pagination.page} de {data.pagination.pages} · {data.pagination.total} registros</span>
-                <button type="button" className="home-btn home-btn-light" disabled={data.pagination.page >= data.pagination.pages}
-                  onClick={() => setListPage({ key: pageKey, page: data.pagination.page + 1 })}>Siguiente</button>
-              </nav>}
             {tab === "credits" && (
               <HomeCredits data={data} token={token} name={name} onState={applyResult} format={viewRequest}
                 selected={creditSelected} onSelect={selectCredit} />
             )}
+            {data.pagination?.pages > 1 &&
+              <nav className="home-actions home-pagination" aria-label="Paginación de resultados">
+                <button type="button" className="home-btn home-btn-light" disabled={data.pagination.page <= 1}
+                  onClick={() => { setListPage({ key: pageKey, page: data.pagination.page - 1 }); window.scrollTo(0, 0); }}>Anterior</button>
+                <span role="status">Página {data.pagination.page} de {data.pagination.pages} · {data.pagination.total} registros</span>
+                <button type="button" className="home-btn home-btn-light" disabled={data.pagination.page >= data.pagination.pages}
+                  onClick={() => { setListPage({ key: pageKey, page: data.pagination.page + 1 }); window.scrollTo(0, 0); }}>Siguiente</button>
+              </nav>}
             {tab === "history" && (
               <HomeHistory token={token} data={data} revision={historyRevision} name={name} onReview={reviewInbox}
                 onVoid={(event, entry) => open(event, "VOID", { targetId: entry.id, name: "Pago de " + homeMoney(entry.cents) })} />
@@ -1235,7 +1198,7 @@
           </>
         )}
         {representedAction && <HomeAdministrativeDecision row={representedAction} currentRow={currentRepresentedAction}
-          review={administrativeReviews[representedAction.key]} name={name} token={token} format={viewRequest}
+          name={name} token={token} format={viewRequest}
           onState={applyResult} onClose={() => setRepresentedAction(null)} />}
         {inboxAction && (
           <HomeInboxReview action={inboxAction} token={token} today={today} name={name}

@@ -124,12 +124,12 @@
     return (
       <section className="home-panel">
         <div className="home-section-head">
-          <h2>Servicios recurrentes</h2>
           {(data.admin || data.representation) && <button type="button" className="home-btn" onClick={(event) => onOpen(event, "EXPENSE_SERVICE")}>
             Proponer servicio
           </button>}
+          <HomeHelp label="Cómo se habilita la facturación">Para facturar, todos los participantes deben aprobar el reparto.</HomeHelp>
         </div>
-        {!rows.length && <p>Los servicios aparecen al proponer su reparto a los integrantes. La facturación requiere un reparto aprobado.</p>}
+        {!rows.length && <p>Sin servicios para esta selección.</p>}
         {rows.map(({ agreement, current, resource, details, canRespond, alreadyAccepted, canCancel, canRevise, canInvoice }) => {
           const title = details?.name || agreement.templateName || "Acuerdo de servicio";
           const { resourceId } = agreement;

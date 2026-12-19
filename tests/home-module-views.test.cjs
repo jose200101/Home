@@ -89,3 +89,152 @@ test("la bandeja conserva compras de otro período y no entrega listas completas
   assert.equal(view("maria", "inbox").inboxRows.length, 0);
   assert.equal(view("luis", "summary").personalPendingCount, 1);
 });
+
+test("las secciones separan compras, servicios, facturas y cuentas sin perder importes ni acciones", () => {
+  const h = createHarness(), [ana, luis] = h.seed(), { homeGetState } = h.context;
+  const person = h.execute("PERSON", { name: "Sin usuario" }).state.people.at(-1);
+  h.execute("EXPENSE_PURCHASE", {
+    resourceId: "mobile-purchase", expectedVersion: 0, name: "Compra", payerId: ana.id,
+    amount: "100.01", date: "2026-11-04", mode: "equal", participants: [{ personId: person.id }, { personId: luis.id }],
+  }, "ana");
+  h.execute("EXPENSE_SERVICE", {
+    resourceId: "mobile-service", expectedVersion: 0, name: "Servicio", mode: "equal",
+    participants: [{ personId: person.id }, { personId: luis.id }],
+  });
+  const loan = h.execute("LOAN_REQUEST", { name: "Préstamo", debtorId: person.id, amount: "20.01", date: "2026-11-05" }, "ana");
+  const mode = (view, section, period = "") => ({ view, section, period, representedId: person.id });
+  const purchases = homeGetState("token-admin", mode("charges", "purchases"));
+  const services = homeGetState("token-admin", mode("charges", "services"));
+  const invoices = homeGetState("token-admin", mode("charges", "invoices"));
+  const loans = homeGetState("token-admin", mode("debts", "loans"));
+  assert.deepEqual(Array.from(purchases.agreements, row => row.resourceId), ["mobile-purchase"]);
+  assert.deepEqual(Array.from(services.agreements, row => row.resourceId), ["mobile-service"]);
+  assert.deepEqual(Array.from(loans.loans, row => row.id), [loan.id]);
+  assert.equal(invoices.charges.length, 0);
+  assert.equal(own(invoices, "administrativePending"), false);
+  assert.equal(purchases.administrativePending[0].key, "agreement:mobile-purchase:1");
+  assert.equal(services.administrativePending.every(row => row.requestKey === "agreement:mobile-service:1"), true);
+  assert.equal(loans.administrativePending[0].key, "loan:" + loan.id);
+  for (const result of [purchases, services, invoices, loans])
+    assert.equal(own(result, "administrativeReviews"), false);
+  assert.equal(homeGetState("token-admin", mode("charges", "purchases", "2026-10")).agreements.length, 0);
+  assert.equal(homeGetState("token-admin", mode("debts", "balances")).obligations.length, 0);
+  const summary = homeGetState("token-admin", mode("summary", ""));
+  assert.equal(summary.summaryView.memberDue, 0);
+  assert.throws(() => homeGetState("token-luis", mode("charges", "purchases")), /administrador/);
+});
+
+test("Pendientes cuenta toda la lista, limita cada página y separa los recibidos de los enviados", () => {
+  const h = createHarness(), [ana, luis] = h.seed(), { homeGetState } = h.context;
+  const subject = h.execute("PERSON", { name: "Representado" }).state.people.at(-1);
+  function request(debtorId, creditor, name) {
+    return h.execute("LOAN_REQUEST", { name, debtorId, date: "2026-11-05", amount: "30.01" }, creditor);
+  }
+  for (let index = 0; index < 42; index++) request(subject.id, "ana", "Solicitud " + index);
+  const received = request(luis.id, "ana", "Recibido por Luis");
+  const sent = request(ana.id, "luis", "Enviado por Luis");
+  const inbox = (section, page) => ({ view: "inbox", section, page });
+  const first = homeGetState("token-admin", inbox("administrative", 1));
+  const second = homeGetState("token-admin", inbox("administrative", 2));
+  assert.equal(first.counts.administrative, 42);
+  assert.equal(second.counts.administrative, 42);
+  assert.equal(first.administrativeGroups.length, 40);
+  assert.equal(second.administrativeGroups.length, 2);
+  assert.equal(new Set([...first.administrativeGroups, ...second.administrativeGroups].map(row => row.key)).size, 42);
+  assert.equal(own(first, "administrativeReviews"), false);
+  const incoming = homeGetState("token-luis", inbox("personal"));
+  const outgoing = homeGetState("token-luis", inbox("waiting"));
+  assert.equal(incoming.inboxRows[0].loan.id, received.id);
+  assert.equal(outgoing.inboxRows[0].loan.id, sent.id);
+  assert.equal(incoming.counts.personal, 1);
+  assert.equal(outgoing.counts.waiting, 1);
+  assert.equal(homeGetState("token-luis", inbox("administrative")).administrativeGroups.length, 0);
+  assert.equal(homeGetState("token-luis", { ...inbox("personal"), focusKey: "loan:" + received.id }).personalPending, true);
+});
+
+test("el detalle administrativo se consulta bajo demanda y la escritura exige el contexto vigente", () => {
+  const h = createHarness(), [ana, luis] = h.seed(), app = h.context;
+  const subject = h.execute("PERSON", { name: "Representado" }).state.people.at(-1);
+  h.execute("EXPENSE_PURCHASE", {
+    resourceId: "review-with-cents", expectedVersion: 0, name: "Compra para revisar", payerId: ana.id,
+    amount: "100.01", date: "2026-11-04", mode: "equal", participants: [{ personId: subject.id }, { personId: luis.id }],
+  }, "ana");
+  const key = "agreement:review-with-cents:1";
+  const review = { view: "review", key, personId: subject.id };
+  const found = app.homeGetState("token-admin", review);
+  assert.equal(found.review.amountCents, 10001);
+  assert.equal(found.review.shares.find(item => item.personId === subject.id).cents, 5001);
+  assert.equal(app.homeGetState("token-admin", { ...review, personId: luis.id }), null);
+  assert.throws(() => app.homeGetState("token-luis", review), /administrador/);
+  const format = { view: "charges", section: "purchases", representedId: subject.id };
+  const focused = app.homeGetState("token-admin", { ...review, representedId: subject.id });
+  const request = {
+    id: "informed-review-navigation", type: "EXPENSE_RESPOND",
+    payload: { ...focused.row.payload, decision: "accept" },
+    representation: { personId: subject.id, confirmed: true, reason: "Consentimiento ficticio",
+      review: { key, revision: focused.revision } },
+  };
+  assert.throws(() => app.homeExecute("token-admin", { ...request, payload: { ...request.payload, version: 2 } }, format),
+    /La solicitud cambió/);
+  assert.throws(() => app.homeExecute("token-admin", {
+    ...request, representation: { ...request.representation, review: { key, revision: "anterior" } },
+  }, format), /La solicitud cambió/);
+  assert.equal(app.homeExecute("token-admin", request, format).ok, true);
+  assert.equal(app.homeExecute("token-admin", request, format).duplicate, true);
+  assert.equal(app.homeGetState("token-admin", review), null);
+  assert.equal(app.homeGetState("token-admin", { view: "debts", section: "balances" }).obligations.length, 0);
+  h.execute("EXPENSE_RESPOND", { resourceId: "review-with-cents", version: 1, decision: "accept" }, "luis");
+  const balances = app.homeGetState("token-admin", { view: "debts", section: "balances" }).obligations;
+  assert.equal(balances.length, 2);
+  assert.equal(balances.reduce((sum, ob) => sum + ob.pending, 0), 10001);
+});
+
+test("la navegación comparte cuatro destinos y conserva Más para vistas auxiliares", () => {
+  const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "../src/client/app/_App.html"), "utf8");
+  const routes = source.slice(source.indexOf("  const homePages ="), source.indexOf("  const legacyPages ="));
+  const config = require("node:vm").runInNewContext(routes + "\nJSON.stringify({ homePages, homePrimaryPages })");
+  const { homePages, homePrimaryPages } = JSON.parse(config);
+  assert.deepEqual(homePages.filter(page => homePrimaryPages.includes(page.id)).map(page => page.label),
+    ["Inicio", "Gastos", "Cuentas", "Pendientes"]);
+  assert.deepEqual(homePages.filter(page => page.group === "charges").map(page => page.section),
+    ["purchases", "services", "invoices"]);
+  assert.deepEqual(homePages.filter(page => page.group === "debts").map(page => page.section),
+    ["loans", "balances", "reimbursements", "credits"]);
+  assert.deepEqual(homePages.filter(page => page.more).map(page => page.id), ["people", "history", "settings"]);
+  assert.equal(homePages.find(page => page.id === "settings").admin, true);
+  assert.match(source, /aria-haspopup="dialog"[^>]+>[\s\S]*?<span>Más<\/span>/);
+});
+
+test("un abono concurrente invalida la revisión anterior sin consumir otra reserva", () => {
+  const h = createHarness(), [, luis] = h.seed(), app = h.context;
+  const receiver = h.execute("PERSON", { name: "Acreedor representado" }).state.people.at(-1);
+  const representation = { personId: receiver.id, confirmed: true, reason: "Operación ficticia autorizada" };
+  const token = "token-admin";
+  const execute = (id, type, payload, approval = representation, format) =>
+    app.homeExecute(token, { id, type, payload, representation: approval }, format);
+  const loan = execute("mobile-create-loan-for-review", "LOAN_REQUEST", {
+    name: "Anticipo de revisión", debtorId: luis.id, amount: "100.00", date: "2026-11-05",
+  });
+  h.execute("LOAN_DECIDE", { loanId: loan.id, decision: "accept" }, "luis");
+  const obligationId = app.homeGetState(token, { view: "debts", section: "balances" }).obligations[0].id;
+  const first = h.execute("REIMBURSEMENT_DECLARE", { obligationId, amount: "20.01", date: "2026-11-06" }, "luis");
+  const second = h.execute("REIMBURSEMENT_DECLARE", { obligationId, amount: "30.02", date: "2026-11-06" }, "luis");
+  const key = "payment:" + first.id;
+  const review = () => app.homeGetState(token, { view: "review", key, personId: receiver.id, representedId: receiver.id });
+  const format = { view: "debts", section: "reimbursements", representedId: receiver.id };
+  const submitted = { paymentId: first.id, decision: "confirm" };
+  const before = review();
+  assert.equal(before.review.balanceCents, 10000);
+  execute("mobile-other-payment-confirmed", "REIMBURSEMENT_DECIDE", { paymentId: second.id, decision: "confirm" });
+  assert.throws(() => execute("mobile-first-payment-confirmed", "REIMBURSEMENT_DECIDE", submitted,
+    { ...representation, review: { key, revision: before.revision } }, format), /La solicitud cambió/);
+  const updated = review();
+  assert.equal(updated.review.balanceCents, 6998);
+  assert.equal(updated.review.amountCents, 2001);
+  const confirmation = { ...representation, review: { key, revision: updated.revision } };
+  assert.equal(execute("mobile-first-payment-confirmed", "REIMBURSEMENT_DECIDE", submitted, confirmation, format).ok, true);
+  assert.equal(execute("mobile-first-payment-confirmed", "REIMBURSEMENT_DECIDE", submitted, confirmation, format).duplicate, true);
+  const balance = app.homeGetState(token, { view: "debts", section: "balances" }).obligations[0];
+  assert.equal(balance.pending, 4997);
+  assert.equal(balance.reserved, 0);
+});

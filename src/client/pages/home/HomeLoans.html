@@ -257,8 +257,7 @@
       <>
         <div className="home-section-head">
           <div>
-            <h2 tabIndex={-1} ref={heading}>Solicitudes de préstamo</h2>
-            <p>La deuda se crea cuando el deudor acepta la solicitud.</p>
+            <p tabIndex={-1} ref={heading}>La deuda se crea cuando el deudor acepta.</p>
           </div>
           {debtors.length > 0 && (
             <button className="home-btn" type="button" onClick={(event) => setAction({ trigger: event.currentTarget })}>
@@ -269,10 +268,11 @@
         {!me && <p className="home-info">Para solicitar o aceptar préstamos, tu cuenta debe estar vinculada a un integrante activo.</p>}
         {me && !debtors.length && <p className="home-info">Hace falta otro integrante activo para solicitar un préstamo.</p>}
         {notice && <HomeNotice onDismiss={() => setNotice("")}>{notice}</HomeNotice>}
-        <HomeLoanList token={token} title="Solicitudes recibidas" empty="No hay solicitudes recibidas pendientes en esta vista." loans={groups.received} {...listProps} />
-        <HomeLoanList token={token} title="Solicitudes enviadas" empty="No hay solicitudes enviadas pendientes en esta vista." loans={groups.sent} {...listProps} />
+        {!Object.values(groups).some(loans => loans.length) && <p>Sin préstamos para esta selección.</p>}
+        {!!groups.received.length && <HomeLoanList token={token} title="Solicitudes recibidas" loans={groups.received} {...listProps} />}
+        {!!groups.sent.length && <HomeLoanList token={token} title="Solicitudes enviadas" loans={groups.sent} {...listProps} />}
         {!!groups.other.length && <HomeLoanList token={token} title="Otras solicitudes pendientes" loans={groups.other} {...listProps} />}
-        <HomeLoanList token={token} title="Historial de solicitudes" empty="Las solicitudes resueltas aparecerán aquí." loans={groups.history} {...listProps} />
+        {!!groups.history.length && <HomeLoanList token={token} title="Solicitudes resueltas" loans={groups.history} {...listProps} />}
         {action && <HomeLoanDialog
           action={action} token={token} format={format} today={data.today} debtors={debtors} me={me} name={name}
           returnFocusRef={heading} onClose={() => setAction(null)}

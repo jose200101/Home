@@ -16,7 +16,6 @@
   function HomeDashboard({ data, selected, period, name, onNavigate, onAttention, onProposeService, onRegisterPurchase, pendingCount }) {
     const view = React.useMemo(() => data.summaryView || homeDashboardModel_(data, selected, period), [data, selected, period]);
     const activityDate = (at) => homeDashboardDateLabel.format(new Date(homeDashboardDate_(at) + "T12:00:00Z"));
-    const scope = view.household ? "Todo el hogar" : view.personId ? name(view.personId) : "";
     const attendance = homeDashboardAttention_(view.counts);
 
     if (!view.scoped) return (
@@ -32,13 +31,6 @@
 
     return (
       <div className="home-dashboard">
-        <div className="home-dashboard-heading">
-          <h2>Resumen financiero</h2>
-          <span className="home-badge">{scope}</span>
-        </div>
-        <button type="button" className="home-btn home-btn-light" onClick={() => onNavigate("inbox")}>
-          <i className="bi bi-inbox" aria-hidden="true" /> {data.representation ? "Pendientes administrativos" : "Mis pendientes (" + pendingCount + ")"}
-        </button>
         <div className="home-stats">
           <HomeSummaryCard label="Por pagar" value={homeMoney(view.memberDue + view.providerDue)} icon="bi-arrow-up-right">
             <dl className="home-stat-detail">
@@ -64,10 +56,9 @@
 
         <nav className="home-dashboard-actions" aria-label="Acciones rápidas">
           {[
-            ["charges", "Gastos", "bi-receipt"],
-            ["debts", "Préstamos y cuentas", "bi-arrow-left-right"],
-            ["credits", "Créditos", "bi-wallet2"],
-            ["history", "Historial", "bi-clock-history"],
+            ["inbox", data.representation ? "Pendientes administrativos" : "Pendientes (" + pendingCount + ")", "bi-inbox"],
+            ["invoices", "Facturas", "bi-receipt"],
+            ["balances", "Saldos", "bi-wallet2"],
           ].map(([id, label, icon]) => (
             <button key={id} type="button" className="home-btn home-btn-light" onClick={() => onNavigate(id)}>
               <i className={"bi " + icon} aria-hidden="true" /> {label}
@@ -76,7 +67,7 @@
           {data.me && <button type="button" className="home-btn" onClick={onRegisterPurchase}>
             <i className="bi bi-plus-lg" aria-hidden="true" /> Registrar compra ocasional
           </button>}
-          {data.admin && <button type="button" className={data.me ? "home-btn home-btn-light" : "home-btn"} onClick={onProposeService}>
+          {(data.admin || data.representation) && <button type="button" className={data.me ? "home-btn home-btn-light" : "home-btn"} onClick={onProposeService}>
             <i className="bi bi-calendar-plus" aria-hidden="true" /> Proponer servicio
           </button>}
         </nav>
@@ -105,7 +96,7 @@
                 <ul className="home-attention-list">
                   {attendance.map(([key, label, destination]) => (
                     <li key={key}>
-                      <button type="button" onClick={() => onAttention(destination)}>
+                      <button type="button" onClick={() => onAttention(data.representation ? "inbox" : ({ payments: "reimbursements", agreements: "inbox", corrections: "balances" }[key] || destination))}>
                         <span>{label}</span>
                         <strong>{view.counts[key]}</strong>
                       </button>

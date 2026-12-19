@@ -77,24 +77,30 @@ function homeAdministrativeAgreementReview_(agreement, version, details, templat
   };
 }
 
-function homeAdministrativeInbox_(data, represented) {
+function homeAdministrativeInbox_(data, represented, scope = {}) {
   const administrativePending = [], administrativeReviews = Object.create(null);
   if (!data.admin && !represented) return { administrativePending, administrativeReviews };
   const eligiblePeople = represented ? [represented] : data.people.filter(p => p.active && !p.userId);
   const persons = new Map(eligiblePeople.map(p => [p.id, p]));
-  function append(personId, key, command, payload, decisions, review, requestKey = key) {
+  if (!persons.size) return { administrativePending, administrativeReviews };
+  const includes = (section) => !scope.section || scope.section === section;
+  function append(personId, key, command, payload, decisions, concept, type, review, requestKey = key) {
     const person = persons.get(personId);
-    if (!person) return;
-    administrativePending.push({ key, requestKey, personId, name: person.name, label: review.concept, command, payload, decisions });
-    administrativeReviews[key] = review;
+    if (!person || (scope.key && (scope.key !== key || scope.personId !== personId)) ||
+        (scope.visibleKeys && !scope.visibleKeys.has(requestKey))) return;
+    administrativePending.push({ key, requestKey, personId, name: person.name, label: concept, type, command, payload, decisions });
+    if (!scope.summary) administrativeReviews[key] = review();
   }
-  const resources = new Map(data.expenseResources.map(r => [r.resourceId, r]));
-  const templates = new Map(data.templates.map(t => [t.id, t]));
-  const obligations = new Map(data.obligations.map(o => [o.id, o]));
-  const credits = new Map(data.credits.map(c => [c.id, c]));
-  const charges = new Map(data.charges.map(c => [c.id, c]));
+  const agreements = includes("purchases") || includes("services");
+  const balances = includes("reimbursements") || includes("balances") || includes("credits");
+  const resources = new Map(agreements ? data.expenseResources.map(r => [r.resourceId, r]) : []);
+  const templates = new Map(agreements ? data.templates.map(t => [t.id, t]) : []);
+  const obligations = new Map(balances ? data.obligations.map(o => [o.id, o]) : []);
+  const credits = new Map(includes("credits") ? data.credits.map(c => [c.id, c]) : []);
+  const charges = new Map(balances && !scope.summary ? data.charges.map(c => [c.id, c]) : []);
   const paidBy = ob => charges.get(ob?.sourceId)?.payerId;
-  for (const a of data.agreements) {
+  for (const a of agreements ? data.agreements : []) {
+    if (!includes(a.kind === "occasional" ? "purchases" : "services")) continue;
     const v = a.pending;
     if (!v) continue;
     const eligible = v.status === "pending"
@@ -106,69 +112,79 @@ function homeAdministrativeInbox_(data, represented) {
     const resource = resources.get(a.resourceId);
     const command = a.kind === "occasional" && resource ? "EXPENSE_RESPOND" : "AGREEMENT_RESPOND";
     const details = resource?.versions.find(r => r.version === v.version);
-    const review = homeAdministrativeAgreementReview_(a, v, details, templates.get(a.resourceId),
+    const template = templates.get(a.resourceId);
+    const type = a.kind === "occasional" ? "Compra ocasional" : "Acuerdo de servicio recurrente";
+    const concept = details?.name || template?.name || a.templateName || type;
+    const review = () => homeAdministrativeAgreementReview_(a, v, details, template,
       data.inbox?.agreements?.[a.resourceId]?.registeredAt, command);
     const key = "agreement:" + a.resourceId + ":" + v.version;
     const payload = { resourceId: a.resourceId, version: v.version };
-    for (const p of eligible) append(p.personId, key, command, payload, ["accept", "reject"], review);
-    for (const id of cancellers) append(id, key + ":cancel", "AGREEMENT_CANCEL", payload, ["cancel"], {
-      ...review, effects: { cancel: "Se retira la propuesta sin crear nuevas deudas. Se conserva el acuerdo aprobado anterior, si existía." },
-    }, key);
+    for (const p of eligible) append(p.personId, key, command, payload, ["accept", "reject"], concept, type, review);
+    for (const id of cancellers) append(id, key + ":cancel", "AGREEMENT_CANCEL", payload, ["cancel"], concept, type, () => ({
+      ...review(), effects: { cancel: "Se retira la propuesta sin crear nuevas deudas. Se conserva el acuerdo aprobado anterior, si existía." },
+    }), key);
   }
-  const active = new Set(data.people.filter(p => p.active).map(p => p.id));
-  for (const l of data.loans) if (l.status === "pending") {
-    const review = {
-      type: "Solicitud de préstamo", concept: l.name, amountCents: l.cents, date: l.date,
+  const active = new Set(includes("loans") || includes("reimbursements")
+    ? data.people.filter(p => p.active).map(p => p.id) : []);
+  for (const l of includes("loans") ? data.loans : []) if (l.status === "pending") {
+    const type = "Solicitud de préstamo";
+    const review = () => ({
+      type, concept: l.name, amountCents: l.cents, date: l.date,
       due: l.due || null, debtorId: l.debtorId, creditorId: l.creditorId,
       effects: {
         accept: "Se crea una deuda por el importe del préstamo a favor del acreedor.",
         reject: "Se cierra la solicitud sin crear una deuda.",
         cancel: "Se retira la solicitud sin crear una deuda.",
       },
-    };
+    });
     append(l.debtorId, "loan:" + l.id, "LOAN_DECIDE", { loanId: l.id },
-      active.has(l.debtorId) && active.has(l.creditorId) ? ["accept", "reject"] : ["reject"], review);
-    append(l.creditorId, "loan:" + l.id, "LOAN_DECIDE", { loanId: l.id }, ["cancel"], review);
+      active.has(l.debtorId) && active.has(l.creditorId) ? ["accept", "reject"] : ["reject"], l.name, type, review);
+    append(l.creditorId, "loan:" + l.id, "LOAN_DECIDE", { loanId: l.id }, ["cancel"], l.name, type, review);
   }
-  for (const p of data.payments) if (p.status === "pending" && p.creditorId) {
+  for (const p of includes("reimbursements") ? data.payments : []) if (p.status === "pending" && p.creditorId) {
     const modern = Object.hasOwn(p, "canDecideReimbursement");
     if (!modern && !active.has(p.creditorId)) continue;
     const ob = obligations.get(p.obligationId);
+    const concept = ob?.name || "Abono";
+    const type = "Abono por confirmar";
     append(p.creditorId, "payment:" + p.id, modern ? "REIMBURSEMENT_DECIDE" : "CONFIRM",
-      { paymentId: p.id }, ["confirm", "reject"], {
-        type: "Abono por confirmar", concept: ob?.name || "Abono", amountCents: p.cents,
+      { paymentId: p.id }, ["confirm", "reject"], concept, type, () => ({
+        type, concept, amountCents: p.cents,
         debtorId: p.debtorId, creditorId: p.creditorId, payerId: paidBy(ob), date: p.date, due: ob?.due,
         registeredAt: p.declaredAt || data.inbox?.registered?.[p.id], balanceCents: ob?.pending,
         effects: {
           confirm: "Se reconoce el abono y se reduce el saldo de la deuda por su importe.",
           reject: "Se libera la reserva del abono y el saldo de la deuda queda igual.",
         },
-      });
+      }));
   }
-  for (const c of data.corrections) if (c.status === "pending") {
+  for (const c of includes("balances") ? data.corrections : []) if (c.status === "pending") {
     const voted = new Set(c.decisions.map(d => d.personId));
     const ob = obligations.get(c.obligationId);
-    const review = {
-      type: "Corrección de saldo", concept: ob?.name || "Corrección de cuenta",
+    const type = "Corrección de saldo";
+    const concept = ob?.name || "Corrección de cuenta";
+    const review = () => ({
+      type, concept,
       debtorId: c.debtorId, creditorId: c.creditorId, payerId: paidBy(ob), date: ob?.date, due: ob?.due, registeredAt: c.date,
       balanceCents: ob?.pending, currentCents: c.previousCents, proposedCents: c.proposedCents,
       effects: {
         accept: "Si se completan las aceptaciones, se aplica el importe propuesto. Un excedente pagado puede convertirse en crédito.",
         reject: "Se cierra la corrección y se mantiene el importe actual de la obligación.",
       },
-    };
+    });
     for (const id of [c.debtorId, c.creditorId]) if (!voted.has(id))
       append(id, "correction:" + c.id, "CORRECTION_DECIDE", { correctionId: c.id, version: c.version },
-        ["accept", "reject"], review);
+        ["accept", "reject"], concept, type, review);
   }
-  for (const c of data.creditOperations) if (c.status === "pending") {
+  for (const c of includes("credits") ? data.creditOperations : []) if (c.status === "pending") {
     const refund = c.kind === "refund";
     const credit = credits.get(c.creditId);
     const target = obligations.get(c.obligationId);
     const origin = obligations.get(credit?.obligationId);
     const type = refund ? "Devolución de crédito" : "Aplicación de crédito";
-    append(c.deciderId, "credit:" + c.id, "CREDIT_DECIDE", { operationId: c.id }, ["accept", "reject"], {
-      type, concept: target?.name || origin?.name || type, amountCents: c.cents, registeredAt: c.declaredAt,
+    const concept = target?.name || origin?.name || type;
+    append(c.deciderId, "credit:" + c.id, "CREDIT_DECIDE", { operationId: c.id }, ["accept", "reject"], concept, type, () => ({
+      type, concept, amountCents: c.cents, registeredAt: c.declaredAt,
       holderId: c.holderId, beneficiaryId: c.beneficiaryId,
       debtorId: target?.debtorId, creditorId: target?.creditorId, payerId: paidBy(target || origin), due: target?.due,
       balanceCents: target?.pending, creditBalanceCents: credit?.pending,
@@ -178,7 +194,7 @@ function homeAdministrativeInbox_(data, represented) {
         reject: refund ? "Se libera la reserva y se mantiene el saldo del crédito."
           : "Se liberan las reservas y se mantienen los saldos del crédito y de la obligación.",
       },
-    });
+    }));
   }
   return { administrativePending, administrativeReviews };
 }

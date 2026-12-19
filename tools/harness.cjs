@@ -1,5 +1,6 @@
 /* Servicios de Apps Script en memoria: no llama a Google ni contiene datos reales. */
 const vm = require("node:vm");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 function createHarness() {
@@ -92,6 +93,7 @@ function createHarness() {
     String,
     Object,
     Array,
+    homeDigest_: value => createHash("sha256").update(value).digest("hex"),
     validateToken: (token) => {
       const user = users.find((u) => "token-" + u.id === token);
       if (user && String(user.estado).toLowerCase() !== "activo")

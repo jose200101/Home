@@ -353,7 +353,7 @@ function homePlan_(obligations) {
   return plan;
 }
 
-function homeVisible_(state, session, format) {
+function homeVisible_(state, session, format, includeInbox = true) {
   const me = session.representedPerson || state.people.find((p) => p.userId === session.id && p.active);
   const result = Object.assign({}, state, {
     admin: session.admin,
@@ -408,7 +408,7 @@ function homeVisible_(state, session, format) {
   homeCreditsVisible_(state, result, session, format !== "summary");
   homeCorrectionsVisible_(state, result, session, format !== "summary");
   result.creditTotals = homeCreditTotals_(result.credits);
-  if (format !== "summary") result.inbox = homeInboxMetadata_(state, result, session);
+  if (format !== "summary" && includeInbox) result.inbox = homeInboxMetadata_(state, result, session);
   if (format !== "compact" && format !== "summary") result.activity = homeFinancialActivity_(state, result, session);
   return result;
 }
@@ -745,6 +745,8 @@ function homeExecute(token, request, format) {
         state: homeResponseState_(state, session, format),
       };
     }
+    if (representation && request.representation.review !== undefined)
+      homeVerifyAdministrativeReview_(state, session, representation.person, request, format);
     const data = homeCommand_(request, state, events, authorized);
     if (adjustment) data.schema = HOME_ADJUSTMENT_SCHEMA_;
     else if (loan) data.schema = HOME_LOAN_SCHEMA_;

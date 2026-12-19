@@ -178,14 +178,14 @@
     return (
       <section className="home-panel">
         <div className="home-section-head">
-          <h2>Compras ocasionales</h2>
           {data.me && <button type="button" className="home-btn" onClick={(event) => onOpen(event, "EXPENSE_PURCHASE")}>
             Registrar compra ocasional
           </button>}
         </div>
-        <h3>Propuestas pendientes</h3>
-        <p>El reparto genera obligaciones cuando todas las personas seleccionadas aceptan.</p>
-        {pending.length ? pending.map(card) : <p>No hay compras pendientes para esta selección.</p>}
+        {pending.length > 0 && <><h2>Por aprobar</h2>
+          <p>Las obligaciones se generan cuando todas las personas seleccionadas aceptan.</p>
+          {pending.map(card)}</>}
+        {!pending.length && !resolved.length && <p>Sin compras para esta selección.</p>}
         {resolved.length > 0 && <><h3>Propuestas resueltas</h3>{resolved.map(card)}</>}
       </section>
     );

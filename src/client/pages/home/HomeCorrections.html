@@ -209,7 +209,7 @@
     const [notice, setNotice] = React.useState("");
     const heading = React.useRef(null);
     const byId = new Map(data.obligations.map((ob) => [ob.id, ob]));
-    const matches = (ob) => tab === "history" || (tab === "charges" ? !!ob?.expenseKind : !!ob?.loanId);
+    const matches = (ob) => tab === "history" || (tab === "balances" && !!ob) || (tab === "charges" ? !!ob?.expenseKind : !!ob?.loanId);
     const offers = tab === "history" ? [] : obligations.filter((ob) => ob.correctionOffer && matches(ob));
     const records = data.corrections.filter((c) => {
       const ob = byId.get(c.obligationId);
@@ -225,10 +225,11 @@
       return (ob ? describe(ob) : "Corrección de obligación") + " · versión " + c.version;
     });
     const recordProps = { name, labels, credits, onCredits, onAction: setAction };
+    if (!offers.length && !records.length) return null;
     return (
       <section className="home-panel home-corrections">
         <h2 ref={heading} tabIndex={-1}>Correcciones</h2>
-        {!offers.length && !records.length && <p>Las correcciones requieren una obligación de un préstamo aceptado o de un gasto pagado. Las partes deben aceptar la propuesta.</p>}
+
         {notice && <HomeNotice onDismiss={() => setNotice("")}>{notice}</HomeNotice>}
         {offers.length > 0 && <div>
           <h3>Obligaciones para revisar</h3>

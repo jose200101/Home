@@ -14,7 +14,7 @@
     font-weight: 650;
   }
   .home-shell h1 {
-    font-size: clamp(1.9rem, 5vw, 3rem);
+    font-size: clamp(1.6rem, 4.5vw, 2.5rem);
     margin: 6px 0;
   }
   .home-shell h2 {
@@ -33,9 +33,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 20px;
-    padding: clamp(.8rem, 2vw, 1.5rem) 0 1rem;
-    flex-wrap: wrap;
+    gap: .5rem;
+    padding: .45rem 0 .8rem;
   }
   .home-header p {
     margin: 0;
@@ -125,7 +124,6 @@
   }
   .home-dashboard-filters { align-items: baseline; }
   .home-dashboard-filters .home-field small { max-width: 26rem; }
-  .home-dashboard-heading,
   .home-dashboard-actions {
     display: flex;
     flex-wrap: wrap;
@@ -133,7 +131,6 @@
     gap: .75rem;
     margin-bottom: 1rem;
   }
-  .home-dashboard-heading h2 { margin: 0; }
   .home-dashboard-actions {
     margin-bottom: 1.5rem;
   }
@@ -706,24 +703,11 @@
     }
   }
   @media (max-width: 600px) {
-    .home-header {
-      align-items: start;
-    }
-    .home-header .home-btn {
-      font-size: 0.75rem;
-      padding: 9px;
-    }
-    .home-stats {
-      grid-template-columns: 1fr;
-    }
-    .home-stat {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      align-items: center;
-      gap: .3rem .7rem;
-      padding: .85rem 1rem;
-    }
-    .home-stat > strong, .home-stat > small, .home-stat > dl { grid-column: 2; }
+    .home-header .home-btn { flex: 0 0 auto; padding: .4rem .6rem; }
+    .home-refresh-label { display: none; }
+    .home-stat { display: block; padding: .7rem .75rem; }
+    .home-stat > i { display: none; }
+    .home-stat > strong { font-size: clamp(1rem, 4.6vw, 1.3rem); }
     .home-template-grid {
       grid-template-columns: 1fr;
     }
@@ -836,7 +820,7 @@
     padding: .25rem max(.5rem, env(safe-area-inset-right))
       calc(.25rem + env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left));
   }
-  .home-brand, .home-nav > .home-nav-secondary { display: none; }
+  .home-brand { display: none; }
   .home-nav { display: flex; gap: .25rem; }
   .home-nav-item {
     border: 1px solid transparent;
@@ -914,10 +898,68 @@
       font-size: .925rem;
     }
     .home-nav-more { margin-top: .75rem; }
-    .home-nav-more[aria-current="location"] { background: transparent; color: inherit; }
-    .home-menu .home-menu-secondary, .home-topbar-brand { display: none; }
+    .home-topbar-brand { display: none; }
     .home-topbar { justify-content: flex-end; }
     .home-content { padding-bottom: 2rem; }
+  }
+
+  .home-subnav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem;
+    border-bottom: 1px solid var(--home-line);
+    padding-block: .2rem;
+  }
+  .home-content > .home-subnav { max-width: 1320px; margin: .6rem auto 0; }
+  .home-subnav button {
+    flex: 1 1 auto;
+    min-height: var(--home-touch);
+    min-width: var(--home-touch);
+    border: 0;
+    border-radius: .5rem;
+    padding: .4rem .55rem;
+    background: transparent;
+    color: var(--home-muted);
+    font: inherit;
+    font-size: .85rem;
+    font-weight: 650;
+  }
+  .home-subnav button:is(:hover, [aria-current], [aria-pressed="true"]) {
+    background: var(--home-soft);
+    color: var(--home-ink);
+  }
+  .home-subnav button:focus-visible, .home-context-help summary:focus-visible {
+    outline: 2px solid var(--home-green);
+    outline-offset: 2px;
+  }
+  .home-inbox-tabs { margin-bottom: .75rem; }
+  .home-tab-count { color: var(--home-muted); font-variant-numeric: tabular-nums; margin-inline-start: .2rem; }
+  .home-context-help { position: relative; align-self: end; }
+  .home-context-help summary {
+    display: grid;
+    place-items: center;
+    min-width: var(--home-touch);
+    min-height: var(--home-touch);
+    color: var(--home-info);
+    border-radius: var(--home-radius);
+    cursor: pointer;
+  }
+  .home-context-help summary::-webkit-details-marker { display: none; }
+  .home-context-help p {
+    background: var(--home-info-bg);
+    color: var(--home-info);
+    border-radius: var(--home-radius);
+    padding: .6rem .75rem;
+    margin: .3rem 0 0;
+    max-width: 26rem;
+  }
+  .home-detail-panel > summary { color: var(--home-ink); font-weight: 700; padding-block: .45rem; cursor: pointer; }
+  .home-detail-panel[open] > summary { margin-bottom: .6rem; }
+  .home-pagination { justify-content: center; margin-block: .85rem; }
+  .home-pagination > span { font-size: .85rem; color: var(--home-muted); }
+  .home-dashboard > .home-dashboard-actions { margin-block: .65rem 1rem; }
+  @media (min-width: 900px) {
+    .home-subnav button { flex: 0 1 auto; padding-inline: 1rem; }
   }
 
   .home-loading {

@@ -194,7 +194,9 @@
     const credits = data.credits.filter(matches).slice().reverse();
     const operations = data.creditOperations.filter(matches).slice().reverse();
     const creditById = new Map(credits.map((c) => [c.id, c]));
-    const totals = credits.reduce((sum, c) => ({
+    const displayedCredits = data.visibleCreditIds
+      ? credits.filter(credit => data.visibleCreditIds.includes(credit.id)) : credits;
+    const totals = data.creditTotals || credits.reduce((sum, c) => ({
       pending: sum.pending + c.pending, reserved: sum.reserved + c.reserved, available: sum.available + c.available,
     }), { pending: 0, reserved: 0, available: 0 });
     const obligationLabels = homeDistinctLabels(data.obligations, (o) =>
@@ -204,6 +206,8 @@
     const creditLabels = homeDistinctLabels(credits, (c) => [origin(c), name(c.beneficiaryId), name(c.holderId), homeMoney(c.available)].join(", "));
     const operationLabels = homeDistinctLabels(operations, (op) =>
       [homeCreditKind(op), origin(creditById.get(op.creditId)), name(op.personId), homeDashboardDate_(op.declaredAt), homeMoney(op.cents)].join(", "));
+    const pending = operations.filter(op => op.status === "pending");
+    const resolved = operations.filter(op => op.status !== "pending");
     const operationProps = { token, labels: operationLabels, credits: creditById, origin, obligationName, name, onAction: setAction };
     return (
       <>
@@ -227,10 +231,10 @@
           <HomeSummaryCard label="Reservado" value={homeMoney(totals.reserved)} icon="bi-hourglass" />
           <HomeSummaryCard label="Disponible" value={homeMoney(totals.available)} icon="bi-check-circle" emphasis />
         </div>
-        <section className="home-panel">
+        {(displayedCredits.length > 0 || (!credits.length && !operations.length)) && <section className="home-panel">
           <h2>Créditos por corrección</h2>
           {!credits.length && <HomeEmpty icon="bi-wallet2" title="Sin créditos registrados">Los saldos a favor por correcciones aparecerán aquí.</HomeEmpty>}
-          {credits.map((credit) => (
+          {displayedCredits.map((credit) => (
             <article className="home-list-row" key={credit.id} aria-label={creditLabels.get(credit.id)}>
               <div>
                 <strong>{origin(credit)}</strong>
@@ -251,9 +255,9 @@
               </div>
             </article>
           ))}
-        </section>
-        <HomeCreditOperations title="Pendientes de aprobación" entries={operations.filter((op) => op.status === "pending")} {...operationProps} />
-        <HomeCreditOperations title="Historial de devoluciones y aplicaciones" entries={operations.filter((op) => op.status !== "pending")} {...operationProps} />
+        </section>}
+        {pending.length > 0 && <HomeCreditOperations title="Pendientes de aprobación" entries={pending} {...operationProps} />}
+        {resolved.length > 0 && <HomeCreditOperations title="Devoluciones y aplicaciones resueltas" entries={resolved} {...operationProps} />}
         {action && <HomeCreditDialog action={action} token={token} format={format} name={name} origin={origin} obligationName={obligationName}
           fallback={heading} onClose={() => setAction(null)}
           onResult={(state, message) => { onState(state); setNotice(message); setAction(null); }} />}
