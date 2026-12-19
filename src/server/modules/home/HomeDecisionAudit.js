@@ -8,6 +8,10 @@ const HOME_REPRESENTED_CREATIONS_ = new Set([
   "LOAN_REQUEST", "REIMBURSEMENT_DECLARE", "PAYMENT", "CORRECTION_PROPOSE", "CREDIT_APPLY_PROPOSE", "CREDIT_REFUND_DECLARE",
 ]);
 
+function homeIsRepresentedDecision_(type) {
+  return HOME_DECISIONS_.has(type) || type === "AGREEMENT_CANCEL";
+}
+
 function homeRepresentedMember_(state, session, personId) {
   if (!session.admin) throw new Error("Esta operación requiere administrador.");
   const person = homePerson_(state, personId, true);
@@ -23,8 +27,7 @@ function homeRepresentationView_(state, session, personId) {
 function homeRepresentation_(request, state, session) {
   const input = request.representation;
   if (input === undefined) return null;
-  if (!(HOME_DECISIONS_.has(request.type) || HOME_REPRESENTED_CREATIONS_.has(request.type) ||
-      request.type === "AGREEMENT_CANCEL") || !session.admin)
+  if (!(homeIsRepresentedDecision_(request.type) || HOME_REPRESENTED_CREATIONS_.has(request.type)) || !session.admin)
     throw new Error("Esta operación requiere administrador.");
   if (input?.confirmed !== true)
     throw new Error("Confirma que actúas en representación del integrante.");

@@ -225,7 +225,9 @@ test("un abono concurrente invalida la revisión anterior sin consumir otra rese
   const submitted = { paymentId: first.id, decision: "confirm" };
   const before = review();
   assert.equal(before.review.balanceCents, 10000);
-  execute("mobile-other-payment-confirmed", "REIMBURSEMENT_DECIDE", { paymentId: second.id, decision: "confirm" });
+  const secondReview = h.administrativeReviewRef("payment:" + second.id, receiver.id, receiver.id);
+  execute("mobile-other-payment-confirmed", "REIMBURSEMENT_DECIDE", { paymentId: second.id, decision: "confirm" },
+    { ...representation, review: secondReview }, format);
   assert.throws(() => execute("mobile-first-payment-confirmed", "REIMBURSEMENT_DECIDE", submitted,
     { ...representation, review: { key, revision: before.revision } }, format), /La solicitud cambió/);
   const updated = review();

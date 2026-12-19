@@ -138,6 +138,11 @@ function createHarness() {
       payload,
     });
   }
+  function administrativeReviewRef(key, personId, representedId) {
+    const { revision } = context.homeGetState("token-admin", { view: "review", key, personId, representedId });
+    return { key, revision };
+  }
+
   function seed() {
     execute("INIT", { name: "Casa compartida" });
     ["ana", "luis", "maria"].forEach((id, i) =>
@@ -148,6 +153,7 @@ function createHarness() {
   return {
     context,
     execute,
+    administrativeReviewRef,
     seed,
     users,
     db,

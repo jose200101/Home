@@ -244,13 +244,17 @@ function homeResponseState_(state, session, format) {
 
 function homeVerifyAdministrativeReview_(state, session, person, request, format) {
   const confirmed = request.representation.review;
+  const reviewError = "La solicitud cambió. Revisa los datos y vuelve a confirmar.";
+  if (typeof confirmed?.key !== "string" || !confirmed.key || confirmed.key.length > 250 ||
+      typeof confirmed.revision !== "string" || !/^[a-f0-9]{64}$/.test(confirmed.revision))
+    throw new Error(reviewError);
   const viewer = homeRepresentationView_(state, session, format?.representedId);
   const visible = homeVisible_(state, viewer, "compact");
-  const current = homeAdministrativeReviewFor_(visible, viewer.representedPerson, confirmed?.key, person.id);
+  const current = homeAdministrativeReviewFor_(visible, viewer.representedPerson, confirmed.key, person.id);
   const row = current?.row;
   const decision = request.payload?.decision;
   const command = row?.command === "CONFIRM" && decision === "reject" ? "REJECT" : row?.command;
   if (!row || current.revision !== confirmed.revision || command !== request.type || !row.decisions.includes(decision) ||
       !Object.entries(row.payload).every(([key, value]) => request.payload[key] === value))
-    throw new Error("La solicitud cambió. Revisa los datos y vuelve a confirmar.");
+    throw new Error(reviewError);
 }

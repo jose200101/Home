@@ -745,7 +745,8 @@ function homeExecute(token, request, format) {
         state: homeResponseState_(state, session, format),
       };
     }
-    if (representation && request.representation.review !== undefined)
+    // Una decisión ya registrada no necesita volver a figurar como pendiente para reconocer su reintento.
+    if (representation && homeIsRepresentedDecision_(request.type))
       homeVerifyAdministrativeReview_(state, session, representation.person, request, format);
     const data = homeCommand_(request, state, events, authorized);
     if (adjustment) data.schema = HOME_ADJUSTMENT_SCHEMA_;
