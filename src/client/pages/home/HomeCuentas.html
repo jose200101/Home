@@ -244,6 +244,9 @@
     const simpleForm = !representing && ["INIT", "PERSON", "TEMPLATE", "PROVIDER_PAYER_ACCESS",
       "CONFIRM", "REJECT", "VOID", "AGREEMENT_CANCEL"].includes(modal);
     const isPurchase = modal === "EXPENSE_PURCHASE";
+    const currencyFields = ["EXPENSE_PURCHASE", "EXPENSE_INVOICE", "EXPENSE_SERVICE", "DEBT", "PAYMENT", "CHARGE"].includes(modal)
+      && (modal !== "EXPENSE_SERVICE" || form.mode === "amount")
+      && (!form.fixedTotal || !!form.fixedCurrency) && !form.fxLocked;
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
     const showsSplitEditor = definesSplit || modal === "TEMPLATE" || modal === "CHARGE";
     const people = React.useMemo(() => new Map((data?.people || []).map(p => [p.id, p.name])), [data?.people]);
@@ -322,8 +325,10 @@
       const charge = values.chargeId && data.charges?.find(row => row.id === values.chargeId);
       const terms = values.version ? [agreement?.pending, agreement?.active].find(version => version?.version === values.version)
         : values.reuseResourceId ? agreement?.active : null;
-      reviewSource.current = charge ? { cents: charge.cents, mode: charge.mode, shares: charge.shares }
-        : terms ? { cents: terms.amountCents, mode: terms.mode, shares: terms.participants } : source || null;
+      const details = data.expenseResources?.find(resource => resource.resourceId === values.resourceId)
+        ?.versions.find(version => version.version === values.version);
+      reviewSource.current = charge ? { cents: charge.cents, mode: charge.mode, shares: charge.shares, fx: charge.fx }
+        : terms ? { cents: terms.amountCents, mode: terms.mode, shares: terms.participants, fx: details?.fx } : source || null;
       pendingRequest.current = null;
       inboxFailure.current = onFailure;
       setModal(type);
@@ -432,12 +437,25 @@
       let request = pendingRequest.current;
       if (agreementAction && !request) {
         try {
-          const payload = homeAgreementPayload(modal, form, data.me, requestId, today);
+          const amountForm = currencyFields || form.fxLocked ? form : { ...form, fx: undefined };
+          const payload = homeCurrencySubmission(amountForm,
+            values => homeAgreementPayload(modal, values, data.me, requestId, today));
           request = { id: requestId, type: modal, payload };
         } catch (err) {
           if (homeFieldFeedback.issue(e.currentTarget, err)) return;
           setErrorField(err.field === "participants" ? "participants" : "");
           setFormError(err.message);
+          return;
+        }
+      }
+      if (!request && currencyFields && homeCurrencyForeign(form)) {
+        try {
+          const { fxLocked, fixedCurrency, fx, ...fields } = form;
+          request = { id: requestId, type: modal, payload: homeCurrencySubmission(form, values => ({
+            ...fields, amount: values.amount,
+          })) };
+        } catch (err) {
+          if (!homeFieldFeedback.issue(e.currentTarget, err)) setFormError(err.message);
           return;
         }
       }
@@ -449,7 +467,7 @@
       if (!pendingRequest.current) {
         try {
           pendingRequest.current = homeRepresentationEnvelope(
-            request || { id: requestId, type: modal, payload: form }, e.currentTarget, representing);
+            request || { id: requestId, type: modal, payload: Object.fromEntries(Object.entries(form).filter(([, value]) => value !== undefined)) }, e.currentTarget, representing);
         } catch (err) { setFormError(err.message); return; }
       }
       submitLock.current = true;
@@ -535,6 +553,8 @@
         />
       </HomeField>
     );
+    const currencyControl = currencyFields && <HomeCurrencyFields token={token} today={today} form={form}
+      fixedCurrency={form.fixedCurrency} onChange={value => change("fx", value)} />;
     const personSelect = (label, key, required = true, empty) => (
       <HomeField label={label}>
         <select
@@ -578,7 +598,7 @@
                   step="0.01"
                   required
                   value={item.value}
-                  placeholder={form.mode === "percent" ? "%" : "L"}
+                  placeholder={form.mode === "percent" ? "%" : form.fx?.currency || "HNL"}
                   onChange={(e) => {
                     const value = e.target.value;
                     if (isPurchase) {
@@ -856,7 +876,7 @@
                             </small>
                             {c.provider && <small>Proveedor: {c.provider}</small>}
                           </div>
-                          <strong>{homeMoney(c.cents)}</strong>
+                          <strong>{homeMoney(c.cents)}</strong><HomeCurrencySummary fx={c.fx} showEquivalent={false} />
                         </div>
                         {c.paymentOnly && <p>Autorización para registrar tu pago de esta factura. Tu cuenta no forma parte del reparto.</p>}
                         {data.admin && c.providerPayerId && <p>Pagador adicional autorizado: {name(c.providerPayerId)}</p>}
@@ -958,6 +978,7 @@
                             <small>
                               {p.date} · {p.note}
                             </small>
+                            <HomeCurrencySummary fx={p.fx} showEquivalent={false} />
                             <HomeRepresentedActions requestKey={"payment:"+p.id} />
                           </div>
                           {!representing && !p.expenseKind && !p.loanId &&
@@ -1014,6 +1035,7 @@
                           <tr role="row" key={o.id}>
                             <td role="cell" data-label="Concepto">
                               <strong>{o.name}</strong>
+                              <HomeCurrencySummary fx={o.fx} />
                               <small>
                                 {o.period || o.date}
                                 {o.due ? " · vence " + o.due : " · sin vencimiento"}
@@ -1324,10 +1346,11 @@
                 {modal === "EXPENSE_INVOICE" && (
                   <>
                     <p>{form.name}. Se aplicará el reparto aprobado para esta factura.</p>
+                    {currencyControl}
                     <div className="home-form-grid">
                       {input("Período", "period", "month")}
-                      {form.fixedTotal ? <p>Importe aprobado: {homeMoney(Number(form.amount) * 100)}</p>
-                        : input("Total de la factura (L)", "amount", "number")}
+                      {form.fixedTotal ? <p>Importe aprobado: {form.fixedCurrency ? form.fixedCurrency + " " + form.amount : homeMoney(Number(form.amount) * 100)}</p>
+                        : input("Total de la factura", "amount", "number")}
                       <HomeField label="Fecha de emisión">
                         <input type="date" required data-home-field="date" max={today} value={form.date}
                           onChange={e => change("date", e.target.value)} />
@@ -1344,6 +1367,7 @@
                     <p>{form.name}. {representing ? "Confirma que el integrante realizó el pago completo al proveedor."
                       : "Confirma que pagaste la factura completa al proveedor."}</p>
                     <p>Pagó {name(data.me)} · {homeMoney(Number(form.amount) * 100)}</p>
+                    <HomeCurrencySummary fx={reviewSource.current?.fx} showEquivalent={false} />
                     <HomeField label="Fecha del pago al proveedor">
                       <input type="date" required data-home-field="date" min={form.minDate} max={today} value={form.date}
                         onChange={e => change("date", e.target.value)} />
@@ -1379,13 +1403,14 @@
                         <p>{representing ? "Registra una compra ya pagada por el integrante representado."
                           : "Registra una compra que ya pagaste."} Pagó {name(data.me)}.</p>
                         {form.resourceId ? (
-                          <p>{form.name} · {form.date} · {homeMoney(Number(form.amount) * 100)}. Solo puedes revisar el reparto.</p>
+                          <p>{form.name} · {form.date} · {homeMoney(form.fx?.hnlCents ?? Number(form.amount) * 100)}. Solo puedes revisar el reparto.</p>
                         ) : <>
                         {input("Descripción", "name")}
                         {input("Proveedor (opcional)", "provider", "text", null, false)}
+                        {currencyControl}
                         <div className="home-form-grid">
                           {form.fixedTotal ? <p>Importe del reparto de origen: {homeMoney(Number(form.amount) * 100)}</p>
-                            : <HomeField label="Monto en lempiras" help="Por ejemplo, 6,300.00 o 6300.00."
+                            : <HomeField label="Monto de la compra" help="Por ejemplo, 6,300.00 o 6300.00."
                                 error={errorField === "amount" ? formError : ""}>
                               <input type="text" inputMode="decimal" required data-home-field="amount" value={form.amount || ""}
                                 onChange={e => change("amount", e.target.value)} />
@@ -1403,7 +1428,8 @@
                           {input("Nombre del servicio", "name")}
                           {input("Proveedor (opcional)", "provider", "text", null, false)}
                         </> : <p>{form.name}. El nuevo reparto requerirá la aceptación de sus participantes.</p>}
-                        {form.mode === "amount" && input("Total fijo en lempiras", "amount", "number")}
+                        {currencyControl}
+                        {form.mode === "amount" && input("Total fijo", "amount", "number")}
                       </>
                     ) : modal === "TEMPLATE" ? (
                       <>
@@ -1417,6 +1443,7 @@
                       </>
                     ) : (
                       <>
+                        {currencyControl}
                         {!form.approvedTerms && <HomeField label="Gasto">
                           <select
                             required
@@ -1436,7 +1463,7 @@
                         <div className="home-form-grid">
                           {input("Período", "period", "month")}
                           {form.fixedTotal ? <p>Importe aprobado: {homeMoney(Number(form.amount) * 100)}</p>
-                            : input("Total de la factura (L)", "amount", "number")}
+                            : input("Total de la factura", "amount", "number")}
                           {input("Fecha de emisión", "date", "date")}
                           {input("Vencimiento", "due", "date")}
                         </div>
@@ -1495,8 +1522,9 @@
                     <p className="home-info">Registra solo dinero ya entregado. Esta deuda no incluye intereses.</p>
                     {personSelect("¿Quién debe?", "debtorId")}
                     {personSelect("¿A quién le debe?", "creditorId")}
+                    {currencyControl}
                     <div className="home-form-grid">
-                      {input("Monto (L)", "amount", "number")}
+                      {input("Monto", "amount", "number")}
                       {input("Fecha de entrega del dinero", "date", "date")}
                       {input("Fecha acordada de pago", "due", "date")}
                     </div>
@@ -1511,7 +1539,8 @@
                         ? "El saldo se reduce cuando el receptor confirma."
                         : "Solo registra dinero ya pagado al proveedor; no dinero recaudado en custodia."}
                     </p>
-                    {input("Monto entregado (L)", "amount", "number")}
+                    {currencyControl}
+                    {input("Monto entregado", "amount", "number")}
                     {input("Fecha del pago", "date", "date")}
                     {input("Referencia o nota", "note", "text", null, false)}
                   </>
@@ -1549,12 +1578,24 @@
                     {input("Motivo de la anulación", "reason", "text")}
                   </>
                 )}
+                {form.fxLocked && <HomeCurrencySummary fx={form.fx} />}
               </fieldset>
               {review && (() => {
                 const source = reviewSource.current;
-                const shares = source?.shares?.length ? source.shares : form.participants;
+                let shares = source?.shares?.length ? source.shares : form.participants;
                 const mode = source?.mode || form.mode;
-                const amount = form.amount ? Math.round(Number(isPurchase
+                let fx = source?.fx;
+                try { fx = (currencyFields || form.fxLocked ? homeCurrencyPreview(form) : null) || fx; } catch (_) {}
+                if (fx && mode === "amount" && (definesSplit || form.fixedCurrency)) {
+                  const originals = form.fixedCurrency ? source?.fx?.shares : (form.participants || []).map(p => ({
+                    personId: p.personId, cents: homeCurrencyCents_(homePurchaseMoneyInput(p.value), true),
+                  }));
+                  if (originals?.length && originals.reduce((sum, p) => sum + p.cents, 0) === fx.originalCents) {
+                    const converted = homeCurrencyAllocate_(fx, originals.map(p => p.cents));
+                    shares = originals.map((p, index) => ({ personId: p.personId, cents: converted[index] }));
+                  }
+                }
+                const amount = fx ? fx.hnlCents : form.amount ? Math.round(Number(isPurchase
                   ? homePurchaseMoneyInput(form.amount).replace(",", ".") : form.amount) * 100) : source?.cents;
                 const parties = [form.debtorId || debtPayment?.debtorId, form.creditorId || debtPayment?.creditorId];
                 const payer = form.payerId || (["EXPENSE_PAY", "EXPENSE_PURCHASE"].includes(modal) && data.me);
@@ -1577,6 +1618,7 @@
                   <h3 tabIndex={-1} ref={reviewHeading}>Revisa antes de confirmar</h3>
                   {(form.name || debtPayment?.name) && <p><strong>{form.name || debtPayment.name}</strong></p>}
                   {Number.isSafeInteger(amount) && <p>Total <strong>{homeMoney(amount)}</strong></p>}
+                  <HomeCurrencySummary fx={fx} showEquivalent={false} />
                   {Number.isSafeInteger(source?.myCents) && <p>Tu parte <strong>{homeMoney(source.myCents)}</strong></p>}
                   {parties[0] && <p>{name(parties[0])} → {name(parties[1])}</p>}
                   {payer && <p>Pagó {name(payer)}</p>}
@@ -1587,7 +1629,7 @@
                     <ul>{shares.map(p => <li key={p.personId}>{name(p.personId)}{
                       Number.isSafeInteger(p.cents) ? " · " + homeMoney(p.cents)
                         : Number.isSafeInteger(p.basis) ? " · " + (p.basis / 100) + " %"
-                        : p.value && mode !== "equal" ? " · " + p.value + (mode === "percent" ? " %" : " L") : ""
+                        : p.value && mode !== "equal" ? " · " + p.value + (mode === "percent" ? " %" : " " + (form.fx?.currency || "HNL")) : ""
                     }</li>)}</ul>
                   </>}
                   {form.reason && <p>Motivo: {form.reason}</p>}

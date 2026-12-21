@@ -68,7 +68,7 @@
       setError("");
       let submitted = payload;
       if (!submitted && !command.current) {
-        try { submitted = homeCreditPayload(action, form); }
+        try { submitted = homeCurrencySubmission(form, values => homeCreditPayload(action, values), { validateHnl: true }); }
         catch (err) {
           if (!homeFieldFeedback.issue(event.currentTarget, err)) setError(err.message);
           return;
@@ -115,7 +115,9 @@
                 </HomeField>
               )}
               {!operation && <>
-                <HomeField label="Monto en lempiras" hint={limit == null ? "Selecciona un gasto para ver el límite." : "Disponible para esta operación: " + homeMoney(limit)}>
+                {kind === "refund" && <HomeCurrencyFields token={token} form={form}
+                  today={homeCurrencyLocalDay()} onChange={value => setForm(current => ({ ...current, fx: value }))} />}
+                <HomeField label={kind === "refund" ? "Monto" : "Monto en lempiras"} hint={limit == null ? "Selecciona un gasto para ver el límite." : "Disponible para esta operación: " + homeMoney(limit)}>
                   <input ref={kind === "refund" ? first : undefined} inputMode="decimal" required data-home-field="amount" value={form.amount} onChange={change("amount")} />
                 </HomeField>
                 <HomeField label="Nota (opcional)">
@@ -130,7 +132,8 @@
           ) : (
             <div className="home-review">
               <h3 ref={review} tabIndex={-1}>Revisa antes de confirmar</h3>
-              <p><strong>{originLabel} · {homeMoney(operation?.cents ?? Math.round(Number(payload.amount) * 100))}</strong></p>
+              <p><strong>{originLabel} · {homeMoney(operation?.cents ?? homeCurrencyPreview(payload)?.hnlCents ?? Math.round(Number(payload.amount) * 100))}</strong></p>
+              <HomeCurrencySummary fx={operation?.fx || homeCurrencyPreview(payload)} showEquivalent={false} />
               <p>A favor de {name(credit.beneficiaryId)} · A cargo de {name(credit.holderId)}</p>
               {operation && <p>{homeCreditKind(operation)}</p>}
               {targetId && <p>Gasto: {obligationName(targetId)}</p>}
@@ -177,7 +180,7 @@
                 <HomeRepresentedActions requestKey={"credit:"+operation.id} />
               </div>
               <div className="home-right">
-                <strong>{homeMoney(operation.cents)}</strong>
+                <strong>{homeMoney(operation.cents)}</strong><HomeCurrencySummary fx={operation.fx} showEquivalent={false} />
                 <HomeBadge tone={tone}>{status}</HomeBadge>
                 {operation.status === "pending" && <small>{operation.canDecide && !representing ? "Pendiente de tu respuesta" : "Respuesta pendiente de " + name(operation.deciderId)}</small>}
                 {!representing && operation.canDecide && credit && <div className="home-actions">

@@ -131,7 +131,7 @@
             </ul>
           </div>
           <div className="home-right">
-            <strong>{homeMoney(details.cents)}</strong>
+            <strong>{homeMoney(details.cents)}</strong><HomeCurrencySummary fx={details.fx} showEquivalent={false} />
             <HomeBadge tone={tone}>{label}</HomeBadge>
             {version.status === "pending" && version.participants.some(p => p.personId === data.me && p.decision === "accepted") &&
               <small>Ya aceptaste. Faltan otras respuestas.</small>}
@@ -156,7 +156,11 @@
                 onClick={(event) => onOpen(event, "EXPENSE_PURCHASE", {
                   ...homeAgreementFormValues(agreement, version),
                   name: details.name, provider: details.provider, date: details.date,
-                  amount: (details.cents / 100).toFixed(2),
+                  amount: homeCurrencyDecimal_(details.fx?.originalCents ?? details.cents),
+                  ...(details.fx && { fx: details.fx, fxLocked: true }),
+                  ...(details.fx?.shares && { participants: details.fx.shares.map(p => ({
+                    personId: p.personId, value: homeCurrencyDecimal_(p.cents),
+                  })) }),
                 })}>
                 Revisar reparto
               </button>

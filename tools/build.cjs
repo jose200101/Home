@@ -43,6 +43,9 @@ for (const [source, destination] of manifest) {
     const summarySource = fs.readFileSync(safePath("src/shared/home/DashboardModel.js"), "utf8");
     html = "<script>\n" + summarySource + "</script>\n" + html;
   }
+  if (destination === "Frontend/_HomeCurrency.html") {
+    html = "<script>\n" + fs.readFileSync(safePath("src/shared/home/Currency.js"), "utf8") + "</script>\n" + html;
+  }
   const compile = (code, loader) => transformSync(code, {
     loader, sourcefile: source, target: "es2020",
     minifyWhitespace: true, minifySyntax: true, legalComments: "inline",

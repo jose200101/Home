@@ -117,6 +117,7 @@ function homeLoanReplay_(loans, obligations, event, data) {
     debtorId: loan.debtorId,
     creditorId: loan.creditorId,
     cents: loan.cents,
+    ...(loan.fx && { fx: loan.fx }),
     paid: 0,
     reserved: 0,
     pending: loan.cents,

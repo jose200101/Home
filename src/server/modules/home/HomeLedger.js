@@ -257,6 +257,7 @@ function homeProject_(events) {
         debtorId: d.debtorId,
         creditorId: d.creditorId,
         cents: d.cents,
+        ...(d.fx && { fx: d.fx }),
         paid: 0,
         reserved: 0,
         pending: d.cents,
@@ -387,6 +388,8 @@ function homeVisible_(state, session, format, includeInbox = true) {
       .map((c) =>
         Object.assign({}, c, {
           shares: c.shares.filter((s) => s.personId === personId(c)),
+          ...(c.fx && { fx: homeFxDisplay_(c.fx) }),
+          ...(c.paymentFx && { paymentFx: homeFxDisplay_(c.paymentFx) }),
         }),
       );
     result.templates = [];
@@ -450,14 +453,14 @@ function homeSummaryProjection_(data, filters) {
   };
 }
 
-function homeCommand_(request, state, events, session) {
+function homeCommand_(request, state, events, session, fx) {
   const type = request.type;
   const p = request.payload || {};
   if (homeIsCorrectionType_(type)) return homeCorrectionCommand_(request, state, session);
   if (homeIsCreditType_(type)) return homeCreditCommand_(request, state, session);
   if (homeIsLoanType_(type)) return homeLoanCommand_(request, state, session);
   if (homeIsReimbursementType_(type)) return homeReimbursementCommand_(request, state, session);
-  if (homeIsExpenseType_(type)) return homeExpenseCommand_(request, state, events, session);
+  if (homeIsExpenseType_(type)) return homeExpenseCommand_(request, state, events, session, fx);
   if (homeIsAgreementType_(type)) {
     const resource = homeExpenseResource_(state, type === "AGREEMENT_PROPOSE"
       ? p.proposal && p.proposal.resourceId : p.resourceId);
@@ -748,7 +751,9 @@ function homeExecute(token, request, format) {
     // Una decisión ya registrada no necesita volver a figurar como pendiente para reconocer su reintento.
     if (representation && homeIsRepresentedDecision_(request.type))
       homeVerifyAdministrativeReview_(state, session, representation.person, request, format);
-    const data = homeCommand_(request, state, events, authorized);
+    const currency = homeFxCommand_(request, state, authorized);
+    const data = homeCommand_(currency.request, state, events, authorized, currency);
+    if (currency.snapshot) data.fx = currency.snapshot;
     if (adjustment) data.schema = HOME_ADJUSTMENT_SCHEMA_;
     else if (loan) data.schema = HOME_LOAN_SCHEMA_;
     else if (reimbursement) data.schema = HOME_REIMBURSEMENT_SCHEMA_;

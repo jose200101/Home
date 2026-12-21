@@ -7,6 +7,7 @@ function createHarness() {
   let sequence = 0,
     locked = false;
   const sheets = new Map();
+  const cache = new Map();
   const properties = new Map([["SPREADSHEET_ID", "fixture-spreadsheet"]]);
   const users = [
     {
@@ -118,6 +119,10 @@ function createHarness() {
       }),
     },
     SpreadsheetApp: { flush: () => {} },
+    CacheService: { getScriptCache: () => ({
+      get: key => cache.get(key) ?? null,
+      put: (key, value) => cache.set(key, value),
+    }) },
     PropertiesService: { getScriptProperties: () => ({
       getProperty: key => properties.get(key) ?? null,
       getProperties: () => Object.fromEntries(properties),
@@ -125,7 +130,7 @@ function createHarness() {
       deleteProperty: key => properties.delete(key),
     }) },
   });
-  for (const name of ["domain/AgreementRules.js", "domain/DashboardModel.js", "domain/InboxModel.js", "HomeDecisionAudit.js", "HomeSuggestions.js", "HomeModuleViews.js", "AgreementEvents.js", "ExpenseEvents.js", "ReimbursementEvents.js", "LoanEvents.js", "CorrectionEvents.js", "CreditEvents.js", "HomeActivity.js", "HomeLedger.js", "HomeAccess.js"])
+  for (const name of ["domain/AgreementRules.js", "domain/DashboardModel.js", "domain/InboxModel.js", "HomeDecisionAudit.js", "HomeSuggestions.js", "HomeModuleViews.js", "AgreementEvents.js", "ExpenseEvents.js", "ReimbursementEvents.js", "LoanEvents.js", "CorrectionEvents.js", "CreditEvents.js", "HomeActivity.js", "domain/Currency.js", "HomeCurrency.js", "HomeLedger.js", "HomeAccess.js"])
     vm.runInContext(
       fs.readFileSync(path.join(__dirname, "../dist/Backend", name), "utf8"),
       context,

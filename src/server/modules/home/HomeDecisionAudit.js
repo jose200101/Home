@@ -65,7 +65,7 @@ function homeAdministrativeAgreementReview_(agreement, version, details, templat
   const terms = homeAgreementSplitParticipants_(participants, mode);
   const split = Number.isSafeInteger(amountCents) ? homeSplit_(amountCents, terms, mode) : [];
   return {
-    type, concept, amountCents, mode, registeredAt,
+    type, concept, amountCents, mode, registeredAt, fx: homeFxDisplay_(details?.fx),
     provider: details?.provider || template?.provider, date: details?.date, payerId: version.payerId,
     shares: participants.map((p, index) => ({ personId: p.personId, basis: p.basis, cents: split[index]?.cents })),
     effects: purchase ? {
@@ -132,7 +132,7 @@ function homeAdministrativeInbox_(data, represented, scope = {}) {
   for (const l of includes("loans") ? data.loans : []) if (l.status === "pending") {
     const type = "Solicitud de préstamo";
     const review = () => ({
-      type, concept: l.name, amountCents: l.cents, date: l.date,
+      type, concept: l.name, amountCents: l.cents, date: l.date, fx: l.fx,
       due: l.due || null, debtorId: l.debtorId, creditorId: l.creditorId,
       effects: {
         accept: "Se crea una deuda por el importe del préstamo a favor del acreedor.",
@@ -152,7 +152,7 @@ function homeAdministrativeInbox_(data, represented, scope = {}) {
     const type = "Abono por confirmar";
     append(p.creditorId, "payment:" + p.id, modern ? "REIMBURSEMENT_DECIDE" : "CONFIRM",
       { paymentId: p.id }, ["confirm", "reject"], concept, type, () => ({
-        type, concept, amountCents: p.cents,
+        type, concept, amountCents: p.cents, fx: p.fx,
         debtorId: p.debtorId, creditorId: p.creditorId, payerId: paidBy(ob), date: p.date, due: ob?.due,
         registeredAt: p.declaredAt || data.inbox?.registered?.[p.id], balanceCents: ob?.pending,
         effects: {
@@ -169,7 +169,7 @@ function homeAdministrativeInbox_(data, represented, scope = {}) {
     const review = () => ({
       type, concept,
       debtorId: c.debtorId, creditorId: c.creditorId, payerId: paidBy(ob), date: ob?.date, due: ob?.due, registeredAt: c.date,
-      balanceCents: ob?.pending, currentCents: c.previousCents, proposedCents: c.proposedCents,
+      balanceCents: ob?.pending, currentCents: c.previousCents, proposedCents: c.proposedCents, fx: c.fx,
       effects: {
         accept: "Si se completan las aceptaciones, se aplica el importe propuesto. Un excedente pagado puede convertirse en crédito.",
         reject: "Se cierra la corrección y se mantiene el importe actual de la obligación.",
@@ -187,7 +187,7 @@ function homeAdministrativeInbox_(data, represented, scope = {}) {
     const type = refund ? "Devolución de crédito" : "Aplicación de crédito";
     const concept = target?.name || origin?.name || type;
     append(c.deciderId, "credit:" + c.id, "CREDIT_DECIDE", { operationId: c.id }, ["accept", "reject"], concept, type, () => ({
-      type, concept, amountCents: c.cents, registeredAt: c.declaredAt,
+      type, concept, amountCents: c.cents, registeredAt: c.declaredAt, fx: c.fx,
       holderId: c.holderId, beneficiaryId: c.beneficiaryId,
       debtorId: target?.debtorId, creditorId: target?.creditorId, payerId: paidBy(target || origin), due: target?.due,
       balanceCents: target?.pending, creditBalanceCents: credit?.pending,
