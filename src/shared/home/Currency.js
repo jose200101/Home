@@ -18,14 +18,21 @@ function homeCurrencyCents_(value, allowZero) {
   return cents;
 }
 
-function homeCurrencyRateUnits_(rate) {
-  const [whole, fraction = ""] = homeCurrencyRate_(rate).split(".");
-  return BigInt(whole + fraction.padEnd(8, "0"));
+/** Producto exacto en dos bloques para evitar que la multiplicación exceda 2^53. */
+function homeCurrencyProduct_(originalCents, rate) {
+  const [whole, decimals = ""] = homeCurrencyRate_(rate).split(".");
+  const fraction = Number(decimals.padEnd(8, "0"));
+  const high = Math.floor(originalCents / 10000) * fraction;
+  const low = (high % 10000) * 10000 + (originalCents % 10000) * fraction;
+  return {
+    cents: originalCents * Number(whole) + Math.floor(high / 10000) + Math.floor(low / 100000000),
+    remainder: low % 100000000,
+  };
 }
 
 function homeCurrencyConvert_(originalCents, rate, allowZero = false) {
-  const units = homeCurrencyRateUnits_(rate);
-  const cents = Number((BigInt(originalCents) * units + 50000000n) / 100000000n);
+  const product = homeCurrencyProduct_(originalCents, rate);
+  const cents = product.cents + (product.remainder >= 50000000 ? 1 : 0);
   if (cents > 10000000000 || cents < (allowZero && originalCents === 0 ? 0 : 1))
     throw new Error("El equivalente en lempiras está fuera del rango permitido.");
   return cents;
@@ -44,10 +51,9 @@ function homeCurrencyDecimal_(cents) {
 
 /** Distribuye el redondeo del total en el orden de mayor residuo decimal. */
 function homeCurrencyAllocate_(snapshot, original) {
-  const rate = homeCurrencyRateUnits_(snapshot.rate);
-  const scaled = original.map(value => BigInt(value) * rate);
-  const cents = scaled.map(value => Number(value / 100000000n));
-  const order = scaled.map((value, index) => ({ index, remainder: Number(value % 100000000n) }))
+  const products = original.map(value => homeCurrencyProduct_(value, snapshot.rate));
+  const cents = products.map(item => item.cents);
+  const order = products.map((item, index) => ({ index, remainder: item.remainder }))
     .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
   const remaining = snapshot.hnlCents - cents.reduce((sum, value) => sum + value, 0);
   for (let index = 0; index < remaining; index++) cents[order[index].index]++;

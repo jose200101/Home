@@ -42,9 +42,9 @@
     </small>;
   }
 
-  function HomeCurrencyFields({ token, today, form, onChange, fixedCurrency, allowZero = false }) {
+  function HomeCurrencyFields({ token, today, form, onChange, fixedCurrency, foreignOnly = false, allowZero = false }) {
     const fx = form.fx;
-    const choice = fx?.currency || fixedCurrency || "HNL";
+    const choice = fx?.currency || fixedCurrency || (foreignOnly ? "USD" : "HNL");
     const currentLookup = React.useRef(0);
     const [loading, setLoading] = React.useState(false);
     const [message, setMessage] = React.useState("");
@@ -72,8 +72,8 @@
       }
     }
     React.useEffect(() => {
-      if (fixedCurrency && !fx) lookup(fixedCurrency);
-    }, [fixedCurrency]);
+      if (!fx && (fixedCurrency || foreignOnly)) lookup(choice);
+    }, [fixedCurrency, foreignOnly]);
     function changeRate(next) {
       currentLookup.current++;
       setLoading(false);
@@ -93,7 +93,7 @@
             commit.current(undefined);
           } else lookup(currency);
         }}>
-          <option value="HNL">HNL · Lempira</option>
+          {!foreignOnly && <option value="HNL">HNL · Lempira</option>}
           <option value="USD">USD · Dólar</option>
           <option value="EUR">EUR · Euro</option>
         </select>

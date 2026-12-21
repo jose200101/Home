@@ -235,3 +235,44 @@ test("la fuente del BCH se identifica explícitamente en detalle y formulario", 
   assert.match(html, /Fuente: API del Banco Central de Honduras \(BCH\)/);
   assert.match(html, /Tasa manual/);
 });
+
+for (const sample of [
+  { mode: "equal", currency: "USD", participants: [undefined, undefined], first: [1515, 1515], second: [1616, 1616] },
+  { mode: "percent", currency: "EUR", participants: ["40", "60"], first: [1212, 1818], second: [1293, 1939] },
+]) {
+  test("servicio fijo " + sample.mode + " en " + sample.currency + " conserva importe y aplica la tasa por factura", () => {
+    const h = createHarness(), [ana, luis] = h.seed();
+    const resourceId = "fixed-" + sample.mode;
+    const participants = [ana, luis].map((person, index) => ({
+      personId: person.id, ...(sample.participants[index] && { value: sample.participants[index] }),
+    }));
+    const { state } = h.execute("EXPENSE_SERVICE", { resourceId, expectedVersion: 0, name: "Fijo extranjero",
+      mode: sample.mode, fixedAmount: "1.01", fx: fx(sample.currency, "25"), participants });
+    assert.equal(state.agreements[0].pending.amountCents, 2525);
+    assert.equal(state.expenseResources[0].versions[0].fx.originalCents, 101);
+    for (const user of ["ana", "luis"])
+      h.execute("AGREEMENT_RESPOND", { resourceId, version: 1, decision: "accept" }, user);
+    const invoice = { resourceId, version: 1, date, due: date, period: "2026-10", amount: "1.01" };
+    assert.throws(() => h.execute("EXPENSE_INVOICE", invoice), /moneda original/);
+    assert.throws(() => h.execute("EXPENSE_INVOICE", { ...invoice, amount: "1.02", fx: fx(sample.currency, "30") }), /reparto aprobado/);
+    const first = h.execute("EXPENSE_INVOICE", { ...invoice, fx: fx(sample.currency, "30") });
+    const second = h.execute("EXPENSE_INVOICE", { ...invoice, period: "2026-11", fx: fx(sample.currency, "32") });
+    assert.deepEqual(plain(second.state.charges.map(c => c.shares.map(p => p.cents))), [sample.first, sample.second]);
+    assert.deepEqual(plain(second.state.charges[0]), plain(first.state.charges[0]));
+    assert.equal(second.state.agreements[0].active.amountCents, 2525);
+    assert.equal(second.state.obligations.length, 0);
+  });
+}
+
+test("la multiplicación compatible con Apps Script coincide con BigInt en los límites", () => {
+  const c = createHarness().context;
+  for (const cents of [0, 1, 9999, 10000, 10001, 9999999999, 10000000000]) {
+    for (const rate of ["0.00000001", "0.49999999", "1.50000000", "29.07270001", "9999.99999999"]) {
+      const [whole, fraction = ""] = rate.split(".");
+      const product = BigInt(cents) * BigInt(whole + fraction.padEnd(8, "0"));
+      assert.deepEqual(plain(c.homeCurrencyProduct_(cents, rate)), {
+        cents: Number(product / 100000000n), remainder: Number(product % 100000000n),
+      });
+    }
+  }
+});

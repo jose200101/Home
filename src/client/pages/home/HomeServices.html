@@ -20,7 +20,8 @@
           ...(form.confirmedOwnPayment && { confirmedOwnPayment: true }) };
     }
     if (type === "EXPENSE_SERVICE" || type === "AGREEMENT_PROPOSE") {
-      const total = mode === "amount" ? homeExpenseDecimal(form.amount, 10000000000, "El total fijo") : null;
+      const fixed = mode === "amount" || (type === "EXPENSE_SERVICE" && form.fixedService);
+      const total = fixed ? homeExpenseDecimal(form.amount, 10000000000, "El total fijo") : null;
       let participants;
       try { participants = homeExpenseParticipants(form, total); }
       catch (error) { throw Object.assign(error, { field: "participants" }); }
@@ -141,7 +142,7 @@
           const form = {
             ...homeAgreementFormValues(agreement, current), name: title, provider: details?.provider || "",
             amount: current.amountCents ? homeCurrencyDecimal_(details?.fx?.originalCents ?? current.amountCents) : "",
-            ...(details?.fx && { fx: details.fx }),
+            ...(details?.fx && { fx: details.fx, fixedService: true }),
             ...(details?.fx?.shares && { participants: details.fx.shares.map(p => ({
               personId: p.personId, value: homeCurrencyDecimal_(p.cents),
             })) }),

@@ -247,7 +247,7 @@
     const fixedHnlInvoice = ["EXPENSE_INVOICE", "CHARGE"].includes(modal) &&
       form.fixedTotal && !form.fixedCurrency;
     const currencyFields = ["EXPENSE_PURCHASE", "EXPENSE_INVOICE", "EXPENSE_SERVICE", "DEBT", "PAYMENT", "CHARGE"].includes(modal)
-      && (modal !== "EXPENSE_SERVICE" || form.mode === "amount")
+      && (modal !== "EXPENSE_SERVICE" || form.mode === "amount" || form.fixedService)
       && (!form.fixedTotal || !!form.fixedCurrency || fixedHnlInvoice) && !form.fxLocked;
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
     const showsSplitEditor = definesSplit || modal === "TEMPLATE" || modal === "CHARGE";
@@ -440,7 +440,8 @@
       e.preventDefault();
       if (submitLock.current) return;
       let request = pendingRequest.current;
-      if (!request && form.fixedCurrency && !homeCurrencyForeign(form)) {
+      const requiresForeign = modal === "EXPENSE_SERVICE" && form.mode !== "amount" && form.fixedService;
+      if (!request && (form.fixedCurrency || requiresForeign) && !homeCurrencyForeign(form)) {
         setFormError("Completa la tasa para la moneda del acuerdo aprobado.");
         return;
       }
@@ -580,7 +581,7 @@
       </HomeField>
     );
     const currencyControl = currencyFields && <HomeCurrencyFields token={token} today={today} form={form}
-      fixedCurrency={form.fixedCurrency} onChange={value => {
+      fixedCurrency={form.fixedCurrency} foreignOnly={modal === "EXPENSE_SERVICE" && form.mode !== "amount" && form.fixedService} onChange={value => {
         if (!fixedHnlInvoice) return change("fx", value);
         setForm(current => ({
           ...current, fx: value,
@@ -1469,8 +1470,15 @@
                           {input("Nombre del servicio", "name")}
                           {input("Proveedor (opcional)", "provider", "text", null, false)}
                         </> : <p>{form.name}. El nuevo reparto requerirá la aceptación de sus participantes.</p>}
+                        {modal === "EXPENSE_SERVICE" && form.mode !== "amount" &&
+                          <label className="home-check">
+                            <input type="checkbox" checked={!!form.fixedService}
+                              onChange={event => change("fixedService", event.target.checked)} />
+                            Fijar el importe del servicio en moneda extranjera
+                          </label>}
                         {currencyControl}
-                        {form.mode === "amount" && input("Total fijo", "amount", "number")}
+                        {(form.mode === "amount" || (modal === "EXPENSE_SERVICE" && form.fixedService)) &&
+                          input("Total fijo", "amount", "number")}
                       </>
                     ) : modal === "TEMPLATE" ? (
                       <>

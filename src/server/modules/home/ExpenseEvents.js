@@ -186,7 +186,9 @@ function homeExpenseProposal_(state, p, session, kind, fx) {
   if (kind === "occasional") {
     proposal.payerId = payment.payerId;
     proposal.amountCents = payment.cents;
-  } else if (p.fixedAmount !== undefined) {
+  } else if (p.fixedAmount !== undefined && (mode === "amount" || !fx?.snapshot)) {
+    // Los importes fijos extranjeros con reparto proporcional viven en la
+    // versión del servicio. El evento de acuerdo conserva su contrato anterior.
     proposal.amountCents = homeCents_(p.fixedAmount);
   }
   const agreement = homeAgreementCommand_(
@@ -220,7 +222,7 @@ function homeExpenseCommand_(request, state, events, session, fx) {
   if (type === "EXPENSE_SERVICE") {
     if (!session.admin)
       throw new Error("Esta operación requiere administrador.");
-    return homeExpenseProposal_(state, p, session, "recurring");
+    return homeExpenseProposal_(state, p, session, "recurring", fx);
   }
   if (type === "EXPENSE_PURCHASE")
     return homeExpenseProposal_(state, p, session, "occasional", fx);
@@ -358,6 +360,13 @@ function homeExpenseReplay_(state, obligations, event, data, replay) {
   if (event.type === "EXPENSE_SERVICE" || event.type === "EXPENSE_PURCHASE") {
     const { resourceId, kind, details } = data;
     const payment = data.fx && kind === "occasional" ? { ...data.payment, fx: data.fx } : data.payment;
+    if (kind === "recurring" && data.fx) {
+      const pending = replay.agreements.get(resourceId)?.pending;
+      if (!pending || pending.version !== data.agreement.version)
+        throw new Error("Historial de gastos inválido.");
+      if (pending.mode !== "amount")
+        pending.amountCents = data.fx.hnlCents;
+    }
     let resource = replay.resources.get(resourceId);
     if (!resource) {
       resource = { resourceId, kind, versions: [] };
