@@ -115,7 +115,7 @@ function homeFinancialActivity_(state, visible, session) {
         if (paid) decision = "confirmed";
         entry = { category: paid ? "providerPayment" : "invoice", concept: charge.name,
           parties: [charge.payerId, ...charge.shares.map(share => share.personId)],
-          effectiveDate: d.date, cents: d.cents ?? charge.cents, registeredAt: event.at, fx: homeFxDisplay_(paid ? d.fx : charge.fx) };
+          effectiveDate: d.date, cents: d.cents ?? charge.cents, registeredAt: event.at, fx: homeFxDisplay_(d.fx || charge.fx) };
       }
     } else if (event.type === "DEBT") {
       const ob = obligations.get(event.id);

@@ -2,7 +2,7 @@
 const HOME_BCH_SERIES_ = { USD: { id: 97, name: "EC-TCR-01" } };
 const HOME_BCH_ROOT_ = "https://bchapi-am.azure-api.net/api/v1/indicadores";
 const HOME_CURRENCY_FIELDS_ = {
-  EXPENSE_PURCHASE: "amount", EXPENSE_SERVICE: "fixedAmount", EXPENSE_INVOICE: "amount",
+  EXPENSE_PURCHASE: "amount", EXPENSE_SERVICE: "fixedAmount",
   CHARGE: "amount", DEBT: "amount", LOAN_REQUEST: "amount",
   PAYMENT: "amount", REIMBURSEMENT_DECLARE: "amount", CORRECTION_PROPOSE: "amount",
   CREDIT_REFUND_DECLARE: "amount",
@@ -92,7 +92,33 @@ function homeFxSameTerms_(snapshot, fx, value) {
     snapshot.originalCents === homeCurrencyCents_(value, false);
 }
 
+function homeFxApprovedTerms_(terms, agreedFx, invoiceFx) {
+  if (!agreedFx) return terms;
+  if (!invoiceFx) throw new Error("Conserva la moneda original de la operación.");
+  if (agreedFx.currency !== invoiceFx.currency || agreedFx.originalCents !== invoiceFx.originalCents)
+    throw new Error("La factura o compra debe conservar el importe y la moneda del reparto aprobado.");
+
+  if (terms.mode !== "amount") return { ...terms, amountCents: invoiceFx.hnlCents };
+
+  const originalShares = agreedFx.shares;
+  if (!Array.isArray(originalShares) || originalShares.length !== terms.participants.length ||
+      originalShares.some((share, index) => share.personId !== terms.participants[index].personId ||
+        !Number.isSafeInteger(share.cents) || share.cents < 0) ||
+      originalShares.reduce((sum, share) => sum + share.cents, 0) !== agreedFx.originalCents)
+    throw new Error("El reparto original en moneda extranjera está incompleto.");
+
+  return {
+    ...terms,
+    amountCents: invoiceFx.hnlCents,
+    participants: homeFxSplit_(invoiceFx, originalShares.map(p => ({
+      personId: p.personId, value: homeCurrencyDecimal_(p.cents),
+    }))),
+  };
+}
+
 function homeFxCommand_(request, state, session) {
+  // La factura obtiene su moneda y reparto de la versión aprobada dentro de homeExpenseCommand_.
+  if (request.type === "EXPENSE_INVOICE") return { request };
   const p = request.payload || {};
   const field = Object.hasOwn(HOME_CURRENCY_FIELDS_, request.type) ? HOME_CURRENCY_FIELDS_[request.type] : null;
   if (!field) {
@@ -100,29 +126,18 @@ function homeFxCommand_(request, state, session) {
     return { request };
   }
   const purchase = request.type === "EXPENSE_PURCHASE";
-  const invoice = request.type === "EXPENSE_INVOICE";
-  if (invoice && !session.admin) throw new Error("Esta operación requiere administrador.");
-  if (invoice && session.representedPerson) {
-    const terms = homeApprovedAgreement_(state, p.resourceId, "recurring");
-    homeAdjustmentParty_(state, session, terms.participants.map(p => p.personId));
-  }
-  const resource = (purchase || invoice) && homeExpenseResource_(state, p.resourceId);
-  const fixed = invoice && resource?.versions.find(v => v.version === p.version)?.fx;
+  const resource = purchase && homeExpenseResource_(state, p.resourceId);
   if (purchase && (p.fx !== undefined || resource?.payment?.fx)) {
     const member = homeAgreementMember_(state, session, true);
     if (!member || p.payerId !== member.id || (resource && resource.payment?.payerId !== member.id))
       throw new Error("Solo puedes registrar una compra que pagaste tú.");
   }
   const priorPayment = purchase && resource?.payment?.fx;
-  if (p.fx === undefined && (fixed || (purchase && priorPayment)))
+  if (p.fx === undefined && priorPayment)
     throw new Error("Conserva la moneda original de la operación.");
   if (p.fx === undefined) return { request };
   if (purchase && resource?.payment && !priorPayment)
     throw new Error("El reenvío solo permite revisar el reparto.");
-  if ((purchase && p.reuseResourceId &&
-      homeExpenseResource_(state, p.reuseResourceId) &&
-      state.agreements.find(item => item.resourceId === p.reuseResourceId)?.active?.mode === "amount") || (request.type === "CHARGE" && !Array.isArray(p.participants) && p.mode === "amount"))
-    throw new Error("Define los aportes en la moneda original antes de convertir el reparto.");
   let snapshot;
   if (priorPayment) {
     if (!p.fx || !homeFxSameTerms_(priorPayment, p.fx, p[field]))
@@ -131,13 +146,16 @@ function homeFxCommand_(request, state, session) {
   } else {
     snapshot = homeFxSnapshot_(p.fx, p[field], p.date, request.type === "CORRECTION_PROPOSE");
   }
-  if (fixed && (fixed.currency !== snapshot.currency || fixed.originalCents !== snapshot.originalCents))
-    throw new Error("La factura debe conservar el importe y la moneda del reparto aprobado.");
   const payload = { ...p, [field]: homeCurrencyDecimal_(snapshot.hnlCents) };
   delete payload.fx;
-  if (p.mode === "amount") payload.participants = homeFxSplit_(snapshot, p.participants);
-  const fixedParticipants = fixed && homeFxSplit_(snapshot, fixed.shares.map(p => ({
-    personId: p.personId, value: homeCurrencyDecimal_(p.cents),
-  })));
-  return { request: { ...request, payload }, snapshot, fixedParticipants };
+  // Los aportes aprobados del puente anterior ya están expresados en HNL.
+  const charge = request.type === "CHARGE";
+  const hasAgreement = charge && state.agreements.some(item => item.resourceId === p.templateId);
+  const mode = p.mode || (charge && state.templates.find(item => item.id === p.templateId)?.mode);
+  if (mode === "amount" && !hasAgreement) {
+    if (!Array.isArray(p.participants))
+      throw new Error("Define los aportes en la moneda original antes de convertir el reparto.");
+    payload.participants = homeFxSplit_(snapshot, p.participants);
+  }
+  return { request: { ...request, payload }, snapshot };
 }

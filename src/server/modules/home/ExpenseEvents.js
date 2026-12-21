@@ -175,9 +175,11 @@ function homeExpenseProposal_(state, p, session, kind, fx) {
       "occasional",
     );
     mode = terms.mode;
-    if (fx?.snapshot && mode === "amount")
-      throw new Error("Define los aportes en la moneda original antes de convertir el reparto.");
-    participants = terms.participants;
+    const version = homeExpenseResource_(state, source.resourceId).versions
+      .find(item => item.version === terms.version);
+    const originalFx = mode === "amount" ? version?.fx : undefined;
+    const reusedTerms = homeFxApprovedTerms_(terms, originalFx, fx?.snapshot);
+    participants = reusedTerms.participants;
   }
 
   const proposal = { resourceId, kind, mode, participants };
@@ -319,12 +321,14 @@ function homeExpenseCommand_(request, state, events, session, fx) {
   const details = resource.versions.find(
     (version) => version.version === terms.version,
   );
+  const invoiceFx = p.fx === undefined ? undefined : homeFxSnapshot_(p.fx, p.amount, date);
+  const invoiceTerms = homeFxApprovedTerms_(terms, details.fx, invoiceFx);
+  const cents = invoiceFx ? invoiceFx.hnlCents : homeCents_(p.amount);
   return {
     name: details.name,
     provider: details.provider,
-    ...homeExpenseSnapshot_(fx?.fixedParticipants ? {
-      ...terms, amountCents: fx.snapshot.hnlCents, participants: fx.fixedParticipants,
-    } : terms, homeCents_(p.amount)),
+    ...homeExpenseSnapshot_(invoiceTerms, cents),
+    ...(invoiceFx && { fx: invoiceFx }),
     resourceId: resource.resourceId,
     expenseKind: "recurring",
     period,

@@ -30,12 +30,14 @@
 </script>
 
 <script type="text/babel">
+  const homeBchSourceLabel = "Fuente: API del Banco Central de Honduras (BCH)";
+
   function HomeCurrencySummary({ fx, showEquivalent = true }) {
     if (!fx) return null;
     return <small className="d-block text-break">
       {fx.currency} {homeCurrencyDecimal_(fx.originalCents)}
       {showEquivalent && <> · {homeMoney(fx.hnlCents)}</>}
-      {" · "}{fx.source === "BCH" ? "BCH" : "Tasa manual"} {fx.rate} HNL/{fx.currency}
+      {" · "}{fx.source === "BCH" ? homeBchSourceLabel : "Tasa manual"}{" · "}{fx.rate} HNL/{fx.currency}
       {" · Vigencia "}{fx.date}
     </small>;
   }
@@ -109,7 +111,7 @@
         </div>
         <div aria-live="polite">
           {preview ? <HomeCurrencySummary fx={preview} /> : <small>
-            {loading ? "Consultando al BCH…" : message || (fx?.source === "BCH" ? "BCH" : "Tasa manual")}
+            {loading ? "Consultando al BCH…" : message || (fx?.source === "BCH" ? homeBchSourceLabel : "Tasa manual")}
           </small>}
         </div>
         {choice === "USD" && !loading && <button type="button" className="home-btn home-btn-light"

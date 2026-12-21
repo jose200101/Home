@@ -9,7 +9,31 @@ HOME usa HNL como moneda base. Las nuevas operaciones del registro HOME_EVENTOS 
 - En repartos por montos, los aportes originales deben sumar el total original. Los centavos restantes se asignan por mayor fracción, desempatando por orden del reparto, hasta alcanzar el equivalente exacto. El reparto porcentual e igualitario se aplica al total en HNL.
 - Las propuestas conservan la tasa revisada en el momento de registrar la solicitud. La aceptación toma esos centavos de la propuesta y no vuelve a consultar el BCH. Un nuevo intento con el mismo identificador conserva el resultado ya registrado.
 - Un servicio fijo en USD o EUR mantiene su moneda e importe acordados. Cada factura guarda su propia tasa. Las correcciones, los abonos y las devoluciones son eventos independientes, sujetos a los límites en HNL de la obligación o el crédito.
-- No se requieren migraciones ni nuevas columnas. En caso de reversión después de registrar nuevos eventos, v63 puede reconstruir los saldos en HNL. Antes de reanudar escrituras, conservar un lector que entienda los importes originales de los acuerdos extranjeros, para mantener las condiciones de facturación.
+- Los acuerdos igualitarios y porcentuales conservan sus integrantes y proporciones. Cada factura puede indicar su moneda, importe y tasa. En un acuerdo fijo en HNL, el equivalente de un comprobante extranjero debe coincidir exactamente con el total acordado. En uno fijo en USD o EUR, la factura conserva moneda, total y aportes originales. Solo varían la tasa y el equivalente de esa factura.
+- Reutilizar una compra por montos conserva los aportes aprobados en su moneda original y permite elegir una nueva tasa para la nueva compra. Se solicita de nuevo la aceptación del reparto.
+
+## Cobertura de las pantallas activas
+
+| Pantalla | Operación | Moneda del registro |
+| --- | --- | --- |
+| Gastos → Compras | Compra nueva, reenvío y reutilización. Decide cada participante | HNL, USD y EUR. El reenvío conserva la conversión original |
+| Gastos → Servicios y Facturas | Acuerdo, emisión y pago total al proveedor | HNL, USD y EUR. El pago conserva la conversión de esa factura |
+| Cuentas → Préstamos y Deudas | Solicitud, aceptación y deuda directa | HNL, USD y EUR |
+| Cuentas → Abonos | Abonos, confirmaciones y rechazos del registro central, incluidos los pagos directos | HNL, USD y EUR |
+| Cuentas → Créditos y correcciones | Corrección y devolución | HNL, USD y EUR. La aplicación de un crédito transfiere saldo existente en HNL |
+| Inicio, Historial, Pendientes y Gastos anteriores → Netos | Consulta, liquidación sugerida y revisión de decisiones | Saldos consolidados en HNL. El historial central conserva el importe original |
+| Más → Gastos anteriores → Fijos y Variables | Altas, edición, pagos y aportes de las pestañas anteriores | HNL. Enlaces a las compras, servicios y facturas actuales para nuevas operaciones |
+| Más → Préstamos anteriores → Solicitar y Otorgar | Préstamos con cuotas e intereses, desembolsos y abonos de sus pestañas | HNL. Los préstamos personales actuales admiten multimoneda y conservan sus propias reglas |
+
+Las operaciones de las pestañas anteriores se mantienen en su registro de origen. El flujo central no cancela una cuota o un cargo de esas pestañas. La representación administrativa utiliza los mismos comandos del registro central y sus validaciones de moneda.
+
+## Reversión que conserva acuerdos extranjeros
+
+1. Antes de publicar, verificar un respaldo privado completo de la hoja y de la configuración, guardar la versión publicada y preparar una compilación de recuperación. Si ya se escribieron eventos con `fx`, esa compilación debe conservar los lectores, las proyecciones y las validaciones multimoneda de esta revisión.
+2. Ante un incidente, bloquear las escrituras antes de cambiar el destino. Respaldar el estado **actual**, incluidos los eventos posteriores a la publicación. No restaurar el respaldo anterior sobre HOME_EVENTOS.
+3. Con datos ficticios, comprobar que la compilación de recuperación reconstruya los saldos y conserve moneda, total, aportes originales, versión y estado de los acuerdos. Facturar en el entorno aislado los tres repartos con una tasa distinta y verificar que la factura anterior permanezca idéntica.
+4. Si el primer incidente requiere volver temporalmente a v63, usarlo solo para lectura con las mutaciones efectivamente bloqueadas. Si no se dispone de ese bloqueo, retirar temporalmente el acceso. v63 interpreta los centavos en HNL y carece de la validación que exige conservar la moneda original al emitir facturas.
+5. Reanudar escrituras únicamente con una versión compatible verificada que aplique esas condiciones. Mantener la configuración de acceso y la URL del despliegue familiar al promover esa versión.
 
 ## Banco Central de Honduras
 

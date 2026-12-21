@@ -340,6 +340,15 @@
             {legacy ? (
               <div className="home-legacy">
                 <h1>{legacy.label}</h1>
+                {page === "legacyExpenses" && <p className="home-info">
+                  Los módulos anteriores conservan sus importes en HNL.
+                  {" "}<button type="button" className="home-link" onClick={() => navigate("charges")}>Compras en otra moneda</button>
+                  {" · "}<button type="button" className="home-link" onClick={() => navigate("services")}>Servicios y facturas en otra moneda</button>
+                </p>}
+                {page === "legacyLoans" && <p className="home-info">
+                  El módulo anterior de préstamos con cuotas e intereses opera en HNL.
+                  {" "}<button type="button" className="home-link" onClick={() => navigate("debts")}>Préstamos personales en otra moneda</button>
+                </p>}
                 <nav className="home-legacy-nav" aria-label={legacy.label}>
                   {legacy.views.map(([label], index) => (
                     <button type="button" key={label} className="home-btn home-btn-light"

@@ -169,7 +169,10 @@
               <button type="button" className="home-btn home-btn-light"
                 onClick={(event) => onOpen(event, "EXPENSE_PURCHASE", {
                   reuseResourceId: resourceId, reuseName: details.name,
-                  ...(version.mode === "amount" && { fixedTotal: true, amount: (details.cents / 100).toFixed(2) }),
+                  ...(version.mode === "amount" && {
+                    fixedTotal: true, fixedCurrency: details.fx?.currency,
+                    amount: homeCurrencyDecimal_(details.fx?.originalCents ?? details.cents),
+                  }),
                 })}>
                 Usar el mismo reparto
               </button>

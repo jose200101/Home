@@ -143,3 +143,95 @@ test("BCH usa la serie documentada, caché y fuente verificada; sin acceso permi
   assert(h.execute("DEBT", { ...payload, fx: quote }, "admin", debt.id).duplicate);
   assert.equal(h.execute("DEBT", { ...payload, fx: fx("EUR", "28.24") }).state.obligations.at(-1).cents, 3530);
 });
+
+for (const example of [
+  { mode: "equal", values: [], first: [1263, 1262], second: [1465, 1464] },
+  { mode: "percent", values: ["40.00", "60.00"], first: [1010, 1515], second: [1172, 1757] },
+]) {
+  test("facturas en USD y EUR conservan el acuerdo " + example.mode, () => {
+    const h = createHarness(), [ana, luis] = h.seed();
+    const resourceId = "variable-" + example.mode;
+    h.execute("EXPENSE_SERVICE", { resourceId, expectedVersion: 0, name: "Servicio variable",
+      mode: example.mode, participants: [ana, luis].map((person, index) => ({
+        personId: person.id, ...(example.values.length && { value: example.values[index] }),
+      })) });
+    for (const user of ["ana", "luis"])
+      h.execute("AGREEMENT_RESPOND", { resourceId, version: 1, decision: "accept" }, user);
+
+    const agreement = plain(h.context.homeGetState("token-admin").agreements[0].active);
+    const invoice = { resourceId, version: 1, amount: "1.001", date, due: date };
+    assert.throws(() => h.execute("EXPENSE_INVOICE", { ...invoice, period: "2026-10", fx: fx("USD", "25") }), /decimales/);
+    const first = { ...invoice, period: "2026-10", amount: "1.01", fx: fx("USD", "25") };
+    const second = { ...invoice, period: "2026-11", amount: "1.01", fx: fx("EUR", "29") };
+    assert.throws(() => h.execute("EXPENSE_INVOICE", { ...second, mode: "amount", participants: [{ personId: ana.id }] }), /reparto aprobado/);
+    assert.throws(() => h.execute("EXPENSE_INVOICE", { ...first, version: 2 }), /versión aprobada/);
+    assert.throws(() => h.execute("EXPENSE_INVOICE", first, "ana"), /administrador/);
+    const firstId = h.execute("EXPENSE_INVOICE", first).id;
+    const result = h.execute("EXPENSE_INVOICE", second);
+    assert(h.execute("EXPENSE_INVOICE", second, "admin", result.id).duplicate);
+    assert.deepEqual(plain(result.state.agreements[0].active), agreement);
+    assert.deepEqual(plain(result.state.charges.map(c => c.shares.map(p => p.cents))), [example.first, example.second]);
+    assert.deepEqual(plain(result.state.charges.map(c => [c.mode, c.agreementVersion, c.fx.currency])),
+      [[example.mode, 1, "USD"], [example.mode, 1, "EUR"]]);
+    h.execute("EXPENSE_PAY", { chargeId: firstId, payerId: ana.id, date, amount: "25.25" }, "ana");
+    assert.equal(h.context.homeGetState("token-admin").obligations[0].pending, example.first[1]);
+  });
+}
+
+test("factura de importe aprobado en HNL admite una divisa solo por el equivalente acordado", () => {
+  const h = createHarness(), [ana, luis] = h.seed();
+  const participants = [{ personId: ana.id, value: "12.34" }, { personId: luis.id, value: "12.66" }];
+  const resourceId = "fixed-hnl";
+  h.execute("EXPENSE_SERVICE", { resourceId, expectedVersion: 0, name: "Contrato HNL",
+    mode: "amount", fixedAmount: "25.00", participants });
+  for (const user of ["ana", "luis"])
+    h.execute("AGREEMENT_RESPOND", { resourceId, version: 1, decision: "accept" }, user);
+  const input = { resourceId, version: 1, date, due: date, period: "2026-11", amount: "1.00" };
+  assert.throws(() => h.execute("EXPENSE_INVOICE", { ...input, fx: fx("USD", "25.01") }), /importe no coincide/);
+  const { state } = h.execute("EXPENSE_INVOICE", { ...input, fx: fx("USD", "25.00") });
+  assert.deepEqual(plain(state.charges[0].shares.map(p => p.cents)), [1234, 1266]);
+  assert.equal(state.charges[0].fx.originalCents, 100);
+  assert.equal(state.agreements[0].active.amountCents, 2500);
+});
+
+test("el puente CHARGE respeta aportes HNL aprobados y la moneda del comprobante", () => {
+  const h = createHarness(), [ana, luis] = h.seed();
+  const participants = [{ personId: ana.id, value: "10" }, { personId: luis.id, value: "15" }];
+  const template = h.execute("TEMPLATE", { name: "Plantilla", mode: "amount", participants }).state.templates[0];
+  h.execute("AGREEMENT_PROPOSE", { expectedVersion: 0, proposal: { resourceId: template.id,
+    kind: "recurring", mode: "amount", amountCents: 2500, participants } });
+  for (const user of ["ana", "luis"])
+    h.execute("AGREEMENT_RESPOND", { resourceId: template.id, version: 1, decision: "accept" }, user);
+  const { state } = h.execute("CHARGE", { templateId: template.id, period: "2026-11",
+    date, due: date, mode: "amount", participants, amount: "1.00", fx: fx("USD", "25") });
+  assert.deepEqual(plain(state.charges[0].shares.map(p => p.cents)), [1000, 1500]);
+  assert.equal(state.charges[0].fx.currency, "USD");
+});
+
+test("reutilizar una compra aprobada por montos conserva moneda y reconvierte con su nueva tasa", () => {
+  const h = createHarness(), [ana, luis, maria] = h.seed();
+  const base = { resourceId: "original-fx", name: "Compra inicial", expectedVersion: 0, date,
+    payerId: maria.id, amount: "1.02", mode: "amount",
+    participants: [{ personId: ana.id, value: "0.51" }, { personId: luis.id, value: "0.51" }],
+    fx: fx("USD", "25") };
+  h.execute("EXPENSE_PURCHASE", base, "maria");
+  for (const user of ["ana", "luis"])
+    h.execute("EXPENSE_RESPOND", { resourceId: base.resourceId, version: 1, decision: "accept" }, user);
+  const reused = { resourceId: "reused-fx", reuseResourceId: base.resourceId, expectedVersion: 0,
+    name: "Compra nueva", date, payerId: maria.id, amount: "1.02" };
+  assert.throws(() => h.execute("EXPENSE_PURCHASE", reused, "maria"), /moneda original/);
+  assert.throws(() => h.execute("EXPENSE_PURCHASE", { ...reused, fx: fx("EUR", "26") }, "maria"), /moneda del reparto/);
+  h.execute("EXPENSE_PURCHASE", { ...reused, fx: fx("USD", "26") }, "maria");
+  for (const user of ["ana", "luis"])
+    h.execute("EXPENSE_RESPOND", { resourceId: reused.resourceId, version: 1, decision: "accept" }, user);
+  const state = h.context.homeGetState("token-admin");
+  assert.deepEqual(plain(state.charges.map(item => item.shares.map(p => p.cents))), [[1275, 1275], [1326, 1326]]);
+  assert.deepEqual(plain(state.charges.map(item => item.fx.rate)), ["25", "26"]);
+});
+
+test("la fuente del BCH se identifica explícitamente en detalle y formulario", () => {
+  const fs = require("node:fs");
+  const html = fs.readFileSync(require("node:path").join(__dirname, "../dist/Frontend/_HomeCurrency.html"), "utf8");
+  assert.match(html, /Fuente: API del Banco Central de Honduras \(BCH\)/);
+  assert.match(html, /Tasa manual/);
+});

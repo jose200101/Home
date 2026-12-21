@@ -244,9 +244,11 @@
     const simpleForm = !representing && ["INIT", "PERSON", "TEMPLATE", "PROVIDER_PAYER_ACCESS",
       "CONFIRM", "REJECT", "VOID", "AGREEMENT_CANCEL"].includes(modal);
     const isPurchase = modal === "EXPENSE_PURCHASE";
+    const fixedHnlInvoice = ["EXPENSE_INVOICE", "CHARGE"].includes(modal) &&
+      form.fixedTotal && !form.fixedCurrency;
     const currencyFields = ["EXPENSE_PURCHASE", "EXPENSE_INVOICE", "EXPENSE_SERVICE", "DEBT", "PAYMENT", "CHARGE"].includes(modal)
       && (modal !== "EXPENSE_SERVICE" || form.mode === "amount")
-      && (!form.fixedTotal || !!form.fixedCurrency) && !form.fxLocked;
+      && (!form.fixedTotal || !!form.fixedCurrency || fixedHnlInvoice) && !form.fxLocked;
     const definesSplit = ["EXPENSE_PURCHASE", "EXPENSE_SERVICE", "AGREEMENT_PROPOSE"].includes(modal);
     const showsSplitEditor = definesSplit || modal === "TEMPLATE" || modal === "CHARGE";
     const people = React.useMemo(() => new Map((data?.people || []).map(p => [p.id, p.name])), [data?.people]);
@@ -325,8 +327,9 @@
       const charge = values.chargeId && data.charges?.find(row => row.id === values.chargeId);
       const terms = values.version ? [agreement?.pending, agreement?.active].find(version => version?.version === values.version)
         : values.reuseResourceId ? agreement?.active : null;
-      const details = data.expenseResources?.find(resource => resource.resourceId === values.resourceId)
-        ?.versions.find(version => version.version === values.version);
+      const details = data.expenseResources?.find(resource =>
+        resource.resourceId === (values.resourceId || values.reuseResourceId))
+        ?.versions.find(version => version.version === terms?.version);
       reviewSource.current = charge ? { cents: charge.cents, mode: charge.mode, shares: charge.shares, fx: charge.fx }
         : terms ? { cents: terms.amountCents, mode: terms.mode, shares: terms.participants, fx: details?.fx } : source || null;
       pendingRequest.current = null;
@@ -340,6 +343,8 @@
         mode: "equal",
         participants: representing && type === "EXPENSE_SERVICE" ? [{personId: representing.id, value: ""}] : [],
         ...values,
+        ...(["EXPENSE_INVOICE", "CHARGE"].includes(type) && values.fixedTotal && !values.fixedCurrency &&
+          { agreedHnlAmount: values.amount }),
       });
       setRequestId(homeRequestId());
       setReview(false);
@@ -435,6 +440,10 @@
       e.preventDefault();
       if (submitLock.current) return;
       let request = pendingRequest.current;
+      if (!request && form.fixedCurrency && !homeCurrencyForeign(form)) {
+        setFormError("Completa la tasa para la moneda del acuerdo aprobado.");
+        return;
+      }
       if (agreementAction && !request) {
         try {
           const amountForm = currencyFields || form.fxLocked ? form : { ...form, fx: undefined };
@@ -451,15 +460,32 @@
       if (!request && currencyFields && homeCurrencyForeign(form)) {
         try {
           const { fxLocked, fixedCurrency, fx, ...fields } = form;
-          request = { id: requestId, type: modal, payload: homeCurrencySubmission(form, values => ({
+          const payload = homeCurrencySubmission(form, values => ({
             ...fields, amount: values.amount,
-          })) };
+          }));
+          if (modal === "CHARGE" && form.mode === "amount" && !form.approvedTerms) {
+            try {
+              const total = homeExpenseDecimal(payload.amount, 10000000000, "El importe");
+              payload.participants = homeExpenseParticipants(form, total);
+            } catch (error) {
+              throw Object.assign(error, { field: "participants" });
+            }
+          }
+          request = { id: requestId, type: modal, payload };
         } catch (err) {
-          if (!homeFieldFeedback.issue(e.currentTarget, err)) setFormError(err.message);
+          if (!homeFieldFeedback.issue(e.currentTarget, err)) {
+            setErrorField(err.field === "participants" ? "participants" : "");
+            setFormError(err.message);
+          }
           return;
         }
       }
       if (!review && !simpleForm) {
+        if (fixedHnlInvoice && form.fx &&
+            homeCurrencyPreview(form)?.hnlCents !== homeCurrencyCents_(form.agreedHnlAmount)) {
+          setFormError("El equivalente en lempiras debe coincidir con el importe aprobado.");
+          return;
+        }
         setReview(true);
         setFormError("");
         return;
@@ -554,7 +580,22 @@
       </HomeField>
     );
     const currencyControl = currencyFields && <HomeCurrencyFields token={token} today={today} form={form}
-      fixedCurrency={form.fixedCurrency} onChange={value => change("fx", value)} />;
+      fixedCurrency={form.fixedCurrency} onChange={value => {
+        if (!fixedHnlInvoice) return change("fx", value);
+        setForm(current => ({
+          ...current, fx: value,
+          amount: !value ? current.agreedHnlAmount : current.fx ? current.amount : "",
+        }));
+        setReview(false);
+        setFormError("");
+      }} />;
+    const invoiceAmount = form.fixedTotal && !isPurchase ? (
+      <>
+        <p>Importe aprobado {form.fixedCurrency ? form.fixedCurrency + " " + form.amount
+          : homeMoney(homeCurrencyCents_(form.agreedHnlAmount))}</p>
+        {fixedHnlInvoice && form.fx && input("Total de la factura en " + form.fx.currency, "amount", "number")}
+      </>
+    ) : input("Total de la factura", "amount", "number");
     const personSelect = (label, key, required = true, empty) => (
       <HomeField label={label}>
         <select
@@ -1349,8 +1390,7 @@
                     {currencyControl}
                     <div className="home-form-grid">
                       {input("Período", "period", "month")}
-                      {form.fixedTotal ? <p>Importe aprobado: {form.fixedCurrency ? form.fixedCurrency + " " + form.amount : homeMoney(Number(form.amount) * 100)}</p>
-                        : input("Total de la factura", "amount", "number")}
+                      {invoiceAmount}
                       <HomeField label="Fecha de emisión">
                         <input type="date" required data-home-field="date" max={today} value={form.date}
                           onChange={e => change("date", e.target.value)} />
@@ -1409,7 +1449,8 @@
                         {input("Proveedor (opcional)", "provider", "text", null, false)}
                         {currencyControl}
                         <div className="home-form-grid">
-                          {form.fixedTotal ? <p>Importe del reparto de origen: {homeMoney(Number(form.amount) * 100)}</p>
+                          {form.fixedTotal ? <p>Importe del reparto de origen {form.fixedCurrency
+                            ? form.fixedCurrency + " " + form.amount : homeMoney(homeCurrencyCents_(form.amount))}</p>
                             : <HomeField label="Monto de la compra" help="Por ejemplo, 6,300.00 o 6300.00."
                                 error={errorField === "amount" ? formError : ""}>
                               <input type="text" inputMode="decimal" required data-home-field="amount" value={form.amount || ""}
@@ -1462,8 +1503,7 @@
                         </HomeField>}
                         <div className="home-form-grid">
                           {input("Período", "period", "month")}
-                          {form.fixedTotal ? <p>Importe aprobado: {homeMoney(Number(form.amount) * 100)}</p>
-                            : input("Total de la factura", "amount", "number")}
+                          {invoiceAmount}
                           {input("Fecha de emisión", "date", "date")}
                           {input("Vencimiento", "due", "date")}
                         </div>
@@ -1584,9 +1624,9 @@
                 const source = reviewSource.current;
                 let shares = source?.shares?.length ? source.shares : form.participants;
                 const mode = source?.mode || form.mode;
-                let fx = source?.fx;
-                try { fx = (currencyFields || form.fxLocked ? homeCurrencyPreview(form) : null) || fx; } catch (_) {}
-                if (fx && mode === "amount" && (definesSplit || form.fixedCurrency)) {
+                const enteredAmount = currencyFields || form.fxLocked;
+                const fx = enteredAmount ? homeCurrencyPreview(form) : source?.fx;
+                if (fx && mode === "amount" && (definesSplit || form.fixedCurrency || (modal === "CHARGE" && !form.approvedTerms))) {
                   const originals = form.fixedCurrency ? source?.fx?.shares : (form.participants || []).map(p => ({
                     personId: p.personId, cents: homeCurrencyCents_(homePurchaseMoneyInput(p.value), true),
                   }));
