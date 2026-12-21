@@ -619,3 +619,27 @@ test("la representación registra abonos y propuestas de corrección, aplicació
   assert.equal(f.state().credits[0].pending,0);
   assert.equal(f.balance(target.obligation).pending,12500);
 });
+
+test("corrección y devolución convierten por separado y conservan el saldo consolidado", () => {
+  const f = fixture();
+  f.receive(f.declare("500"));
+  const manual = (currency, rate) => ({ currency, rate, date: "2026-11-15", source: "manual" });
+  const { id } = f.h.execute("CORRECTION_PROPOSE", {
+    obligationId: f.source.obligation, expectedVersion: 0, reason: "Conciliación",
+    amount: "16", fx: manual("USD", "25"),
+  });
+  f.vote(id, "ana");
+  f.vote(id, "luis");
+  const state = f.state();
+  const credit = state.credits.find(item => item.obligationId === f.source.obligation);
+  const correction = state.corrections.find(item => item.id === id);
+  assert.equal(correction.fx.originalCents, 1600);
+  assert.equal(correction.proposedCents, 40000);
+  assert.equal(credit.available, 10000);
+  const refund = f.h.execute("CREDIT_REFUND_DECLARE", {
+    creditId: credit.id, amount: "2", fx: manual("EUR", "30"),
+  }, "ana");
+  assert.equal(refund.state.creditOperations.at(-1).fx.hnlCents, 6000);
+  f.decide(refund.id, "luis");
+  assert.equal(f.state().credits.find(item => item.id === credit.id).available, 4000);
+});

@@ -44,13 +44,13 @@
     timeZone: "America/Tegucigalpa", dateStyle: "medium", timeStyle: "short",
   });
 
-  function HomeCorrectionAmounts({ original, previous, proposed }) {
+  function HomeCorrectionAmounts({ fx, original, previous, proposed }) {
     return (
       <dl className="home-reimbursement-balances">
         <div><dt>Principal histórico</dt><dd>{homeMoney(original)}</dd></div>
         <div><dt>Importe {proposed == null ? "vigente" : "anterior"}</dt><dd>{homeMoney(previous)}</dd></div>
         {proposed != null && <>
-          <div><dt>Importe propuesto</dt><dd>{homeMoney(proposed)}</dd></div>
+          <div><dt>Importe propuesto</dt><dd>{homeMoney(proposed)}<HomeCurrencySummary fx={fx} showEquivalent={false} /></dd></div>
           <div><dt>Diferencia</dt><dd>{homeCorrectionDifference(proposed - previous)}</dd></div>
         </>}
       </dl>
@@ -83,7 +83,7 @@
       setError("");
       let submitted = payload;
       if (!submitted && !envelope.current) {
-        try { submitted = homeCorrectionPayload(action, form); }
+        try { submitted = homeCurrencySubmission(form, values => homeCorrectionPayload(action, values), { validateHnl: true, allowZero: true }); }
         catch (err) {
           if (!homeFieldFeedback.issue(event.currentTarget, err)) setError(err.message);
           return;
@@ -112,8 +112,11 @@
     const entry = correction || ob;
     const previous = correction ? correction.previousCents : ob.effectiveCents ?? ob.cents;
     const original = correction ? correction.originalCents : ob.cents;
-    const proposed = correction ? correction.proposedCents : homeCorrectionAmount(form.amount)?.cents;
-    const amounts = <HomeCorrectionAmounts original={original} previous={previous} proposed={proposed} />;
+    let fx = correction?.fx;
+    try { fx ||= homeCurrencyPreview(payload || form, true); } catch (_) {}
+    const proposed = correction ? correction.proposedCents : fx?.hnlCents ??
+      (!homeCurrencyForeign(form) ? homeCorrectionAmount(form.amount)?.cents : undefined);
+    const amounts = <HomeCorrectionAmounts fx={fx} original={original} previous={previous} proposed={proposed} />;
     const parties = <>Deudor: {name(entry.debtorId)} · Acreedor: {name(entry.creditorId)}</>;
     return (
       <HomeDialog title={copy.title} busy={busy} trigger={trigger} returnFocusRef={fallback} onClose={onClose}>
@@ -126,10 +129,12 @@
                 {correction && <><br />Versión {correction.version} · {correction.reason}</>}
                 {amounts}
               </div>
-              {!correction && <HomeField label="Nuevo importe total en lempiras"
+              {!correction && <><HomeCurrencyFields token={token} form={form} allowZero
+                today={homeCurrencyLocalDay()} onChange={value => setForm(current => ({ ...current, fx: value }))} />
+              <HomeField label="Nuevo importe total"
                 hint={ob.correctionOffer.minimum > 0 ? "Mínimo por crédito aplicado: " + homeMoney(ob.correctionOffer.minimum) : "Puedes ingresar cero si corresponde."}>
                 <input ref={first} required inputMode="decimal" data-home-field="amount" value={form.amount} onChange={change("amount")} />
-              </HomeField>}
+              </HomeField></>}
               {kind !== "accept" && <HomeField label={correction ? "Motivo del rechazo" : "Motivo de la corrección"}>
                 <input ref={correction ? first : undefined} required maxLength={500} data-home-field="reason" value={form.reason} onChange={change("reason")} />
               </HomeField>}

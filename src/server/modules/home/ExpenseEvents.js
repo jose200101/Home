@@ -59,8 +59,9 @@ function homeProviderPaymentsVisible_(state, result, session, member) {
   if (session.admin) return;
   for (const charge of open) {
     if (visibleIds.has(charge.id) || !homeProviderGrantMatches_(grants.get(charge.id), member)) continue;
-    const { id, name, provider, period, date, due, cents } = charge;
-    result.charges.push({ id, name, provider, period, date, due, cents,
+    const { id, name, provider, period, date, due, cents, fx } = charge;
+    const publicFx = homeFxDisplay_(fx);
+    result.charges.push({ id, name, provider, period, date, due, cents, ...(publicFx && { fx: publicFx }),
       expenseKind: "recurring", providerStatus: "unpaid", shares: [], canPayProvider: true, paymentOnly: true });
   }
 }
@@ -103,7 +104,7 @@ function homeSetProviderPayer(token, chargeId, personId, expectedPersonId, forma
   }
 }
 
-function homeExpenseProposal_(state, p, session, kind) {
+function homeExpenseProposal_(state, p, session, kind, fx) {
   const resourceId = homeAgreementId_(p.resourceId);
   const previous = homeExpenseResource_(state, resourceId);
   if (
@@ -140,7 +141,8 @@ function homeExpenseProposal_(state, p, session, kind) {
     payment = { date, payerId: member.id, cents: homeCents_(p.amount) };
     if (
       previous &&
-      JSON.stringify(payment) !== JSON.stringify(previous.payment)
+      (payment.cents !== previous.payment.cents || payment.date !== previous.payment.date ||
+        payment.payerId !== previous.payment.payerId)
     )
       throw new Error("El reenvío solo permite revisar el reparto.");
   }
@@ -173,14 +175,20 @@ function homeExpenseProposal_(state, p, session, kind) {
       "occasional",
     );
     mode = terms.mode;
-    participants = terms.participants;
+    const version = homeExpenseResource_(state, source.resourceId).versions
+      .find(item => item.version === terms.version);
+    const originalFx = mode === "amount" ? version?.fx : undefined;
+    const reusedTerms = homeFxApprovedTerms_(terms, originalFx, fx?.snapshot);
+    participants = reusedTerms.participants;
   }
 
   const proposal = { resourceId, kind, mode, participants };
   if (kind === "occasional") {
     proposal.payerId = payment.payerId;
     proposal.amountCents = payment.cents;
-  } else if (p.fixedAmount !== undefined) {
+  } else if (p.fixedAmount !== undefined && (mode === "amount" || !fx?.snapshot)) {
+    // Los importes fijos extranjeros con reparto proporcional viven en la
+    // versión del servicio. El evento de acuerdo conserva su contrato anterior.
     proposal.amountCents = homeCents_(p.fixedAmount);
   }
   const agreement = homeAgreementCommand_(
@@ -207,17 +215,17 @@ function homeExpenseSnapshot_(terms, cents) {
   };
 }
 
-function homeExpenseCommand_(request, state, events, session) {
+function homeExpenseCommand_(request, state, events, session, fx) {
   if (!state.initialized) throw new Error("Primero configura el hogar.");
   const type = request.type;
   const p = request.payload || {};
   if (type === "EXPENSE_SERVICE") {
     if (!session.admin)
       throw new Error("Esta operación requiere administrador.");
-    return homeExpenseProposal_(state, p, session, "recurring");
+    return homeExpenseProposal_(state, p, session, "recurring", fx);
   }
   if (type === "EXPENSE_PURCHASE")
-    return homeExpenseProposal_(state, p, session, "occasional");
+    return homeExpenseProposal_(state, p, session, "occasional", fx);
 
   if (type === "EXPENSE_PAY") {
     const member = homeAgreementMember_(state, session, true);
@@ -246,6 +254,7 @@ function homeExpenseCommand_(request, state, events, session) {
       payerId: member.id,
       date,
       cents: charge.cents,
+      ...(charge.fx && { fx: homeFxDisplay_(charge.fx) }),
     };
   }
 
@@ -314,10 +323,14 @@ function homeExpenseCommand_(request, state, events, session) {
   const details = resource.versions.find(
     (version) => version.version === terms.version,
   );
+  const invoiceFx = p.fx === undefined ? undefined : homeFxSnapshot_(p.fx, p.amount, date);
+  const invoiceTerms = homeFxApprovedTerms_(terms, details.fx, invoiceFx);
+  const cents = invoiceFx ? invoiceFx.hnlCents : homeCents_(p.amount);
   return {
     name: details.name,
     provider: details.provider,
-    ...homeExpenseSnapshot_(terms, homeCents_(p.amount)),
+    ...homeExpenseSnapshot_(invoiceTerms, cents),
+    ...(invoiceFx && { fx: invoiceFx }),
     resourceId: resource.resourceId,
     expenseKind: "recurring",
     period,
@@ -345,7 +358,15 @@ function homeExpenseReplay_(state, obligations, event, data, replay) {
     });
   }
   if (event.type === "EXPENSE_SERVICE" || event.type === "EXPENSE_PURCHASE") {
-    const { resourceId, kind, details, payment } = data;
+    const { resourceId, kind, details } = data;
+    const payment = data.fx && kind === "occasional" ? { ...data.payment, fx: data.fx } : data.payment;
+    if (kind === "recurring" && data.fx) {
+      const pending = replay.agreements.get(resourceId)?.pending;
+      if (!pending || pending.version !== data.agreement.version)
+        throw new Error("Historial de gastos inválido.");
+      if (pending.mode !== "amount")
+        pending.amountCents = data.fx.hnlCents;
+    }
     let resource = replay.resources.get(resourceId);
     if (!resource) {
       resource = { resourceId, kind, versions: [] };
@@ -358,6 +379,7 @@ function homeExpenseReplay_(state, obligations, event, data, replay) {
       version: data.agreement.version,
       ...details,
       ...payment,
+      ...(data.fx && { fx: data.fx }),
     });
   }
   if (event.type === "EXPENSE_INVOICE") {
@@ -376,6 +398,7 @@ function homeExpenseReplay_(state, obligations, event, data, replay) {
       payerId: data.payerId,
       paidDate: data.date,
       providerStatus: "paid",
+      ...(data.fx && { paymentFx: data.fx }),
     });
     homeAddChargeObligations_(obligations, charge);
   }

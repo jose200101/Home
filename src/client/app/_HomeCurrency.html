@@ -1,0 +1,122 @@
+<script>
+  function homeCurrencyLocalDay() {
+    const parts = new Intl.DateTimeFormat("en", { timeZone: "America/Tegucigalpa",
+      year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+    return ["year", "month", "day"].map(name => parts.find(part => part.type === name).value).join("-");
+  }
+  const homeCurrencyForeign = value => ["USD", "EUR"].includes(value?.fx?.currency);
+
+  function homeCurrencyPreview(form, allowZero = false) {
+    if (!homeCurrencyForeign(form)) return null;
+    const originalCents = homeCurrencyCents_(homePurchaseMoneyInput(form.amount), allowZero);
+    const rate = homeCurrencyRate_(form.fx.rate);
+    return { ...form.fx, originalCents, rate, hnlCents: homeCurrencyConvert_(originalCents, rate, allowZero) };
+  }
+
+  function homeCurrencySubmission(form, build, { validateHnl = false, allowZero = false } = {}) {
+    if (!homeCurrencyForeign(form)) return build(form);
+    let preview;
+    try { preview = homeCurrencyPreview(form, allowZero); }
+    catch (error) {
+      throw Object.assign(error, { field: error.message.startsWith("Ingresa una tasa") ? "fxRate" : "amount" });
+    }
+    if (!homeCurrencyDay_(preview.date) || (form.date && preview.date > form.date))
+      throw Object.assign(new Error("Indica una vigencia de la tasa que no sea posterior a la operación."), { field: "fxDate" });
+    const original = homeCurrencyDecimal_(preview.originalCents);
+    const payload = build({ ...form, amount: validateHnl ? homeCurrencyDecimal_(preview.hnlCents) : original });
+    return { ...payload, ...(validateHnl && { amount: original }),
+      fx: { currency: preview.currency, source: preview.source, rate: preview.rate, date: preview.date } };
+  }
+</script>
+
+<script type="text/babel">
+  const homeBchSourceLabel = "Fuente: API del Banco Central de Honduras (BCH)";
+
+  function HomeCurrencySummary({ fx, showEquivalent = true }) {
+    if (!fx) return null;
+    return <small className="d-block text-break">
+      {fx.currency} {homeCurrencyDecimal_(fx.originalCents)}
+      {showEquivalent && <> · {homeMoney(fx.hnlCents)}</>}
+      {" · "}{fx.source === "BCH" ? homeBchSourceLabel : "Tasa manual"}{" · "}{fx.rate} HNL/{fx.currency}
+      {" · Vigencia "}{fx.date}
+    </small>;
+  }
+
+  function HomeCurrencyFields({ token, today, form, onChange, fixedCurrency, foreignOnly = false, allowZero = false }) {
+    const fx = form.fx;
+    const choice = fx?.currency || fixedCurrency || (foreignOnly ? "USD" : "HNL");
+    const currentLookup = React.useRef(0);
+    const [loading, setLoading] = React.useState(false);
+    const [message, setMessage] = React.useState("");
+    const commit = React.useRef(onChange);
+    commit.current = onChange;
+    React.useEffect(() => () => { currentLookup.current++; }, []);
+    const manual = currency => ({
+      currency, rate: "", date: form.date && form.date <= today ? form.date : today, source: "manual",
+    });
+    async function lookup(currency) {
+      const id = ++currentLookup.current;
+      const fallback = manual(currency);
+      setMessage("");
+      commit.current(fallback);
+      setLoading(true);
+      try {
+        const { quote } = await homeRpc("homeGetExchangeRate", token, currency);
+        if (id !== currentLookup.current) return;
+        if (quote && (!form.date || quote.date <= form.date)) commit.current(quote);
+        else setMessage("Ingresa una tasa manual para esta moneda y fecha.");
+      } catch (_) {
+        if (id === currentLookup.current) setMessage("No se pudo consultar el BCH. Ingresa una tasa manual.");
+      } finally {
+        if (id === currentLookup.current) setLoading(false);
+      }
+    }
+    React.useEffect(() => {
+      if (!fx && (fixedCurrency || foreignOnly)) lookup(choice);
+    }, [fixedCurrency, foreignOnly]);
+    function changeRate(next) {
+      currentLookup.current++;
+      setLoading(false);
+      setMessage("");
+      commit.current({ ...fx, currency: choice, source: "manual", ...next });
+    }
+    let preview;
+    try { preview = homeCurrencyPreview(form, allowZero); } catch (_) {}
+    return <>
+      <HomeField label="Moneda" help="El saldo se registra en lempiras con la tasa que confirmes.">
+        <select value={choice} disabled={!!fixedCurrency} data-home-field="currency" onChange={event => {
+          const currency = event.target.value;
+          if (currency === "HNL") {
+            currentLookup.current++;
+            setLoading(false);
+            setMessage("");
+            commit.current(undefined);
+          } else lookup(currency);
+        }}>
+          {!foreignOnly && <option value="HNL">HNL · Lempira</option>}
+          <option value="USD">USD · Dólar</option>
+          <option value="EUR">EUR · Euro</option>
+        </select>
+      </HomeField>
+      {choice !== "HNL" && <>
+        <div className="home-form-grid">
+          <HomeField label={"Tasa en HNL por 1 " + choice}>
+            <input inputMode="decimal" required data-home-field="fxRate" value={fx?.rate || ""}
+              onChange={event => changeRate({ rate: event.target.value })} />
+          </HomeField>
+          <HomeField label="Vigencia de la tasa">
+            <input type="date" required max={form.date && form.date <= today ? form.date : today}
+              data-home-field="fxDate" value={fx?.date || ""} onChange={event => changeRate({ date: event.target.value })} />
+          </HomeField>
+        </div>
+        <div aria-live="polite">
+          {preview ? <HomeCurrencySummary fx={preview} /> : <small>
+            {loading ? "Consultando al BCH…" : message || (fx?.source === "BCH" ? homeBchSourceLabel : "Tasa manual")}
+          </small>}
+        </div>
+        {choice === "USD" && !loading && <button type="button" className="home-btn home-btn-light"
+          onClick={() => lookup(choice)}>Consultar BCH</button>}
+      </>}
+    </>;
+  }
+</script>

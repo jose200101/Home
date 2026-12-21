@@ -154,6 +154,9 @@ module.exports = [
     "src/server/modules/home/CreditEvents.js",
     "Backend/CreditEvents.js"
   ],
+  ["src/shared/home/Currency.js", "Backend/domain/Currency.js"],
+  ["src/server/modules/home/HomeCurrency.js", "Backend/HomeCurrency.js"],
+  ["src/client/app/_HomeCurrency.html", "Frontend/_HomeCurrency.html"],
   ["src/server/modules/home/HomeActivity.js", "Backend/HomeActivity.js"],
   ["src/shared/home/DashboardModel.js", "Backend/domain/DashboardModel.js"],
   ["src/shared/home/InboxModel.js", "Backend/domain/InboxModel.js"],

@@ -138,6 +138,7 @@
             </div>
             <div className="home-right">
               {Number.isSafeInteger(entry.cents) && <strong>{homeMoney(entry.cents)}</strong>}
+              <HomeCurrencySummary fx={entry.fx} showEquivalent={false} />
               <HomeBadge tone={tone}>{status}</HomeBadge>
               {review && <button type="button" className="home-btn home-btn-light"
                 aria-label={"Revisar: " + review.concept}

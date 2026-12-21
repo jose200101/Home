@@ -133,7 +133,7 @@
       setError("");
       let submitted = payload;
       if (!submitted && !command.current) {
-        try { submitted = homeReimbursementPayload(action, form, today); }
+        try { submitted = homeCurrencySubmission(form, values => homeReimbursementPayload(action, values, today), { validateHnl: true }); }
         catch (err) {
           if (!homeFieldFeedback.issue(event.currentTarget, err)) setError(err.message);
           return;
@@ -181,7 +181,8 @@
               {!decision && (
                 <>
                   <div className="home-form-grid">
-                    <HomeField label="Monto en lempiras" help="Puedes abonar hasta el saldo disponible.">
+                    <HomeCurrencyFields token={token} today={today} form={form} onChange={value => setForm(current => ({ ...current, fx: value }))} />
+                    <HomeField label="Monto" help="Puedes abonar hasta el saldo disponible.">
                       <input ref={first} inputMode="decimal" required data-home-field="amount" value={form.amount} onChange={change("amount")} />
                     </HomeField>
                     <HomeField label="Fecha del abono"
@@ -205,7 +206,8 @@
           ) : (
             <div className="home-review">
               <h3 tabIndex={-1} ref={summary}>Revisa antes de confirmar</h3>
-              <p><strong>{title} · {homeMoney(payment?.cents ?? Math.round(Number(payload.amount) * 100))}</strong></p>
+              <p><strong>{title} · {homeMoney(payment?.cents ?? homeCurrencyPreview(payload)?.hnlCents ?? Math.round(Number(payload.amount) * 100))}</strong></p>
+              <HomeCurrencySummary fx={payment?.fx || homeCurrencyPreview(payload)} showEquivalent={false} />
               <p>Deudor: {name(entry.debtorId)} · Receptor: {name(entry.creditorId)}</p>
               <p>Fecha del abono: {payment?.date || payload.date}</p>
               {(payment?.note || payload.note) && <p>Nota: {payment?.note || payload.note}</p>}
@@ -284,6 +286,7 @@
               </div>
               <div className="home-right">
                 <strong>{homeMoney(p.cents)}</strong>
+                <HomeCurrencySummary fx={p.fx} showEquivalent={false} />
                 <HomeBadge tone={tone}>{label}</HomeBadge>
                 {!representing && p.canDecideReimbursement && (
                   <div className="home-actions">

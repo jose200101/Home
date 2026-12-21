@@ -105,7 +105,7 @@ function homeFinancialActivity_(state, visible, session) {
         category: agreement.kind === "recurring" ? "service" : "purchase",
         concept: details?.name || agreement.templateName || (agreement.kind === "recurring" ? "Acuerdo de servicio" : "Acuerdo de compra"),
         parties: [version.payerId, ...version.participants.map(person => person.personId)],
-        effectiveDate: details?.date, cents: version.amountCents, registeredAt: proposal?.at,
+        effectiveDate: details?.date, cents: version.amountCents, registeredAt: proposal?.at, fx: homeFxDisplay_(details?.fx),
         requestKey: "agreement:" + key, pending: version.status === "pending",
       };
     } else if (["CHARGE", "FUND", "EXPENSE_INVOICE", "EXPENSE_PAY"].includes(event.type)) {
@@ -115,19 +115,19 @@ function homeFinancialActivity_(state, visible, session) {
         if (paid) decision = "confirmed";
         entry = { category: paid ? "providerPayment" : "invoice", concept: charge.name,
           parties: [charge.payerId, ...charge.shares.map(share => share.personId)],
-          effectiveDate: d.date, cents: d.cents ?? charge.cents, registeredAt: event.at };
+          effectiveDate: d.date, cents: d.cents ?? charge.cents, registeredAt: event.at, fx: homeFxDisplay_(d.fx || charge.fx) };
       }
     } else if (event.type === "DEBT") {
       const ob = obligations.get(event.id);
       if (ob) entry = { category: "debt", concept: ob.name, parties: [ob.debtorId, ob.creditorId],
-        effectiveDate: d.date, cents: d.cents, registeredAt: event.at };
+        effectiveDate: d.date, cents: d.cents, registeredAt: event.at, fx: ob.fx };
     } else if (["PAYMENT", "CONFIRM", "REJECT", "REIMBURSEMENT_DECLARE", "REIMBURSEMENT_DECIDE"].includes(event.type)) {
       const payment = payments.get(d.paymentId || event.id);
       if (payment) {
         if (event.type === "CONFIRM" || d.decision === "confirm") decision = "confirmed";
         if (event.type === "REJECT" || d.decision === "reject") decision = "rejected";
         entry = { category: "payment", concept: obligations.get(payment.obligationId)?.name || "Abono entre integrantes",
-          parties: [payment.debtorId, payment.creditorId], effectiveDate: payment.date, cents: payment.cents,
+          parties: [payment.debtorId, payment.creditorId], effectiveDate: payment.date, cents: payment.cents, fx: payment.fx,
           registeredAt: byEvent.get(payment.id)?.at, requestKey: "payment:" + payment.id, pending: payment.status === "pending",
           canVoid: session.admin && event.type === "PAYMENT" && !payment.expenseKind && !payment.loanId };
       }
@@ -136,7 +136,7 @@ function homeFinancialActivity_(state, visible, session) {
       if (loan) {
         if (event.type === "LOAN_DECIDE") decision = { accept: "accepted", reject: "rejected", cancel: "cancelled" }[d.decision];
         entry = { category: "loan", concept: loan.name, parties: [loan.creditorId, loan.debtorId],
-          effectiveDate: loan.date, cents: loan.cents, registeredAt: byEvent.get(loan.id)?.at,
+          effectiveDate: loan.date, cents: loan.cents, fx: loan.fx, registeredAt: byEvent.get(loan.id)?.at,
           requestKey: "loan:" + loan.id, pending: loan.status === "pending" };
       }
     } else if (homeIsCorrectionType_(event.type)) {
@@ -144,7 +144,7 @@ function homeFinancialActivity_(state, visible, session) {
       if (correction) {
         if (event.type === "CORRECTION_DECIDE") decision = d.decision === "accept" ? "accepted" : "rejected";
         entry = { category: "correction", concept: obligations.get(correction.obligationId)?.name || "Corrección",
-          parties: [correction.debtorId, correction.creditorId], cents: correction.proposedCents,
+          parties: [correction.debtorId, correction.creditorId], cents: correction.proposedCents, fx: correction.fx,
           registeredAt: byEvent.get(correction.id)?.at, requestKey: "correction:" + correction.id,
           pending: correction.status === "pending" };
       }
@@ -155,7 +155,7 @@ function homeFinancialActivity_(state, visible, session) {
         const source = credits.get(operation.creditId);
         entry = { category: operation.kind === "refund" ? "refund" : "credit",
           concept: obligations.get(operation.obligationId || source?.obligationId)?.name || "Crédito por corrección",
-          parties: [operation.holderId, operation.beneficiaryId], cents: operation.cents,
+          parties: [operation.holderId, operation.beneficiaryId], cents: operation.cents, fx: operation.fx,
           registeredAt: byEvent.get(operation.id)?.at, requestKey: "credit:" + operation.id,
           pending: operation.status === "pending" };
       }

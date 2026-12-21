@@ -101,7 +101,7 @@
       ["Beneficiario del crédito", review.beneficiaryId && name(review.beneficiaryId)],
     ];
     return <section className="home-info" aria-label="Resumen financiero de la solicitud">
-      <h3>{review.concept}</h3>
+      <h3>{review.concept}</h3><HomeCurrencySummary fx={review.fx} />
       <dl className="home-history-dates">{fields.filter(([, value]) => value).map(([label, value]) =>
         <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {review.shares && <>

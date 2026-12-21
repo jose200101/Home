@@ -90,6 +90,7 @@
               </div>
               <div className="home-right">
                 <strong>{homeMoney(loan.cents)}</strong>
+                <HomeCurrencySummary fx={loan.fx} showEquivalent={false} />
                 <HomeBadge tone={tone}>{label}</HomeBadge>
                 {actions.length > 0 && (
                   <div className="home-actions">
@@ -149,7 +150,7 @@
       if (!submitted && !request.current) {
         try { submitted = decision
             ? { loanId: action.loan.id, decision: action.decision, reason: form.reason.trim() }
-            : homeLoanRequestPayload(form, debtors, today); }
+            : homeCurrencySubmission(form, values => homeLoanRequestPayload(values, debtors, today)); }
         catch (err) {
           if (!homeFieldFeedback.issue(event.currentTarget, err)) setError(err.message);
           return;
@@ -209,7 +210,8 @@
                   <HomeField label="Concepto">
                     <input type="text" required maxLength={500} data-home-suggest="description" data-home-field="name" value={form.name} onChange={change("name")} />
                   </HomeField>
-                  <HomeField label="Monto en lempiras" help="Hasta dos decimales, sin separadores de miles.">
+                  <HomeCurrencyFields token={token} today={today} form={form} onChange={value => setForm(current => ({ ...current, fx: value }))} />
+                  <HomeField label="Monto" help="Hasta dos decimales, sin separadores de miles.">
                     <input required inputMode="decimal" data-home-field="amount" value={form.amount} onChange={change("amount")} />
                   </HomeField>
                   <div className="home-form-grid">
@@ -227,7 +229,8 @@
           {payload && (
             <div className="home-review">
               <h3 tabIndex={-1} ref={reviewHeading}>Revisa antes de confirmar</h3>
-              <p><strong>{reviewedLoan.name} · {homeMoney(action.loan ? reviewedLoan.cents : Math.round(Number(payload.amount) * 100))}</strong></p>
+              <p><strong>{reviewedLoan.name} · {homeMoney(action.loan ? reviewedLoan.cents : homeCurrencyPreview(payload)?.hnlCents ?? Math.round(Number(payload.amount) * 100))}</strong></p>
+              <HomeCurrencySummary fx={action.loan?.fx || homeCurrencyPreview(payload)} showEquivalent={false} />
               <p><HomeLoanDetails loan={reviewedLoan} name={name} /></p>
               {payload.reason && <p>Motivo: {payload.reason}</p>}
               <p>{decision?.detail || "La solicitud quedará pendiente. La deuda solo se creará si el deudor acepta."}</p>

@@ -20,7 +20,8 @@
           ...(form.confirmedOwnPayment && { confirmedOwnPayment: true }) };
     }
     if (type === "EXPENSE_SERVICE" || type === "AGREEMENT_PROPOSE") {
-      const total = mode === "amount" ? homeExpenseDecimal(form.amount, 10000000000, "El total fijo") : null;
+      const fixed = mode === "amount" || (type === "EXPENSE_SERVICE" && form.fixedService);
+      const total = fixed ? homeExpenseDecimal(form.amount, 10000000000, "El total fijo") : null;
       let participants;
       try { participants = homeExpenseParticipants(form, total); }
       catch (error) { throw Object.assign(error, { field: "participants" }); }
@@ -140,11 +141,18 @@
           const [label, tone] = homePurchaseStatus[current.status] || ["Cerrado", "neutral"];
           const form = {
             ...homeAgreementFormValues(agreement, current), name: title, provider: details?.provider || "",
-            amount: current.amountCents ? (current.amountCents / 100).toFixed(2) : "",
+            amount: current.amountCents ? homeCurrencyDecimal_(details?.fx?.originalCents ?? current.amountCents) : "",
+            ...(details?.fx && { fx: details.fx, fixedService: true }),
+            ...(details?.fx?.shares && { participants: details.fx.shares.map(p => ({
+              personId: p.personId, value: homeCurrencyDecimal_(p.cents),
+            })) }),
           };
           function invoice(event) {
             if (resource) onOpen(event, "EXPENSE_INVOICE", { resourceId, version: current.version,
-              name: title, ...(form.amount && { amount: form.amount, fixedTotal: true }) });
+              name: title, ...(form.amount && {
+                amount: details?.fx ? homeCurrencyDecimal_(details.fx.originalCents) : form.amount,
+                fixedTotal: true, fixedCurrency: details?.fx?.currency,
+              }) });
             else onOpen(event, "CHARGE", { ...form, templateId: resourceId, approvedTerms: true, fixedTotal: !!form.amount });
           }
           return (
@@ -153,6 +161,7 @@
                 <strong>{title}</strong>
                 <HomeDecisionDetails token={token} requestKey={"agreement:"+resourceId+":"+current.version} />
                 <HomeRepresentedActions requestKey={"agreement:"+resourceId+":"+current.version} />
+                <HomeCurrencySummary fx={details?.fx} />
                 <small>{details?.provider && details.provider + " · "}{homeMode[current.mode]} · Versión {current.version}</small>
                 <ul>
                   {current.participants.map(p => <li key={p.personId}>
